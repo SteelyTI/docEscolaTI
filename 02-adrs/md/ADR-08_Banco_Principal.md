@@ -1,9 +1,9 @@
-# ADR-08 — Banco principal
+﻿# ADR-08 — Banco principal
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | `R-08` · `EDTS-49` · `RNF-04` · `RNF-06` · `RNF-07` · `RNF-08` · `RNF-09` · `RF-06` · `ADR-03` · `ADR-04` · `ADR-05` · `ADR-06` · `ADR-07` · `ADR-09` · `ADR-10` · `ADR-15` · `ADR-16` · `ADR-18` · `ADR-21` · `ADR-22` · `ADR-23` | | |

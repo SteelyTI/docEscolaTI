@@ -1,4 +1,4 @@
-# ADR-24 — Armazenamento seguro no dispositivo
+﻿# ADR-24 — Armazenamento seguro no dispositivo
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |

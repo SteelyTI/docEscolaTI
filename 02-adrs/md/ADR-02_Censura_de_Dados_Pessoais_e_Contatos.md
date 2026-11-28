@@ -1,9 +1,9 @@
-# ADR-02 — Censura e mascaramento de dados pessoais e contatos no chat e anúncios
+﻿# ADR-02 — Censura e mascaramento de dados pessoais e contatos no chat e anúncios
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8–9 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | `RB-15` · `RB-06` · `RB-10` · `RF-08` · `RF-17` · `RNF-01` · `RNF-03` · `RNF-11` · `STY021 (RN01–RN05)` · `STY052 (RN01–RN05)` · `LGPD` · `ADR-05` · `ADR-07` · `ADR-08` · `ADR-09` · `ADR-11` · `ADR-13` | | |

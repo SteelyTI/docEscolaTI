@@ -1,9 +1,9 @@
-# ADR-07 — Eliminação de conta e carência de 30 dias
+﻿# ADR-07 — Eliminação de conta e carência de 30 dias
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Augusto Palma Guglielmi | **Sprint** | Entrega até 23/11 (Sprints 15 a 17) |
 | **Participantes** | Augusto Palma Guglielmi, Fabrício Notoya Thomas, Pietro Pasqual Silva, Rafael Tudela Rizental, Thiago Lopes Martins | | |
 | **Vínculos** | STY010 (RN01 a RN05) · RF-02 · PRM-10 e PRM-63 · RNF-03 e RNF-11 · LGPD arts. 16 e 18 · Marco Civil art. 15 · ADR-04, ADR-05, ADR- 10, ADR-11, ADR-16 e ADR-23 | | |

@@ -1,9 +1,9 @@
-# ADR-09 — Onde fica a autorização
+﻿# ADR-09 — Onde fica a autorização
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Thiago Lopes Martins, Augusto Palma Guglielmi, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | `EDTS-57` · `RNF-01` · `RNF-02` · `RNF-13` · `RB-01` · `RB-06` · `RB-10` · `R-04` · `STYG-RN01` · `STY002-RN03/RN04` · `STY035-RN03` · `STY050-RN03` · `STY056-RN01/RN02` · `ADR-03` · `ADR-05` · `ADR-06` · `ADR-07` · `ADR-08` · `ADR-13` · `ADR-16` · `ADR-18` · `ADR-21` · `ADR-22` | | |

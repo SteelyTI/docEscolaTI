@@ -1535,3 +1535,11 @@ Este documento consolida em Markdown tanto os **16 Casos de Uso Macro (`UC-01` a
 |  | 2. Se o item ainda tiver valor de uso, sugere previamente a doação a uma ONG com pedido ativo compatível antes da reciclagem. |
 | 3. Não confirma o descarte no prazo previsto; o sistema envia lembrete e não contabiliza o item nas métricas ESG. |  |
 |  | 4. Se o ponto selecionado estiver desativado na base, sinaliza a desatualização, sugere alternativa e encaminha a correção para curadoria. |
+
+
+---
+
+## Adendo de Alinhamento Oficial dos Casos de Uso (`EDTS-455`)
+
+- **`STY017` (Scanner IA — Escopo MVP vs. Pós-Banca):** O MVP cobre o reconhecimento visual de etiquetas, números de série (`S/N`) e *part numbers* de modelos homologados (`+20 moedas`). *Detecção de integridade e danos físicos planejada para release v2.0 pós-banca.*
+- **`STY028` e `STY031` (Checkout, Entrega QR e Pedidos):** Padroniza-se o fluxo comercial: *Valor em `R$` pago via Gateway Sandbox (PIX ou Cartão) em custódia por 7 dias após validação do QR Code + Moedas ESG aplicadas como cupom de desconto parcial / fidelidade (estilo AliExpress).*

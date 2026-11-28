@@ -1,4 +1,4 @@
-# ADR-16 — Tarefas agendadas
+﻿# ADR-16 — Tarefas agendadas
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
@@ -130,7 +130,7 @@ Score); STY037-RN04 como prazo de 48 h para
 retirada; lance automático fora do MVP
 aprovado
 Campo Valor
-Status ☒  Proposto ☐  Aceito ☐  Rejeitado ☐  Substituído
+Status ☐  Proposto ☒  Aceito ☐  Rejeitado ☐  Substituído
 pelo ADR-___ (alinhado ao ADR-08 proposto pelo
 Fabrício)
 Data 31/10/2026

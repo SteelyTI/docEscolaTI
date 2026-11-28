@@ -1,9 +1,9 @@
-# ADR-11 — Armazenamento de imagens
+﻿# ADR-11 — Armazenamento de imagens
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8–9 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Rafael Tudela Rizental, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva | | |
 | **Vínculos** | `STY016` · `LGPD` · `RB-06` · `RF-13` · `RNF-01` · `RNF-05` · `RNF-07` · `RNF-09` · `STY010` · `STY016-RN02` · `STY021-RN03` · `STY031` · `STY039` · `STY047-RN03` · `ADR-05` · `ADR-07` · `ADR-08` · `ADR-27` | | |

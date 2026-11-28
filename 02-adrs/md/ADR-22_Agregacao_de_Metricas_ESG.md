@@ -1,9 +1,9 @@
-# ADR-22 — Dashboard e ESG
+﻿# ADR-22 — Dashboard e ESG
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 31/10/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 31/10/2026 |
 | **Responsável** | Pietro Pasqual Silva | **Sprint** | 8–9 / 15–17 (Entrega até 23/11/2026) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | RF-19 · EDTS-52 · STY054 · RNF-04 · RNF-12 · ADR-04 · ADR-08 · ADR-09 · ADR-13 · ADR-16 · ADR-17 · ADR-18 · ADR-20 | | |
