@@ -1,0 +1,168 @@
+# Decisões da EDTS-445 (entrega com QR Code, checkout, pedidos, garantia, disputa e ESG)
+
+[← Mobile](README.md)
+
+O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode mudar quando o grupo decidir. Tudo roda em cima do mock (`src/mockEntrega.ts`, `src/mockPedidos.ts`, `src/mockDisputas.ts` e `src/mockEsg.ts`) enquanto as rotas do backend não existem.
+
+## Onde foi pesquisado
+
+- Escopo da EDTS-445 (telas 020, 026, 028 a 035, 050, 051 e o QR do comprador). Onde o pedido e o código não bateram, vale o código.
+- Requisitos e regras: [Requisitos_Steely.md](../01-planejamento/Requisitos_Steely.md), [Regras_de_Negocio.md](../01-planejamento/Regras_de_Negocio.md) (RB-07 e RB-09), [Especificacao_de_Casos_de_Uso.md](../01-planejamento/Especificacao_de_Casos_de_Uso.md) (UC-06) e [Diagrama_de_Atividades_BPMN.md](../01-planejamento/Diagrama_de_Atividades_BPMN.md) (P34).
+- Arquivos originais: [Regras_de_Negocio_Steely_v1.xlsx](../01-planejamento/originais/Regras_de_Negocio_Steely_v1.xlsx) e [Especificacao_Casos_de_Uso_Steely.xlsx](../01-planejamento/originais/Especificacao_Casos_de_Uso_Steely.xlsx), onde estão as regras STY027 e STY028 citadas nas ADRs. Os parâmetros PRM-29 a PRM-33 da ADR-06 não estão em nenhum `.md` do repositório.
+- ADRs: [ADR-03](../02-adrs/md/ADR-03_Escrow_Simulado.md), [ADR-06](../02-adrs/md/ADR-06_Fluxo_de_Arbitragem_de_Disputas.md), [ADR-10](../02-adrs/md/ADR-10_Ledger_de_Moedas.md), [ADR-13](../02-adrs/md/ADR-13_Contrato_e_Versionamento_da_API.md), [ADR-14](../02-adrs/md/ADR-14_Idempotencia.md), [ADR-16](../02-adrs/md/ADR-16_Tarefas_Agendadas.md), [ADR-22](../02-adrs/md/ADR-22_Agregacao_de_Metricas_ESG.md), [ADR-23](../02-adrs/md/ADR-23_Offline_First.md) e [ADR-24](../02-adrs/md/ADR-24_Armazenamento_Seguro_no_Dispositivo.md).
+- Protótipos: [031](../docs/05-design/prototipos/html/031-detalhes-do-pedido.html), [032](../docs/05-design/prototipos/html/032-solicitar-garantia.html), [033](../docs/05-design/prototipos/html/033-acompanhar-garantia.html), [034](../docs/05-design/prototipos/html/034-abrir-disputa.html), [035](../docs/05-design/prototipos/html/035-detalhes-da-disputa.html), [050](../docs/05-design/prototipos/html/050-dashboard-esg-pessoal.html), [051](../docs/05-design/prototipos/html/051-doar-para-ong.html) e o [Prototipo_Alta_Fidelidade_Telas.md](../01-planejamento/Prototipo_Alta_Fidelidade_Telas.md). As telas 020, 026, 028, 029 e 030 estão nas branches `docs/EDTS-2xx` do repositório do site. A tela do QR do comprador não tem número no catálogo.
+- Banco: [0003](../supabase/migrations/0003_edts_412_escrow_coin_ledger_place_bid.sql) (`escrow.orders`, `escrow.escrow_accounts`, `escrow.qr_tokens`, `escrow.disputes` e os enums de status) e [0005](../supabase/migrations/0005_sprint14_017_esg_daas_pg_cron_outbox.sql) (`public.ong_donations`).
+- Backend neste repositório: só [esg.py](../backend/app/api/v1/endpoints/esg.py) e [ong.py](../backend/app/api/v1/endpoints/ong.py), sem o router da v1 e sem o `app.api.deps` que eles importam. Não tem nada de pedidos, QR, garantia ou disputa.
+
+## O que foi feito, por tela
+
+| Tela | Onde | O que faz |
+|---|---|---|
+| Entrada da entrega | `app/entrega/[id].tsx` | Busca o pedido (espera até 5 s) e manda o comprador para o QR e o vendedor para o scanner. Sem internet, abre o QR guardado; se não tiver, deixa escolher. |
+| QR do comprador | `app/entrega/qr/[id].tsx` | Mostra o QR assinado com contagem de 10 min e gera outro sozinho quando vence (com internet). Guarda o último QR no aparelho para abrir sem sinal. Mostra o token presencial de 6 números e os avisos de brilho e de não mandar print. |
+| 020 Scanner | `app/entrega/scanner/[id].tsx` | Câmera lendo só QR, conferência da assinatura offline e tempo da conferência em ms. Tem campo para colar o código e, no mock, um botão que gera um QR de teste do comprador. O chip "Etiqueta / Serial IA" leva para a câmera do anúncio. |
+| 026 Confirmar entrega | `app/entrega/confirmar/[id].tsx` | Vistoria com dois itens obrigatórios (número de série confere e peça testada), confirmação pelo QR lido ou pelo token presencial, estado da fila offline e botão "Enviar agora". |
+| 028 Checkout | `app/checkout/[id].tsx` | Sai do botão "Comprar" dos detalhes do anúncio. PIX, saldo da carteira ou cartão simulado em até 10x, abatimento com moedas ESG e total. Pagamento simulado. O botão "Finalizar pagamento" tinha `flex:1` dentro do rodapé em coluna e ficava com altura 0; foi corrigido. |
+| 029 Pedido confirmado | `app/checkout/confirmado/[id].tsx` | Número do pedido, valor reservado, forma de pagamento, impacto ESG estimado e atalho para a conversa com o vendedor. |
+| 030 Meus pedidos | `app/pedidos/index.tsx` | Filtros por situação, busca por título ou código, rolagem por cursor e o botão certo em cada card (QR, validar entrega, garantia, disputa). Sai do "Meus pedidos" do perfil. |
+| 031 Detalhes do pedido | `app/pedidos/[id].tsx` | Linha do tempo, quadro do valor (reservado, em custódia, bloqueado ou liberado), contraparte com atalho para o chat e as ações do pedido. |
+| 032 Solicitar garantia | `app/garantia/[id].tsx` | Dias que restam, motivo, relato, número de série e vídeo obrigatório. |
+| 033 Acompanhar garantia | `app/garantia/acompanhar/[id].tsx` | Protocolo, prazo do vendedor, linha do tempo, evidências e botão de abrir disputa quando o vendedor recusa. |
+| 034 Abrir disputa | `app/disputa/abrir/[id].tsx` | Tipo de reclamação, solução (estorno total ou troca), relato, número de série, vídeo e o pedido opcional de laudo de Técnico Parceiro. |
+| 035 Detalhes da disputa | `app/disputa/[id].tsx` | Status, prazo do moderador, o que cada lado alega, linha do tempo, evidências e envio de nova evidência (relato ou vídeo). |
+| 050 Meu impacto ESG | `app/esg/index.tsx` | Períodos (mês, 3 meses, 12 meses, desde o início), totais, evolução mensal, origem do impacto, metodologia e "Compartilhar certificado" pelo `Share` do sistema. Sai do "Meu impacto ESG" do perfil. |
+| 051 Doar para ONG | `app/esg/ongs.tsx` e `app/esg/doar/[id].tsx` | Mural de pedidos abertos com "Carregar mais" e a doação de um anúncio meu compatível com o pedido, com mensagem opcional. |
+
+## Rotas que o app espera x backend
+
+Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, meta: {nextCursor, limit, hasMore}}` e erros RFC 9457. Valores em centavos. Todo `POST` que muda dinheiro, entrega ou caso manda `Idempotency-Key` (ADR-14), menos o envio de evidência. No mock, faltar a chave dá 400 `IDEMPOTENCY_KEY_REQUIRED` e a mesma chave com outro corpo dá 422 `IDEMPOTENCY_KEY_REUSED`.
+
+| Tela | Rota que o app chama | Corpo ou query | Erros que o app trata | Backend hoje |
+|---|---|---|---|---|
+| Login | `POST /auth/login` (já existia) | a resposta agora traz `qrPublicKey` e `qrKeyId` | — | Não existe ainda. |
+| 020 | `GET /auth/qr-public-key` | — devolve `{kid, publicKey}` | 401 `TOKEN_EXPIRED` | Não existe ainda. |
+| QR | `GET /orders/{id}/qr-token` | — devolve `{token, jti, expiresAt, pin}` | 403 `NOT_ORDER_BUYER`, 404 `NOT_FOUND`, 409 `ORDER_INVALID_STATUS` | Não existe ainda. A tabela `escrow.qr_tokens` (0003) tem `jti`, `signature`, `valid_until` e `used`. |
+| 026 | `POST /orders/{id}/delivery-confirmation` | QR: `{jti, token, scannedAt, checklist: {serial, testado}}`. Token presencial: `{pin, checklist}` | 403 `NOT_ORDER_SELLER`, 404 `NOT_FOUND`, 409 `ORDER_INVALID_STATUS`, 409 `QR_ALREADY_USED`, 409 `IDEMPOTENCY_IN_PROGRESS`, 422 `QR_SIGNATURE_INVALID`, 422 `QR_EXPIRED`, 422 `QR_ORDER_MISMATCH`, 422 `PIN_INVALID`, 422 `IDEMPOTENCY_KEY_REUSED` | Não existe ainda. Resposta esperada: `{orderId, status: "IN_CUSTODY", deliveredAt, custodyReleasesAt}`. |
+| 028 | `GET /orders/checkout?offerId=` | — devolve `offer`, `available`, `walletBalanceCents`, `coins: {available, usable, centsPerCoin, maxPerOrder}`, `maxInstallments`, `feeCents` e `esg` | 404 `OFFER_NOT_FOUND`, 422 `OWN_OFFER` | Não existe ainda. |
+| 028 | `POST /orders` | `{offerId, paymentMethod: "PIX" \| "SALDO" \| "CARTAO", installments, coinsToUse}` | 404 `OFFER_NOT_FOUND`, 409 `OFFER_NOT_AVAILABLE`, 422 `VALIDATION_ERROR`, 422 `OWN_OFFER`, 422 `INSUFFICIENT_COINS`, 422 `COINS_LIMIT_EXCEEDED`, 422 `INSUFFICIENT_BALANCE` | Não existe ainda. `escrow.orders` (0003) já tem os status `AWAITING_MEETUP`, `IN_CUSTODY`, `COMPLETED`, `DISPUTED`, `CANCELLED` e `REFUNDED`. |
+| 030 | `GET /orders` | `role` (`BUYER`, `SELLER`), `status` (lista separada por vírgula), `q`, `cursor`, `limit`; `meta.total` | — | Não existe ainda. |
+| 029 e 031 | `GET /orders/{id}` | — o app usa `role`, `counterpart`, `escrow: {status, amountCents, releasesAt, simulated}`, `timeline`, `warrantyUntil`, `esg`, `threadId`, `disputeId` e `returnId` | 404 `ORDER_NOT_FOUND` | Não existe ainda. |
+| 032 e 034 | `GET /orders/{id}/warranty` | — devolve `days`, `endsAt`, `eligible`, `code`, `returnId`, `returnStatus` e `disputeId` | 403 `NOT_ORDER_BUYER`, 404 `ORDER_NOT_FOUND` | Não existe ainda. |
+| 032 e 034 | `POST /orders/{id}/evidences` | `{kind: "VIDEO" \| "PHOTO" \| "TEXT", uri, sizeBytes, durationMs}` ou `{kind: "TEXT", tag: "SERIAL", text}` | 413 `EVIDENCE_TOO_LARGE`, 422 `EVIDENCE_TOO_LONG`, 422 `VALIDATION_ERROR`, 422 `PII_OR_CONTACT_DETECTED` | Não existe ainda. |
+| 032 | `POST /orders/{id}/returns` | `{reason: "NAO_LIGA" \| "SERIAL_DIVERGENTE" \| "DEFEITO_NAO_INFORMADO", description, serialNumber, evidenceIds}` | 409 `RETURN_ALREADY_OPEN`, 409 `DISPUTE_ALREADY_OPEN`, 422 `ORDER_NOT_DELIVERED`, 422 `WARRANTY_EXPIRED`, 422 `EVIDENCE_REQUIRED` com `errors: [{field, message}]`, 422 `PII_OR_CONTACT_DETECTED` | Não existe ainda. Nenhuma migration tem tabela de devolução. |
+| 033 | `GET /returns/{id}` | — status `AGUARDANDO_VENDEDOR`, `ACEITA`, `RECUSADA`, `EM_DISPUTA` ou `DEFERIDA_REVELIA` | 404 `RETURN_NOT_FOUND` | Não existe ainda. |
+| 034 | `POST /orders/{id}/disputes` | `{type, desiredSolution: "ESTORNO_TOTAL" \| "TROCA", description, evidenceIds, requestTechnician}` | 409 `DISPUTE_ALREADY_OPEN`, 409 `RETURN_PENDING`, 422 `ORDER_NOT_DELIVERED`, 422 `WARRANTY_EXPIRED`, 422 `VALIDATION_ERROR` com `errors`, 422 `PII_OR_CONTACT_DETECTED` | Não existe ainda. `escrow.disputes` (0003) existe e o enum `dispute_status` bate com o que o app mostra. |
+| 035 | `GET /disputes/{id}` e `POST /disputes/{id}/evidences` | o `POST` usa o mesmo corpo da evidência do pedido | 404 `DISPUTE_NOT_FOUND`, 409 `DISPUTE_CLOSED` e os erros da evidência | Não existe ainda. |
+| 050 | `GET /esg/me` | `period` (`MONTH`, `QUARTER`, `YEAR`, `ALL`) | 400 `INVALID_PERIOD` | `GET /esg/me` no `esg.py`, mas com `de` e `ate` e resposta em snake_case (`lixo_eletronico_evitado_kg`, `co2e_evitado_kg`...), sem série mensal nem origem do impacto. |
+| 050 | `GET /esg/methodology` | — | — | `GET /esg/metodologia` no `esg.py`, com as categorias em inglês (`gpu`, `ram`...). Os fatores são os mesmos do mock. |
+| 051 | `GET /ong/requests` e `GET /ong/requests/{id}` | `cursor`; o detalhe traz `compatibleItems` | 404 `REQUEST_NOT_FOUND` | Não existe ainda. O `ong.py` só tem `/ong/ecopontos` e `/ong/doacao`. |
+| 051 | `POST /ong/requests/{id}/donations` | `{offerId, message}` | 404 `OFFER_NOT_FOUND`, 409 `REQUEST_FULFILLED`, 409 `ITEM_NOT_AVAILABLE`, 422 `ITEM_NOT_COMPATIBLE`, 422 `PII_OR_CONTACT_DETECTED` | `POST /ong/doacao` no `ong.py` recebe `ong_id` e moedas ou hardware e já devolve `CONFIRMADA`. O app espera `AGUARDANDO_ENTREGA` e `coinsEarned`. |
+
+## Protocolo do QR (para o backend implementar)
+
+1. **Formato.** JWS compacto: `base64url(cabeçalho).base64url(payload).base64url(assinatura)`, sem `=` no fim. Cabeçalho `{"alg":"EdDSA","typ":"STY-QR","kid":"k1"}`. Payload `{v: 1, jti, oid, mid, sub, sid, iat, exp}`: `jti` é um UUID v4 de uso único, `oid` o pedido, `mid` o encontro, `sub` o comprador, `sid` o vendedor, `iat` e `exp` em segundos Unix, com `exp = iat + 600`.
+2. **Assinatura.** Ed25519 destacada (64 bytes) sobre os bytes UTF-8 de `cabeçalho.payload`. A chave privada fica só no servidor. O mock assina com uma semente fixa (`SEMENTE_MOCK_INSEGURA`), que é só para teste.
+3. **Chave pública.** 32 bytes em base64 comum (44 caracteres com `=`). Vai no login (`qrPublicKey` e `qrKeyId`) e em `GET /auth/qr-public-key` (`{kid, publicKey}`). O `kid` precisa seguir `k` + número.
+4. **Rotação.** Trocar a chave é publicar um `kid` novo; o antigo continua valendo até os QRs dele vencerem. O app guarda um mapa `kid → chave` no `STEELY_ED25519_PUB` do `expo-secure-store` e nunca troca uma chave já guardada.
+5. **Emissão.** `GET /orders/{id}/qr-token` só para o comprador e só com o pedido em `AWAITING_MEETUP`. Devolve `{token, jti, expiresAt, pin}`. O `pin` é o token presencial de 6 números.
+6. **O que o app confere offline**, nesta ordem: formato, `alg` e `typ`; `v == 1`, `jti` e `oid` presentes; assinatura com a chave do `kid`; `exp + 120 s` não passou; `iat - 120 s` não está no futuro; `exp - iat` até 600; `oid` é o pedido aberto; `sid` é o usuário logado; o `jti` ainda não foi lido neste aparelho (tabela `qr_lidos`).
+7. **Confirmação.** O app manda `POST /orders/{id}/delivery-confirmation` com `Idempotency-Key` e `{jti, token, scannedAt, checklist}`. O `scannedAt` é a hora do celular e serve só para auditoria.
+8. **O que o servidor confere.** Idempotência primeiro (mesma chave e mesmo corpo devolve a resposta guardada com `Idempotent-Replayed: true`). Depois: assinatura pelo `kid` (422 `QR_SIGNATURE_INVALID`), `exp + 120 s` contra o relógio do servidor (422 `QR_EXPIRED`), `oid` igual ao pedido da URL (422 `QR_ORDER_MISMATCH`), `sid` igual ao usuário autenticado (403 `NOT_ORDER_SELLER`), `jti` não usado (409 `QR_ALREADY_USED`) e pedido em `AWAITING_MEETUP` (409 `ORDER_INVALID_STATUS`).
+9. **Efeito.** Marca o `jti` como usado, passa o pedido para `IN_CUSTODY` e grava `deliveredAt` com a hora do servidor e `custodyReleasesAt = deliveredAt + 7 dias` (ADR-03, `reter_escrow`).
+10. **Token presencial.** Mesmo `POST` com `{pin, checklist}`. Só funciona com internet; o servidor compara com o `pin` do pedido e responde 422 `PIN_INVALID` se errar.
+
+## Decisões
+
+| Assunto | Fontes | O que o app faz |
+|---|---|---|
+| Quem lê o QR | UC-06, ADR-24 e BPMN P34: o vendedor escaneia o QR do comprador. Decisão do Rafael. | O comprador gera e mostra; o vendedor lê no 020. Se o QR não for para o usuário logado (`sid`), dá `NOT_ORDER_SELLER`. |
+| Formato e validade do QR | ADR-24 e RB-07 (Ed25519, `jti` único, prazo). Decisão do Rafael: JWS EdDSA, `kid`, payload `{v,jti,oid,mid,sub,sid,iat,exp}`, 10 min. | Igual à decisão, com `tweetnacl`. O app aceita 120 s de folga no `exp` e no `iat` para relógio errado e recusa QR com validade acima de 10 min. A conferência roda em poucos ms; a meta é 150 ms (ADR-24). |
+| Chave por `kid` e rotação | ADR-24 fala de uma chave só. Decisão do Rafael: rotação só adiciona `kid`; `kid` conhecido com outro valor dá `QR_KEY_CONFLICT`. | Mapa `kid → chave`. `kid` desconhecido faz o app buscar `GET /auth/qr-public-key`, no máximo uma vez por minuto; sem conseguir, `QR_KEY_UNKNOWN`. O `QR_KEY_CONFLICT` sai do `salvarChavePublica`: no login vira um alerta. Na busca em segundo plano, um `kid` que já está na memória é ignorado sem erro. Um valor antigo só com a chave (sem mapa) é lido como `k1`. |
+| Quando começa a custódia | ADR-03: o valor fica retido quando o QR é validado; `custodia_libera_em = entregue_em + 168 h`. Decisão do Rafael. | Antes da leitura o pedido está em `AWAITING_MEETUP` e as telas 029, 030 e 031 mostram "Valor reservado". Depois da leitura, "Em custódia" com a data de liberação que vem da API. |
+| Hora que vale para o QR offline | ADR-03 e ADR-23: `entregue_em` é a hora do servidor; a do celular é só auditoria. Decisão do Rafael: a validade também é conferida pela hora do servidor. | Leitura offline sincronizada depois de `exp + 120 s` volta 422 `QR_EXPIRED`, é erro final e a tela pede um QR novo ou o token presencial com internet. Veja a contradição com a fila de 72 h abaixo. |
+| Fila offline | ADR-23 e ADR-14. Decisão do Rafael: `pending_mutations` com `Idempotency-Key`, `Retry-After` em 429 e 503, 4xx definitivo sai da fila menos 408, 429 e 409 `IDEMPOTENCY_IN_PROGRESS`. | A leitura grava `qr_lidos` e a mutação na mesma transação, com chave UUID v4 gerada na hora. Na fila: 2xx sai e guarda a resposta; 409 `IDEMPOTENCY_IN_PROGRESS` espera o `Retry-After` (2 s se não vier) sem contar tentativa; 429 e 503 usam o `Retry-After` (cabeçalho ou `retryAfter` no corpo) e, sem ele, o backoff de 2^n × 2 s com variação de 20%, no máximo 5 min; 401 para a fila e mantém o item. **Diferente do combinado:** só saem como erro final o 422, o 403, o 404 e os códigos `QR_EXPIRED`, `QR_SIGNATURE_INVALID`, `QR_ALREADY_USED`, `QR_ORDER_MISMATCH`, `NOT_ORDER_SELLER` e `IDEMPOTENCY_KEY_REUSED`. Um 400 ou um 409 com outro código (por exemplo `ORDER_INVALID_STATUS`) fica tentando com backoff até as 72 h. Passou de 72 h, sai sem chamar a rede com `QUEUE_EXPIRED`. |
+| Regra de 4xx no checkout e no token | Mesma decisão do Rafael. | No checkout (`definitivo`), qualquer 4xx descarta a chave, menos 401, 408, 429 e 409 `IDEMPOTENCY_IN_PROGRESS`, que reenviam com a mesma chave. No token presencial, qualquer 4xx descarta a chave menos o 429. |
+| Leitura recusada pelo servidor | ADR-23 manda descartar o item no `IDEMPOTENCY_KEY_REUSED`. | No erro final o app apaga o `qr_lidos` daquele `jti` (menos no `QR_ALREADY_USED`), para o mesmo QR poder ser lido de novo, e guarda o erro para a 026 mostrar. |
+| Sair da conta com fila cheia | ADR-23 manda apagar a fila na limpeza. | No logout o app tenta mandar a fila por até 3 s e depois avisa quantas confirmações foram apagadas sem chegar ao servidor. |
+| Token presencial | RB-07 diz que só vale a leitura do QR (veja contradições). | Alternativa de 6 números para câmera ruim, só com internet. Sem sinal, a mensagem manda ler o QR. |
+| QR do comprador sem sinal | ADR-23 só fala da leitura offline. | O último QR gerado fica no `sync_info` e abre sem internet enquanto não vence. Vencido, é apagado. Com internet, gera outro sozinho quando a contagem chega a zero. |
+| Vistoria | Protótipo 026 e ADR-06 (número de série). | Os dois itens são obrigatórios antes de confirmar e vão no corpo como `checklist`. |
+| Escrow simulado | ADR-03. Decisão do Rafael: 028 a 031 com escrow simulado. | Nenhum valor real é cobrado. Cartão "final 4242 (simulado)", taxa zero, parcelamento sem juros até 10x só no cartão. Saldo da carteira só se cobrir o total. |
+| Moeda ESG no checkout | ADR-10: 1 moeda = R$ 0,01, limite de 15% e 500 moedas. Decisão do Rafael. | Usa no máximo o menor entre as moedas do usuário, 500 e 15% do preço (arredondado para baixo). É tudo ou nada: o botão liga ou desliga o abatimento. |
+| Evidências da garantia e da disputa | ADR-06: relato, vídeo e número de série obrigatórios. | O app exige os três na 032 e na 034. O mock só exige o vídeo na garantia; na disputa ele aceita sem vídeo, mas o app não deixa enviar. |
+| Vídeo | Protótipos 032 e 034 pedem vídeo; nenhum documento dá limite. | Até 30 s e 50 MB, escolhido da galeria pelo `expo-image-picker`. Sem tamanho conhecido o vídeo é recusado. |
+| Prazos da garantia e da disputa | ADR-06: 7 dias de garantia, 3 dias para o vendedor responder, 5 dias para a defesa, estorno com dois moderadores. | O app mostra os prazos que vêm da API. No mock: sem resposta em 3 dias a garantia vira `DEFERIDA_REVELIA`; disputa só abre depois que o vendedor recusa a garantia (`RETURN_PENDING`); o moderador tem 72 h, que bate com os 3 dias de mediação da ADR-06. |
+| Doação para ONG | ADR-22 e protótipo 051. | O item doado é um anúncio meu, ativo ou pausado, da categoria pedida. A doação fica `AGUARDANDO_ENTREGA` e as moedas só entram quando a entrega é confirmada pelo QR. |
+| URL da API | ADR-13. | Fora do modo de desenvolvimento, o app não abre se a URL não for `https://` (`conferirUrl` no `config.ts`). |
+
+## Contradições encontradas
+
+Só registrado aqui, nada foi decidido pelo grupo.
+
+| Assunto | Fontes | O que o app faz |
+|---|---|---|
+| Fila de 72 h x QR de 10 min | ADR-23 e ADR-14: a mutação pode ficar 72 h offline. Decisão do Rafael: validade conferida pela hora do servidor. | Na prática a leitura offline só confirma se sincronizar em até uns 12 min (10 min + 120 s). Depois disso vira `QR_EXPIRED` e o vendedor precisa refazer com internet. **Precisa decidir** se o servidor aceita QR vencido quando o `scannedAt` estava dentro da validade. |
+| Número das telas e dos casos de uso | `Prototipo_Alta_Fidelidade_Telas.md`: 020 Scanner com UC-11, 026 Confirmação, 028 Checkout com STY028, 027 Rastreamento. ADR-03, ADR-24 e UC-06: STY027 é o QR e STY028 a validação; UC-11 é o chat. | Os números de tela seguem o catálogo; o comportamento segue as ADRs e o UC-06. |
+| Token presencial | RB-07: a entrega só pode ser confirmada pela leitura do QR. | O app tem o token de 6 números como plano B, só online. **Precisa confirmar com o grupo.** |
+| Moedas no checkout | ADR-10 coloca o limite de 15% e 500 moedas no desconto de serviços internos (STY043 e STY044), não na compra de peça. RB-09 e ADR-10 proíbem converter moeda em dinheiro. | Usa a mesma regra no abatimento da compra. Pode esbarrar na RB-09. |
+| Status da custódia | ADR-03 e migration 0003: `RETIDO`, `LIBERADO` e `ESTORNADO`, sem um estado de "reservado". Mock: `HELD`, `BLOCKED`, `RELEASED` e `REFUNDED`, e já manda `HELD` antes da leitura do QR. | A tela decide "reservado" pelo `status` do pedido (`AWAITING_MEETUP`), não pelo `escrow.status`. |
+| Garantia | Protótipos 032 e 033 têm devolução com protocolo. Nenhuma migration tem tabela de devolução, só `escrow.disputes`. | Segue o protótipo, com protocolo `GAR-xxxx` e as rotas `/returns`. |
+| Contrato do ESG | `esg.py`: `de` e `ate`, snake_case, `/esg/metodologia`. ADR-13: camelCase. `ong.py`: `/ong/doacao` já confirmada e com doação de moedas. | Segue a ADR-13 e o protótipo 051: `period`, camelCase, `/esg/methodology` e doação de item que espera a entrega. |
+| Chave pública | ADR-24: uma chave em `STEELY_ED25519_PUB`. | Mesmo nome, mas guardando um mapa por `kid` para a rotação. |
+| Chave do QR no login do mock | Mock da EDTS-415: o login mandava uma chave de exemplo só com zeros (`'A'.repeat(43) + '='`), sem `qrKeyId`. | O login do mock agora manda a chave pública real do `mockEntrega` com `qrKeyId: 'k1'`. Quem tem a chave antiga guardada precisa sair e entrar de novo (veja "Como testar"). |
+| Banco local | ADR-23: WatermelonDB. | `expo-sqlite`, já explicado em [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md). A fila e o `qr_lidos` estão nele, com `PRAGMA user_version` 2. |
+
+## O que ficou de fora
+
+- Upload multipart real do vídeo. Hoje o app manda só o `uri` local, o tamanho e a duração em JSON; o arquivo não sai do aparelho.
+- `expo-screen-capture` e `expo-keep-awake` na tela do QR. Por enquanto só tem o aviso de não mandar print, e a tela pode apagar durante o encontro.
+- Tirar o mock do bundle de release. O scanner importa o `emitirToken` do `mockEntrega` (o botão só aparece com o mock ligado, mas o código e a semente de teste vão junto no build).
+- Timeout global no `api.ts`. Só a entrada da entrega (5 s) e o envio da fila no logout (3 s) têm limite de tempo.
+- Campo `escrowStatus` (`RESERVADO` ou `EM_CUSTODIA`) no mock de pedidos. A 031 já lê esse campo se vier, mas hoje a UI decide pelo `status`.
+- Resposta do vendedor à garantia e defesa na disputa dentro do app. No mock só dá para simular pelos helpers `responderGarantia` e `vencerPrazoGarantia`.
+- Escalar a disputa para o nível 2 (ADR-06) e o laudo do Técnico Parceiro, que hoje é só um pedido marcado.
+- Avaliar a compra (037) e cancelar o pedido (036). O botão de avaliar aparece como "em breve".
+- Termo de Doação em PDF e certificado ESG em imagem. O certificado é compartilhado como texto.
+- Cashback em moedas bloqueado até o fim da garantia (ADR-10).
+
+## Como testar
+
+```bash
+cd mobile
+npm test
+npx tsc --noEmit
+```
+
+`npm test` roda 37 suítes e 624 testes. As da EDTS-445 são `qr`, `entrega`, `pedidos`, `disputas`, `esg`, `video` e a parte nova da `bateria-offline` (backoff, `Retry-After`, erros finais e migração do banco). Para abrir no celular, `npx expo start` com `EXPO_PUBLIC_USAR_MOCK=sim` no `.env` e o Expo Go.
+
+Deep links úteis (`steely://...` ou pelo `router`):
+
+| Link | O que mostra |
+|---|---|
+| `/entrega/o1` | Usuário de teste como comprador: QR de entrega e token presencial. |
+| `/entrega/o5` | Usuário de teste como vendedor: scanner. Toque em "Usar QR de teste do comprador (mock)" e depois em "Validar QR". O token presencial do o5 é o mesmo que aparece no `/entrega/o1`. |
+| `/checkout/v1` | Checkout de um anúncio ativo. |
+| `/pedidos` | Meus pedidos. |
+| `/pedidos/o2` | Pedido em custódia, com garantia aberta para pedir. |
+| `/garantia/o2` | Solicitar garantia. |
+| `/disputa/abrir/o2` | Abrir disputa. |
+| `/disputa/d142` | Disputa em mediação. |
+| `/esg` | Dashboard ESG. |
+| `/esg/doar/r1` | Doação para um pedido do mural. |
+
+**Se o QR de teste der "Assinatura inválida":** quem já entrou no app com o mock antigo (EDTS-415 ou 416) tem guardada no aparelho a chave `k1` de exemplo, só com zeros. Como a 445 nunca troca uma chave de um `kid` já conhecido (`QR_KEY_CONFLICT`), a chave certa do mock não entra e a assinatura não confere. Saia da conta e entre de novo: o logout apaga a chave e o login guarda a nova.
+
+Para ver a fila offline: abra o `/entrega/o5`, ponha o celular em modo avião, valide o QR de teste e confirme. A 026 mostra a confirmação guardada; ao voltar a internet ela é enviada sozinha ou pelo "Enviar agora".
+
+## Dependências novas
+
+Instaladas com `npx expo install`, para ficar na versão do Expo SDK:
+
+| Pacote | Versão | Para quê |
+|---|---|---|
+| `tweetnacl` | `^1.0.3` | Conferir a assinatura Ed25519 do QR no app e assinar no mock. |
+| `react-native-qrcode-svg` | `6.3.54` | Desenhar o QR do comprador. |
+| `react-native-svg` | `15.16.0` | Dependência do `react-native-qrcode-svg`. |
+| `expo-crypto` | `~58.0.9` | `randomUUID` para o `jti` do mock e as `Idempotency-Key`. |
+
+O `app.json` mudou só o texto da permissão da câmera, que agora fala também da leitura do QR da entrega. O `jest.setup.js` ganhou mocks do `expo-crypto`, do `react-native-qrcode-svg` e do `expo-camera`.
