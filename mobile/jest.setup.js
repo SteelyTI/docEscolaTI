@@ -52,5 +52,30 @@ jest.mock('expo-notifications', ()=> ({
   getLastNotificationResponseAsync: jest.fn(async ()=> null),
 }))
 
+jest.mock('react-native-maps', ()=>{
+  const React = require('react')
+  const { View } = require('react-native')
+  const Mapa = React.forwardRef((props, ref)=>{
+    React.useImperativeHandle(ref, ()=> ({animateToRegion: jest.fn(), fitToCoordinates: jest.fn()}))
+    return React.createElement(View, {testID: props.testID || 'mapa'}, props.children)
+  })
+  const Marcador = (props)=> React.createElement(View, {testID: props.testID, accessibilityLabel: props.title}, props.children)
+  const Linha = (props)=> React.createElement(View, {testID: props.testID || 'rota'})
+  const Circulo = (props)=> React.createElement(View, {testID: props.testID || 'raio'})
+  return {__esModule: true, default: Mapa, Marker: Marcador, Polyline: Linha, Circle: Circulo, Callout: Marcador, PROVIDER_GOOGLE: 'google'}
+})
+
+jest.mock('expo-location', ()=> ({
+  Accuracy: {Balanced: 3},
+  requestForegroundPermissionsAsync: jest.fn(async ()=> ({status: 'granted', granted: true})),
+  getForegroundPermissionsAsync: jest.fn(async ()=> ({status: 'granted', granted: true})),
+  getCurrentPositionAsync: jest.fn(async ()=> ({coords: {latitude: -23.4205, longitude: -51.9333}})),
+  getLastKnownPositionAsync: jest.fn(async ()=> null),
+}))
+
+jest.mock('expo-clipboard', ()=> ({
+  setStringAsync: jest.fn(async ()=> true),
+}))
+
 ligarMock()
 global.alert = jest.fn()

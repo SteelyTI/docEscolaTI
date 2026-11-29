@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
-import { useState, useEffect, useRef } from 'react'
-import { useRouter, useLocalSearchParams } from 'expo-router'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
@@ -32,8 +32,11 @@ export default function Conversa(){
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [respondendo, setRespondendo] = useState(false)
+  const [pedidoAceito, setPedidoAceito] = useState<any>(null)
   const lista = useRef<any>(null)
   const pedido = useRef(0)
+  const busca = useRef(0)
+  const idConversa = useRef('')
 
   async function buscarMensagens(tid: string){
     const meu = ++pedido.current
@@ -41,6 +44,23 @@ export default function Conversa(){
     const dados = await lerResposta(res)
     if(res.ok && meu == pedido.current) setMensagens(dados.data || [])
   }
+
+  async function buscarPedido(tid: string){
+    const minha = ++busca.current
+    try{
+      const res = await chamar('/orders?chatId=' + tid)
+      const dados = await lerResposta(res)
+      if(!res.ok || minha != busca.current) return
+      const p = (dados.data || []).find((x: any)=> x.proposal && x.proposal.status == 'ACEITA')
+      setPedidoAceito(p || null)
+    }catch(e){
+      return
+    }
+  }
+
+  useFocusEffect(useCallback(()=>{
+    if(idConversa.current) buscarPedido(idConversa.current)
+  }, []))
 
   async function abrir(){
     setErro('')
@@ -66,7 +86,9 @@ export default function Conversa(){
         setErro(dados.detail || 'erro ao abrir a conversa')
       }else{
         setConversa(dados)
+        idConversa.current = dados.id
         await buscarMensagens(dados.id)
+        buscarPedido(dados.id)
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -116,6 +138,7 @@ export default function Conversa(){
       const dados = await lerResposta(res)
       if(!res.ok) setAviso(dados.detail || 'Não deu para responder a proposta.')
       await buscarMensagens(conversa.id)
+      if(res.ok && acao == 'accept') buscarPedido(conversa.id)
     }catch(e){
       setAviso('Sem conexão. Tente de novo.')
     }
@@ -186,6 +209,13 @@ export default function Conversa(){
         <Ionicons name="shield-outline" size={16} color={cores.vermelho}/>
         <Text style={[styles.caption, {flex:1, color:cores.branco}]}>Segurança: nunca pague fora do app nem mande telefone ou PIX no chat.</Text>
       </View>
+
+      {pedidoAceito ? (
+        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetupId ? '/encontro/' + pedidoAceito.meetupId : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetupId ? 'Ver encontro' : 'Agendar encontro'}>
+          <Ionicons name="calendar-outline" size={18} color={cores.fundo}/>
+          <Text style={styles.textobotao}>{pedidoAceito.meetupId ? 'Ver encontro' : 'Agendar encontro'}</Text>
+        </TouchableOpacity>
+      ) : null}
 
       <FlatList
         ref={lista}
@@ -258,6 +288,7 @@ const styles = StyleSheet.create({
   icone:        {width:40, height:40, borderRadius:10, backgroundColor:cores.verdeFraco, alignItems:'center', justifyContent:'center'},
   tituloanuncio:{fontFamily:fontes.textoForte, fontSize:14, color:cores.branco},
   preco:        {fontFamily:fontes.titulo, fontSize:16, color:cores.verde},
+  agendar:      {flexDirection:'row', gap:8, height:48, marginHorizontal:24, marginTop:10, borderRadius:12, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center'},
   seguranca:    {flexDirection:'row', alignItems:'center', gap:8, marginHorizontal:24, marginTop:10, padding:10, borderRadius:12, borderWidth:1, borderColor:cores.vermelho, backgroundColor:cores.vermelhoFraco},
   balao:        {maxWidth:'80%', padding:12, borderRadius:14, gap:4},
   minha:        {alignSelf:'flex-end', backgroundColor:cores.verde, borderBottomRightRadius:4},

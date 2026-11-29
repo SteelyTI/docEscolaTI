@@ -35,6 +35,12 @@
         {
           "photosPermission": "O Steely precisa das suas fotos para montar o anúncio"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O Steely usa sua localização para mostrar ecopontos e traçar a rota até o ponto de encontro."
+        }
       ]
     ],
     "ios": {
