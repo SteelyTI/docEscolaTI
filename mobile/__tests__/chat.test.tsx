@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react-native'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
 import Chat from '../app/(abas)/chat'
 import Conversa from '../app/conversa/[id]'
 import Proposta from '../app/proposta/[id]'
@@ -88,23 +88,34 @@ it('nao deixa a proposta passar do preco', async ()=>{
   expect(mockReplace).not.toHaveBeenCalled()
 })
 
+it('atalho nao passa do preco em anuncio barato', async ()=>{
+  mockParams = {id: 'v8'}
+  await render(<Proposta/>)
+  await screen.findByText('Anunciado por R$ 120 · Bruno K.')
+  expect(screen.getByRole('button', {name: 'Oferecer R$ 110'})).toBeTruthy()
+  expect(screen.queryByRole('button', {name: 'Oferecer R$ 120'})).toBeNull()
+})
+
 it('envia a proposta pelo atalho e abre o chat', async ()=>{
   mockParams = {id: 'v6'}
   await render(<Proposta/>)
   await fireEvent.press(await screen.findByRole('button', {name: 'Oferecer R$ 290'}))
   expect(screen.getByText('-6% do pedido')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar proposta'}))
-  await screen.findByRole('button', {name: 'Enviar proposta'})
-  expect(mockReplace).toHaveBeenCalledWith(expect.stringMatching(/^\/conversa\/t/))
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith(expect.stringMatching(/^\/conversa\/t/)))
 })
 
 it('nao deixa mandar duas propostas abertas pro mesmo anuncio', async ()=>{
   mockParams = {id: 'v6'}
-  await render(<Proposta/>)
-  await fireEvent.changeText(await screen.findByLabelText('Valor da sua oferta'), '280')
-  await fireEvent.press(screen.getByRole('button', {name: 'Enviar proposta'}))
-  await fireEvent.press(await screen.findByRole('button', {name: 'Enviar proposta'}))
-  expect(await screen.findByText('Espere o vendedor responder a proposta anterior.')).toBeTruthy()
+  const tela = await render(<Proposta/>)
+  await fireEvent.changeText(await tela.findByLabelText('Valor da sua oferta'), '280')
+  await fireEvent.press(tela.getByRole('button', {name: 'Enviar proposta'}))
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalled())
+  await tela.unmount()
+  const tela2 = await render(<Proposta/>)
+  await fireEvent.changeText(await tela2.findByLabelText('Valor da sua oferta'), '270')
+  await fireEvent.press(tela2.getByRole('button', {name: 'Enviar proposta'}))
+  expect(await tela2.findByText('Espere o vendedor responder a proposta anterior.')).toBeTruthy()
 })
 
 it('anuncio em leilao nao aceita proposta', async ()=>{
