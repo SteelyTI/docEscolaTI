@@ -1,0 +1,123 @@
+# Decisões da EDTS-415 (feed, busca, chat, propostas, leilão e notificações)
+
+[← Mobile](README.md)
+
+O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode mudar quando o grupo decidir. Tudo roda em cima do mock (`src/mock.ts`, `src/mockLeilao.ts` e `src/mockAvisos.ts`) enquanto as rotas do backend não existem.
+
+## Onde foi pesquisado
+
+- Jira EDTS-415 e EDTS-410.
+- Requisitos e regras: [Requisitos_Steely.md](../01-planejamento/Requisitos_Steely.md), [Regras_de_Negocio.md](../01-planejamento/Regras_de_Negocio.md), [Especificacao_de_Casos_de_Uso.md](../01-planejamento/Especificacao_de_Casos_de_Uso.md), [Diagrama_de_Casos_de_Uso.md](../01-planejamento/Diagrama_de_Casos_de_Uso.md) e [Diagrama_de_Atividades_BPMN.md](../01-planejamento/Diagrama_de_Atividades_BPMN.md).
+- Documento de requisitos original: [documento-de-requisitos-v2.docx](../01-planejamento/originais/documento-de-requisitos-v2.docx) (o RF-15 de lá é diferente do RF-15 do `Requisitos_Steely.md`).
+- ADRs: [ADR-02](../02-adrs/md/ADR-02_Censura_de_Dados_Pessoais_e_Contatos.md), [ADR-13](../02-adrs/md/ADR-13_Contrato_e_Versionamento_da_API.md), [ADR-14](../02-adrs/md/ADR-14_Idempotencia.md), [ADR-15](../02-adrs/md/ADR-15_Concorrencia_dos_Lances.md), [ADR-21](../02-adrs/md/ADR-21_Integracao_de_Captcha.md), [ADR-23](../02-adrs/md/ADR-23_Offline_First.md) e [ADR-25](../02-adrs/md/ADR-25_Notificacoes_Push.md).
+- Protótipos: [001](../docs/05-design/prototipos/html/001-home-feed.html), [002](../docs/05-design/prototipos/html/002-central-de-notificacoes.html), [041](../docs/05-design/prototipos/html/041-verificacao-captcha.html), [042](../docs/05-design/prototipos/html/042-criar-leilao.html) e o [Prototipo_Alta_Fidelidade_Telas.md](../01-planejamento/Prototipo_Alta_Fidelidade_Telas.md). As telas 014 a 018, 022 a 024 e 043 estão nas branches `docs/EDTS-2xx` do repositório do site.
+- Banco: [0002](../supabase/migrations/0002_edts_376_ofertas_leiloes_chat_storage.sql) (leilões, lances e chat), [0003](../supabase/migrations/0003_edts_412_escrow_coin_ledger_place_bid.sql) (`place_bid`) e [0005](../supabase/migrations/0005_sprint14_017_esg_daas_pg_cron_outbox.sql) (outbox e fechamento de leilão pelo pg_cron).
+- Branches do backend, sem merge: `EDTS-374_fundacao_fast_api` (prefixo `/api/v1`, só `/health` e `/me` ligados no router) e `feat/EDTS-373-endpoints-anuncios-postgis-webp` (arquivo `anuncios.py`, ainda não incluído no router da v1, com os dados guardados em memória). No outro repositório só tem migrations e os endpoints de `/esg`, `/ong`, `/lgpd` e `/daas`, que não são usados aqui.
+
+## O que foi feito, por tela
+
+| Tela | Onde | O que faz |
+|---|---|---|
+| 001 Feed | `app/(abas)/inicio.tsx` | Feed com chips de categoria, boost primeiro, rolagem infinita por cursor, puxar para atualizar e o sino com o número de não lidas. |
+| 014 e 015 Busca | `app/(abas)/buscar.tsx` | Texto, categoria, estado, faixa de preço e raio (5, 10, 25, 50 e 100 km). Ordena por mais próximos, menor ou maior preço. Sem resultado, sugere aumentar o raio. |
+| 016 Detalhes | `app/detalhes/[id].tsx` | Fotos, preço, estado, bairro e distância. Botões de conversar e fazer proposta. Se o anúncio estiver em leilão, leva para o leilão. |
+| 017 Vendedor | `app/vendedor/[id].tsx` | Perfil público do vendedor e os anúncios ativos dele. |
+| 018 Categorias | feed e busca | Virou os chips de categoria do feed e o filtro da busca, não uma tela separada. |
+| 022 Chat | `app/(abas)/chat.tsx` e `app/conversa/[id].tsx` | Lista de conversas e conversa com o card da proposta. Atualiza a cada 5 s. |
+| 023 Enviar proposta | `app/proposta/[id].tsx` | Valor até o preço anunciado, entrega em ponto seguro e mensagem opcional. A proposta vale 24 h. |
+| 024 Propostas recebidas | `app/propostas.tsx` | Abas Pendentes, Aceitas e Recusadas. Aceitar, recusar e contrapropor. |
+| 041 Captcha | modal dentro de `app/leilao/[id].tsx` | Desafio de marcar as peças de hardware, com opção de código convencional. Três erros cancelam o lance. |
+| 042 Criar leilão | `app/leilao/criar.tsx` | Sai de "Meus anúncios" (`/leilao/criar?anuncio=...`). Título, lance inicial, incremento, abertura, duração e prorrogação automática. |
+| 043 Leilão | `app/leilao/[id].tsx` | Cronômetro acertado pelo `serverTime`, lance atual, histórico, botões de incremento, aviso de prorrogação e resultado no fim. Atualiza a cada 5 s. |
+| 002 Notificações | `app/notificacoes.tsx` | Filtros Todas, Negociação, Anúncios e Conta, marcar uma ou todas como lidas e abrir a tela certa ao tocar. |
+| Push | `src/notificacoes.ts` | Pede permissão, pega o token da Expo, registra no backend e abre a tela do `data.url` ao tocar. Só abre rotas de uma lista fixa. Ao sair da conta, apaga o token no backend. |
+
+## Rotas que o app espera x backend
+
+Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, meta: {nextCursor, limit, hasMore}}` e erros RFC 9457 (`type`, `title`, `status`, `detail`, `code`, `correlationId`). Valores em centavos.
+
+| Tela | Rota que o app chama | Corpo ou query | Erros que o app trata | Backend hoje |
+|---|---|---|---|---|
+| 001 | `GET /offers/feed` | `limit`, `category`, `cursor` | — | `GET /anuncios/` na EDTS-373, com `cursor`, `limit` e `categoria`, mas devolve `{items, next_cursor, has_more, limit}` em snake_case. |
+| 001 | `GET /notifications/unread-count` | — | — | Não existe ainda. |
+| 014 e 015 | `GET /offers/search` | `q`, `category`, `condition`, `minPriceCents`, `maxPriceCents`, `radiusKm` (1 a 100), `sort` (`distance`, `price_asc`, `price_desc`), `cursor`, `limit` | 422 `VALIDATION_ERROR` | `GET /anuncios/busca` na EDTS-373, com `q`, `categoria`, `condicao`, `preco_min_centavos`, `preco_max_centavos`, `lat`, `lon` e `raio_km` (1 a 250). Devolve lista simples, sem cursor e sem `sort`. |
+| 016 | `GET /offers/{id}` | — | 404 `NOT_FOUND` | `GET /anuncios/{id}` na EDTS-373 (soma uma visualização). |
+| 017 | `GET /users/{id}/profile` e `GET /users/{id}/offers` | — | 404 `NOT_FOUND` | Não existe ainda. |
+| 022 | `GET /chats` | — | — | Não existe ainda. As tabelas `chat_threads` e `chat_messages` estão na migration 0002. |
+| 022 | `POST /chats` | `{offerId}` | 404 `NOT_FOUND`, 422 `OWN_OFFER`, 409 `OFFER_INVALID_STATUS` | Não existe ainda. |
+| 022 | `GET /chats/{id}` e `GET /chats/{id}/messages` | — | 404 `NOT_FOUND` | Não existe ainda. |
+| 022 | `POST /chats/{id}/messages` | `{content}` (até 1000) | 422 `VALIDATION_ERROR`, 422 `PII_OR_CONTACT_DETECTED`, 409 `CHAT_CLOSED` | Não existe ainda. |
+| 023 | `POST /offers/{id}/proposals` | `{amountCents, delivery: "PONTO_SEGURO", message}` | 422 `VALIDATION_ERROR`, 422 `PROPOSAL_ABOVE_PRICE`, 422 `OWN_OFFER`, 422 `PII_OR_CONTACT_DETECTED`, 409 `OFFER_INVALID_STATUS`, 409 `PROPOSAL_ALREADY_OPEN` | Não existe ainda. Nenhuma migration tem tabela de propostas. |
+| 024 e 022 | `GET /proposals/received` | `status` (opcional); `meta.pending` com o total pendente | — | Não existe ainda. |
+| 024 e 022 | `POST /proposals/{id}/accept`, `/reject` e `/counter` | `counter` manda `{amountCents}` | 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `PROPOSAL_INVALID_STATUS`, 409 `PROPOSAL_EXPIRED`, 422 `VALIDATION_ERROR`, 422 `PROPOSAL_ABOVE_PRICE` | Não existe ainda. |
+| 042 | `GET /offers/{id}` (anúncio do próprio vendedor) | — | 404 `NOT_FOUND` | `GET /anuncios/{id}` na EDTS-373. |
+| 042 | `POST /auctions` | `{offerId, title, startingPriceCents, minIncrementCents, startsAt, endsAt, antiSniping}` | 422 `VALIDATION_ERROR` com `errors: [{field, message}]`, 422 `PII_OR_CONTACT_DETECTED`, 409 `OFFER_NOT_AVAILABLE`, 409 `AUCTION_ALREADY_EXISTS` | Não existe ainda. A tabela `auctions` não tem coluna de título nem de ligar ou desligar a prorrogação. |
+| 043 | `GET /auctions/{id}` | — | 404 `AUCTION_NOT_FOUND` | Não existe ainda. O app usa `currentPriceCents`, `minNextBidCents`, `antiSniping: {enabled, windowSeconds, extensionSeconds}`, `extensions`, `isSeller`, `isLeading`, `winner` e `serverTime`. |
+| 043 | `GET /auctions/{id}/bids` | `limit`, `cursor` | — | Não existe ainda. |
+| 043 | `POST /auctions/{id}/bids` | `{amountCents, lastSeenBid}`, com `Idempotency-Key` e, quando pedido, `X-Turnstile-Token` | 403 `CAPTCHA_REQUIRED`, 409 `BID_OUTDATED` (com `auction` no corpo), 409 `ALREADY_LEADING`, 409 `AUCTION_ENDED`, 409 `AUCTION_NOT_STARTED`, 422 `BID_TOO_LOW`, 422 `OWN_AUCTION`, 422 `IDEMPOTENCY_KEY_REUSED` | Rota não existe ainda (só aparece como exemplo no teste da EDTS-374). A função `private.place_bid` da migration 0003 já faz o lance, mas devolve `AUCTION_CLOSED` em vez de `AUCTION_ENDED` e também `ELIGIBILITY_FAILED` e `INSUFFICIENT_COINS_OR_FROZEN`, que o app mostra só pelo `detail`. |
+| 002 | `GET /notifications` | `limit`, `category` (`NEGOTIATION`, `LISTING`, `ACCOUNT`), `cursor`; `meta.unreadCount` | — | Não existe ainda. Nenhuma migration tem tabela de notificações, só a `outbox_events` da 0005. |
+| 002 | `POST /notifications/{id}/read` e `POST /notifications/read-all` | — | 404 `NOT_FOUND` | Não existe ainda. |
+| Push | `POST /notifications/devices` | `{token, platform}` | 422 `VALIDATION_ERROR` | Não existe ainda. Nenhuma tabela guarda o token. |
+| Push | `DELETE /notifications/devices/{token}` | — | — | Não existe ainda. |
+
+## Contradições encontradas
+
+Só registrado aqui, nada foi decidido pelo grupo.
+
+| Assunto | Fontes | O que o app faz |
+|---|---|---|
+| Anti-sniping | Cabeçalho da ADR-15, RF-15 do `Requisitos_Steely.md` e protótipo 042: últimos 60 s, +120 s, sem teto. Anexo da ADR-15, RF-15 do documento original, BPMN e Jira EDTS-410: últimos 3 min, +3 min, no máximo 10 prorrogações. A `place_bid` da migration 0003 usa 3 min, sem teto. | Não fixa nada: lê `antiSniping.windowSeconds` e `extensionSeconds` da API. O mock usa 60 s e +120 s. |
+| Incremento mínimo | ADR-15 e migration 0002: R$ 5,00 (500 centavos). RF-15 original: 3% do lance atual ou 10 moedas, o que for maior. Protótipo 043: R$ 20. | Mínimo de R$ 5,00 na criação; o vendedor escolhe o valor. O lance usa o `minNextBidCents` da API. |
+| Moeda do lance | RF-15 original: só moedas virtuais. Protótipo 042: reais simulados. Migration: `amount_cents`. | Centavos de real. As moedas aparecem só como a taxa de 5 para participar, que o app não cobra (veja abaixo). |
+| Status do leilão | ADR-15: `ACTIVE`. Migration 0002: `AGENDADO`, `ABERTO`, `ENCERRADO`, `CANCELADO` e `AGUARDANDO_RESGATE`. | Segue a migration. |
+| Captcha no lance | ADR-21 só fala de login, cadastro, compra e formulários. | Extensão: na 3ª tentativa de lance em 60 s a API responde `CAPTCHA_REQUIRED` e o app abre o desafio do 041 e reenvia com `X-Turnstile-Token`. O desafio é local; o Turnstile de verdade (em WebView) fica para depois. |
+| Quem cria o leilão | Casos de uso: "Criação de leilão (admin)", no back-office web (STY036). Protótipo 042: tela do vendedor no app. | Fluxo do vendedor no app, a partir de "Meus anúncios". |
+| Dados pessoais no chat | ADR-02: mascarar com `***` e entregar a mensagem. | O app recebe 422 `PII_OR_CONTACT_DETECTED`, não manda a mensagem e mostra o aviso. |
+| Banco local | ADR-23: WatermelonDB. | `expo-sqlite`, já explicado em [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md). |
+| Push | O pedido da tarefa falava em FCM direto. ADR-25: Expo Push Service. | Segue a ADR: `getExpoPushTokenAsync`, e o backend manda para a Expo Push API. |
+| Rota do token de push | ADR-25 não define. | `POST /notifications/devices` e `DELETE /notifications/devices/{token}`. Fugi de `/me/devices` porque no mock toda rota `/me/` exige o Bearer antes de qualquer coisa. **Proposta, precisa combinar com o backend.** |
+| Tela antes da permissão | ADR-25: mostrar uma tela explicativa antes de pedir a permissão e instalar o `expo-device`. | Não foi feito: o app pede a permissão direto e não usa o `expo-device`. |
+| Formato da lista | ADR-13: `{data, meta}` em camelCase. EDTS-373: `{items, next_cursor, has_more, limit}` e nomes em português. | Segue a ADR-13. |
+
+## O que ficou de fora
+
+- "Salvar busca" da 014.
+- GPS real. A distância vem pronta da API.
+- Chat em tempo real. Por enquanto a conversa e o leilão buscam de novo a cada 5 s.
+- "Peça na troca" na proposta.
+- Botões "Ver proposta" e "Recusar" dentro do card da notificação. Tocar no card abre a tela.
+- "Salvar rascunho" da 042.
+- Escolher data e hora livre na 042. Virou abertura "Agora" ou "Amanhã · 10h" e duração de 1, 3 ou 7 dias.
+- Lance automático (a própria ADR-15 tira do MVP).
+- O prazo de 48 h para o vencedor confirmar depois do arremate.
+- A taxa de 5 moedas para participar e a contagem de participantes ligada a ela.
+- No mock, depois de criar o leilão, a lista de "Meus anúncios" não marca o anúncio como `inAuction`.
+
+## Como testar
+
+```bash
+cd mobile
+npm test
+npx tsc --noEmit
+```
+
+`npm test` roda 31 suítes e 410 testes. Para abrir no celular, `npx expo start` com `EXPO_PUBLIC_USAR_MOCK=sim` no `.env` e o Expo Go.
+
+Deep links úteis (`steely://...` ou pelo `router`):
+
+| Link | O que mostra |
+|---|---|
+| `/leilao/lv4` | Leilão aberto com histórico de lances. |
+| `/leilao/lv12` | Leilão terminando em menos de 1 min, para ver a prorrogação. |
+| `/leilao/lv7` | Leilão encerrado que o usuário de teste ganhou. |
+| `/notificacoes` | Central de notificações. |
+| `/proposta/v6` | Enviar proposta para um anúncio. |
+
+Para ver o captcha, dê 3 lances seguidos em menos de 1 minuto.
+
+## Para o push de verdade
+
+1. Usar um development build. O Expo Go não recebe push remoto no Android.
+2. Criar o projeto no Firebase, baixar o `google-services.json` e apontar em `android.googleServicesFile` no `app.json`. **Não versionar esse arquivo.**
+3. Colocar o `extra.eas.projectId` no `app.json` (sai do `eas init`).
+4. O backend guarda o token recebido em `POST /notifications/devices` e manda para a Expo Push API com `data.url` (a tela, por exemplo `/leilao/lv4`) e `data.notificationId` (para marcar como lida ao tocar).
