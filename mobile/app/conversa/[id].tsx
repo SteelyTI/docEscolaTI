@@ -31,12 +31,15 @@ export default function Conversa(){
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
+  const [respondendo, setRespondendo] = useState(false)
   const lista = useRef<any>(null)
+  const pedido = useRef(0)
 
   async function buscarMensagens(tid: string){
+    const meu = ++pedido.current
     const res = await chamar('/chats/' + tid + '/messages')
     const dados = await lerResposta(res)
-    if(res.ok) setMensagens(dados.data || [])
+    if(res.ok && meu == pedido.current) setMensagens(dados.data || [])
   }
 
   async function abrir(){
@@ -88,6 +91,7 @@ export default function Conversa(){
     if(!t || enviando) return
     setEnviando(true)
     setAviso('')
+    pedido.current++
     try{
       const res = await chamar('/chats/' + conversa.id + '/messages', {method: 'POST', body: JSON.stringify({content: t})})
       const dados = await lerResposta(res)
@@ -104,6 +108,8 @@ export default function Conversa(){
   }
 
   async function responder(proposta: any, acao: string){
+    if(respondendo) return
+    setRespondendo(true)
     setAviso('')
     try{
       const res = await chamar('/proposals/' + proposta.id + '/' + acao, {method: 'POST'})
@@ -113,6 +119,7 @@ export default function Conversa(){
     }catch(e){
       setAviso('Sem conexão. Tente de novo.')
     }
+    setRespondendo(false)
   }
 
   const topo = (
@@ -200,10 +207,10 @@ export default function Conversa(){
                 <Text style={[styles.caption, p.status == 'ACEITA' && {color:cores.verde}]}>{STATUS[p.status] || p.status}{p.counterCents ? ' · R$ ' + reais(p.counterCents) : ''}</Text>
                 {!comprador && !minha && p.status == 'PENDENTE' ? (
                   <View style={styles.linha}>
-                    <TouchableOpacity style={[styles.botaopequeno, {flex:1, backgroundColor:cores.verde}]} onPress={()=> responder(p, 'accept')} accessibilityRole="button" accessibilityLabel="Aceitar proposta">
+                    <TouchableOpacity style={[styles.botaopequeno, {flex:1, backgroundColor:cores.verde}]} onPress={()=> responder(p, 'accept')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Aceitar proposta">
                       <Text style={[styles.textopequeno, {color:cores.fundo}]}>Aceitar</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.botaopequeno, {flex:1}]} onPress={()=> responder(p, 'reject')} accessibilityRole="button" accessibilityLabel="Recusar proposta">
+                    <TouchableOpacity style={[styles.botaopequeno, {flex:1}]} onPress={()=> responder(p, 'reject')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Recusar proposta">
                       <Text style={styles.textopequeno}>Recusar</Text>
                     </TouchableOpacity>
                   </View>
