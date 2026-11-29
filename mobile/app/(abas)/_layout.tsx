@@ -12,7 +12,7 @@ const ABAS: any[] = [
   {nome: 'perfil', texto: 'Perfil', icone: 'person-outline'},
 ]
 
-function Barra({state, navigation}: any){
+function Barra({state, navigateToTab}: any){
   const router = useRouter()
   const atual = state.routes[state.index].name
 
@@ -31,7 +31,7 @@ function Barra({state, navigation}: any){
         }
         const ativa = atual == a.nome
         return (
-          <TouchableOpacity key={a.nome} style={styles.aba} onPress={()=> navigation.navigate(a.nome)} accessibilityRole="tab" accessibilityState={{selected: ativa}} accessibilityLabel={a.texto}>
+          <TouchableOpacity key={a.nome} style={styles.aba} onPress={()=>{ const r = state.routes.find((x: any)=> x.name == a.nome); if(r) navigateToTab(r.key) }} accessibilityRole="tab" accessibilityState={{selected: ativa}} accessibilityLabel={a.texto}>
             <Ionicons name={a.icone} size={22} color={ativa ? cores.verde : cores.cinza}/>
             <Text style={[styles.texto, {color: ativa ? cores.verde : cores.cinza}]}>{a.texto}</Text>
           </TouchableOpacity>

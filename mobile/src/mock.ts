@@ -20,6 +20,39 @@ function anunciosIniciais(){
   ]
 }
 
+let vitrine: any[] = []
+
+function vitrineInicial(){
+  const dia = 86400000
+  const ate = new Date(Date.now() + 2 * dia).toISOString()
+  return [
+    {id: 'v1', title: 'Placa de vídeo 8GB GDDR6', priceCents: 165000, category: 'Placa de vídeo', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 7', distanceKm: 3.4, boostedUntil: ate, inAuction: false, sellerId: 's1'},
+    {id: 'v2', title: 'Processador 8 núcleos AM4', priceCents: 98000, category: 'Processador', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 5', distanceKm: 4.8, boostedUntil: ate, inAuction: false, sellerId: 's2'},
+    {id: 'v3', title: 'Kit 16GB DDR4 3200', priceCents: 26000, category: 'Memória RAM', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Centro', distanceKm: 1.2, boostedUntil: ate, inAuction: false, sellerId: 's3'},
+    {id: 'v4', title: 'Placa de vídeo 6GB', priceCents: 89000, category: 'Placa de vídeo', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 1', distanceKm: 2.1, boostedUntil: null, inAuction: true, sellerId: 's1'},
+    {id: 'v5', title: 'Placa-mãe B450 micro ATX', priceCents: 42000, category: 'Placa-mãe', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Jardim Alvorada', distanceKm: 5.6, boostedUntil: null, inAuction: false, sellerId: 's4'},
+    {id: 'v6', title: 'SSD NVMe 1TB', priceCents: 31000, category: 'Armazenamento', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 7', distanceKm: 3.9, boostedUntil: null, inAuction: false, sellerId: 's2'},
+    {id: 'v7', title: 'Processador 4 núcleos com defeito no cooler', priceCents: 15000, category: 'Processador', operationalState: 'FUNCIONA_COM_DEFEITO', status: 'ATIVA', neighborhood: 'Vila Operária', distanceKm: 6.3, boostedUntil: null, inAuction: false, sellerId: 's5'},
+    {id: 'v8', title: 'Memória 8GB DDR4 notebook', priceCents: 12000, category: 'Memória RAM', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 2', distanceKm: 7.1, boostedUntil: null, inAuction: false, sellerId: 's3'},
+    {id: 'v9', title: 'Placa de vídeo 4GB antiga', priceCents: 35000, category: 'Placa de vídeo', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 3', distanceKm: 8.0, boostedUntil: null, inAuction: false, sellerId: 's5'},
+    {id: 'v10', title: 'Gabinete mid tower com 3 fans', priceCents: 22000, category: 'Gabinete', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Centro', distanceKm: 8.7, boostedUntil: null, inAuction: false, sellerId: 's4'},
+    {id: 'v11', title: 'HD 2TB 7200rpm', priceCents: 18000, category: 'Armazenamento', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 6', distanceKm: 9.4, boostedUntil: null, inAuction: false, sellerId: 's2'},
+    {id: 'v12', title: 'Placa-mãe para sucata', priceCents: 5000, category: 'Placa-mãe', operationalState: 'NAO_FUNCIONA_CONHECIDO', status: 'ATIVA', neighborhood: 'Zona 4', distanceKm: 11.2, boostedUntil: null, inAuction: false, sellerId: 's1'},
+    {id: 'v13', title: 'Processador pausado', priceCents: 50000, category: 'Processador', operationalState: 'FUNCIONA', status: 'PAUSADA', neighborhood: 'Centro', distanceKm: 1.0, boostedUntil: null, inAuction: false, sellerId: 's3'},
+  ]
+}
+
+function lerQuery(caminho: string){
+  const q: any = {}
+  const partes = caminho.split('?')
+  if(partes.length < 2) return q
+  partes[1].split('&').forEach(p => {
+    const [k, v] = p.split('=')
+    q[k] = decodeURIComponent((v || '').replace(/\+/g, ' '))
+  })
+  return q
+}
+
 let falhasLogin = 0
 let conta: any = {}
 let seguranca: any = {}
@@ -79,6 +112,7 @@ export function mudarConta(dados: any){
 
 export function resetarMock(){
   anuncios = anunciosIniciais()
+  vitrine = vitrineInicial()
   cenarioScanner = 'AUTO_L5'
   falhasLogin = 0
   conta = contaInicial()
@@ -130,7 +164,7 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
   }
 
-  if(metodo == 'GET' && caminho == '/me') return responder(200, {id: conta.id, email: 'teste@steely.dev', role: 'USER'})
+  if(metodo == 'GET' && caminho == '/me') return responder(200, {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl, email: 'teste@steely.dev', role: 'USER'})
 
   if(metodo == 'GET' && caminho == '/me/profile') return responder(200, conta)
 
@@ -221,6 +255,24 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(cenarioScanner == 'LOW_QUALITY_RECAPTURE') return responder(200, {decisionBand: 'LOW_QUALITY_RECAPTURE', orientacao: 'Iluminação insuficiente — tente em um local mais claro'})
     if(cenarioScanner == 'DEMORA') return new Promise(()=>{})
     return responder(200, {decisionBand: 'CIRCUIT_OPEN_FALLBACK'})
+  }
+
+  if(metodo == 'GET' && caminho.startsWith('/offers/feed')){
+    const q = lerQuery(caminho)
+    const limite = Math.min(Math.max(Number(q.limit) || 20, 1), 50)
+    const inicio = Number(q.cursor) || 0
+    let lista = vitrine.filter(v => v.status == 'ATIVA')
+    if(q.category) lista = lista.filter(v => v.category == q.category)
+    const agora = Date.now()
+    lista.sort((a, b)=>{
+      const ia = a.boostedUntil && new Date(a.boostedUntil).getTime() > agora ? 0 : 1
+      const ib = b.boostedUntil && new Date(b.boostedUntil).getTime() > agora ? 0 : 1
+      if(ia != ib) return ia - ib
+      return a.distanceKm - b.distanceKm
+    })
+    const pagina = lista.slice(inicio, inicio + limite)
+    const temMais = inicio + limite < lista.length
+    return responder(200, {data: pagina, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}})
   }
 
   if(metodo == 'GET' && caminho.startsWith('/offers/me')){
