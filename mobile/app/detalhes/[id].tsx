@@ -184,8 +184,11 @@ export default function Detalhes(){
               <Ionicons name="chatbubble-outline" size={18} color={cores.branco}/>
               <Text style={styles.textobranco}>Chat</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.botao, {flex:1}, !ativo && styles.desligado]} onPress={()=> router.push('/proposta/' + a.id)} disabled={!ativo} accessibilityRole="button" accessibilityState={{disabled: !ativo}}>
-              <Text style={styles.textobotao}>Fazer proposta</Text>
+            <TouchableOpacity style={[styles.botaosecundario, {flex:1, paddingHorizontal:8}, !ativo && styles.desligado]} onPress={()=> router.push('/proposta/' + a.id)} disabled={!ativo} accessibilityRole="button" accessibilityLabel="Fazer proposta" accessibilityState={{disabled: !ativo}}>
+              <Text style={styles.textobranco} numberOfLines={1}>Proposta</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.botao, {flex:1}, !ativo && styles.desligado]} onPress={()=> router.push('/checkout/' + a.id)} disabled={!ativo} accessibilityRole="button" accessibilityLabel={'Comprar por R$ ' + reais(a.priceCents)} accessibilityState={{disabled: !ativo}}>
+              <Text style={styles.textobotao}>Comprar</Text>
             </TouchableOpacity>
           </>
         )}

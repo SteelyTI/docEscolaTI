@@ -109,8 +109,9 @@ export default function Perfil(){
 
   const menu = [
     {icone: 'pricetags-outline', titulo: 'Meus anúncios', texto: plural(anuncios.active || 0, 'ativo', 'ativos') + ' · ' + plural(anuncios.paused || 0, 'pausado', 'pausados'), tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/anuncios')},
+    {icone: 'receipt-outline', titulo: 'Meus pedidos', texto: 'Compras, vendas e entregas', tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/pedidos')},
     {icone: 'logo-bitcoin', titulo: 'Carteira', texto: (perfil.coins || 0) + ' moedas disponíveis', tile: styles.tileneutro, cor: cores.branco, ir: emBreve},
-    {icone: 'leaf-outline', titulo: 'Meu impacto ESG', texto: 'Ver dashboard e certificado', tile: styles.tileesg, cor: cores.verdeEsg, ir: emBreve},
+    {icone: 'leaf-outline', titulo: 'Meu impacto ESG', texto: 'Ver dashboard e certificado', tile: styles.tileesg, cor: cores.verdeEsg, ir: ()=> router.push('/esg')},
     {icone: 'shield-outline', titulo: 'Segurança da conta', texto: 'Senha, 2FA e sessões', tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/perfil/seguranca')},
   ]
 

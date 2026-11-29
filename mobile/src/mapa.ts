@@ -1,6 +1,6 @@
 import * as Location from 'expo-location'
 import NetInfo from '@react-native-community/netinfo'
-import { abrirBanco, VALIDADE } from './banco'
+import { abrirBanco, escrever, VALIDADE } from './banco'
 import { chamar, lerResposta } from './api'
 
 export const CENTRO = {lat: -23.4205, lng: -51.9333}
@@ -63,16 +63,18 @@ export function contextoCache(lat: number, lng: number, raio: number, filtro = '
 let ultimoSalvo = 0
 
 export async function salvarCache(tipo: string, lista: any[]){
-  const db = await banco()
   const agora = Math.max(Date.now(), ultimoSalvo + 1)
   ultimoSalvo = agora
   const validos = lista.filter(p => p && p.id != null)
-  if(validos.length > 0){
-    const valores: any[] = []
-    validos.forEach(p => valores.push(tipo + ':' + p.id, tipo, JSON.stringify(p), agora, agora + VALIDADE.meeting_points))
-    await db.runAsync('INSERT OR REPLACE INTO mapa_cache (id, tipo, dados, salvo_em, expira_em) VALUES ' + validos.map(()=> '(?, ?, ?, ?, ?)').join(', '), valores)
-  }
-  await db.runAsync('DELETE FROM mapa_cache WHERE tipo = ? AND salvo_em <> ?', [tipo, agora])
+  await escrever(async (db: any)=>{
+    await db.execAsync(CRIAR)
+    if(validos.length > 0){
+      const valores: any[] = []
+      validos.forEach(p => valores.push(tipo + ':' + p.id, tipo, JSON.stringify(p), agora, agora + VALIDADE.meeting_points))
+      await db.runAsync('INSERT OR REPLACE INTO mapa_cache (id, tipo, dados, salvo_em, expira_em) VALUES ' + validos.map(()=> '(?, ?, ?, ?, ?)').join(', '), valores)
+    }
+    await db.runAsync('DELETE FROM mapa_cache WHERE tipo = ? AND salvo_em <> ?', [tipo, agora])
+  })
 }
 
 export async function lerCache(tipo: string){
@@ -83,8 +85,10 @@ export async function lerCache(tipo: string){
 }
 
 export async function limparCacheMapa(){
-  const db = await banco()
-  await db.runAsync('DELETE FROM mapa_cache')
+  await escrever(async (db: any)=>{
+    await db.execAsync(CRIAR)
+    await db.runAsync('DELETE FROM mapa_cache')
+  })
 }
 
 export function dataCache(ms: number){
