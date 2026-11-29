@@ -1,0 +1,273 @@
+import { StyleSheet, Text, View, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
+import { useState, useEffect, useRef } from 'react'
+import { useRouter, useLocalSearchParams } from 'expo-router'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { reais } from '../../src/RascunhoContext'
+import { chamar, lerResposta } from '../../src/api'
+import { cores, fontes } from '../../src/cores'
+
+const STATUS: any = {
+  PENDENTE: 'Esperando resposta',
+  ACEITA: 'Aceita',
+  RECUSADA: 'Recusada',
+  CONTRAPROPOSTA: 'Contraproposta enviada',
+}
+
+function hora(data: string){
+  const d = new Date(data)
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+}
+
+export default function Conversa(){
+  const router = useRouter()
+  const params = useLocalSearchParams()
+  const id = Array.isArray(params.id) ? params.id[0] : params.id
+  const anuncio = Array.isArray(params.anuncio) ? params.anuncio[0] : params.anuncio
+
+  const [conversa, setConversa] = useState<any>(null)
+  const [mensagens, setMensagens] = useState<any[]>([])
+  const [texto, setTexto] = useState('')
+  const [carregando, setCarregando] = useState(true)
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
+  const lista = useRef<any>(null)
+
+  async function buscarMensagens(tid: string){
+    const res = await chamar('/chats/' + tid + '/messages')
+    const dados = await lerResposta(res)
+    if(res.ok) setMensagens(dados.data || [])
+  }
+
+  async function abrir(){
+    setErro('')
+    try{
+      let res
+      if(id == 'nova'){
+        if(!anuncio || !/^[A-Za-z0-9-]+$/.test(anuncio)){
+          setErro('Anúncio não encontrado.')
+          setCarregando(false)
+          return
+        }
+        res = await chamar('/chats', {method: 'POST', body: JSON.stringify({offerId: anuncio})})
+      }else{
+        if(!id || !/^[A-Za-z0-9-]+$/.test(id)){
+          setErro('Conversa não encontrada.')
+          setCarregando(false)
+          return
+        }
+        res = await chamar('/chats/' + id)
+      }
+      const dados = await lerResposta(res)
+      if(!res.ok){
+        setErro(dados.detail || 'erro ao abrir a conversa')
+      }else{
+        setConversa(dados)
+        await buscarMensagens(dados.id)
+      }
+    }catch(e){
+      setErro('Sem conexão. Confira a internet.')
+    }
+    setCarregando(false)
+  }
+
+  useEffect(()=>{
+    abrir()
+  },[id, anuncio])
+
+  useEffect(()=>{
+    if(!conversa) return
+    const t = setInterval(()=>{
+      buscarMensagens(conversa.id).catch(()=>{})
+    }, 5000)
+    return ()=> clearInterval(t)
+  },[conversa])
+
+  async function enviar(){
+    const t = texto.trim()
+    if(!t || enviando) return
+    setEnviando(true)
+    setAviso('')
+    try{
+      const res = await chamar('/chats/' + conversa.id + '/messages', {method: 'POST', body: JSON.stringify({content: t})})
+      const dados = await lerResposta(res)
+      if(res.ok){
+        setTexto('')
+        setMensagens(m => [...m, dados])
+      }else{
+        setAviso(dados.detail || 'Não deu para mandar a mensagem.')
+      }
+    }catch(e){
+      setAviso('Sem conexão. A mensagem não foi enviada.')
+    }
+    setEnviando(false)
+  }
+
+  async function responder(proposta: any, acao: string){
+    setAviso('')
+    try{
+      const res = await chamar('/proposals/' + proposta.id + '/' + acao, {method: 'POST'})
+      const dados = await lerResposta(res)
+      if(!res.ok) setAviso(dados.detail || 'Não deu para responder a proposta.')
+      await buscarMensagens(conversa.id)
+    }catch(e){
+      setAviso('Sem conexão. Tente de novo.')
+    }
+  }
+
+  const topo = (
+    <View style={styles.topo}>
+      <TouchableOpacity style={styles.botaoicone} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
+        <Ionicons name="chevron-back" size={18} color={cores.branco}/>
+      </TouchableOpacity>
+      {conversa ? (
+        <View style={{flex:1}}>
+          <Text style={styles.nome} numberOfLines={1}>{conversa.other.displayName}</Text>
+          <Text style={styles.caption}>Trust Score {conversa.other.trustScore}%</Text>
+        </View>
+      ) : (
+        <Text style={[styles.nome, {flex:1}]}>Conversa</Text>
+      )}
+    </View>
+  )
+
+  if(carregando){
+    return (
+      <View style={styles.container}>
+        {topo}
+        <ActivityIndicator color={cores.verde} style={{marginTop:40}}/>
+      </View>
+    )
+  }
+
+  if(erro){
+    return (
+      <View style={styles.container}>
+        {topo}
+        <View style={styles.vazio}>
+          <Text style={styles.textovazio} accessibilityLiveRegion="polite">{erro}</Text>
+          <TouchableOpacity style={styles.botao} onPress={()=>{ setCarregando(true); abrir() }} accessibilityRole="button">
+            <Text style={styles.textobotao}>Tentar de novo</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    )
+  }
+
+  const comprador = conversa.role == 'BUYER'
+
+  return (
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS == 'ios' ? 'padding' : undefined}>
+      {topo}
+
+      <View style={styles.anuncio}>
+        <View style={styles.icone}>
+          <Ionicons name="hardware-chip-outline" size={20} color={cores.verde}/>
+        </View>
+        <View style={{flex:1}}>
+          <Text style={styles.tituloanuncio} numberOfLines={1}>{conversa.offer.title}</Text>
+          <Text style={styles.preco}>R$ {reais(conversa.offer.priceCents)}</Text>
+        </View>
+        {comprador ? (
+          <TouchableOpacity style={styles.botaopequeno} onPress={()=> router.push('/proposta/' + conversa.offer.id)} accessibilityRole="button" accessibilityLabel="Fazer proposta">
+            <Text style={styles.textopequeno}>Proposta</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <View style={styles.seguranca}>
+        <Ionicons name="shield-outline" size={16} color={cores.vermelho}/>
+        <Text style={[styles.caption, {flex:1, color:cores.branco}]}>Segurança: nunca pague fora do app nem mande telefone ou PIX no chat.</Text>
+      </View>
+
+      <FlatList
+        ref={lista}
+        testID="mensagens"
+        data={mensagens}
+        keyExtractor={(item)=> item.id}
+        contentContainerStyle={{padding:24, gap:10}}
+        onContentSizeChange={()=> lista.current && lista.current.scrollToEnd({animated:false})}
+        ListEmptyComponent={<Text style={styles.textovazio}>Mande a primeira mensagem para {conversa.other.displayName}.</Text>}
+        renderItem={({item})=>{
+          const minha = item.senderId != conversa.other.id
+          if(item.kind == 'PROPOSAL' && item.proposal){
+            const p = item.proposal
+            return (
+              <View style={[styles.proposta, minha ? {alignSelf:'flex-end'} : {alignSelf:'flex-start'}]}>
+                <Text style={styles.caption}>{minha ? 'Proposta enviada' : 'Proposta recebida'}</Text>
+                <Text style={styles.valor}>R$ {reais(p.amountCents)}</Text>
+                {item.content ? <Text style={styles.texto}>{item.content}</Text> : null}
+                <Text style={[styles.caption, p.status == 'ACEITA' && {color:cores.verde}]}>{STATUS[p.status] || p.status}{p.counterCents ? ' · R$ ' + reais(p.counterCents) : ''}</Text>
+                {!comprador && !minha && p.status == 'PENDENTE' ? (
+                  <View style={styles.linha}>
+                    <TouchableOpacity style={[styles.botaopequeno, {flex:1, backgroundColor:cores.verde}]} onPress={()=> responder(p, 'accept')} accessibilityRole="button" accessibilityLabel="Aceitar proposta">
+                      <Text style={[styles.textopequeno, {color:cores.fundo}]}>Aceitar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.botaopequeno, {flex:1}]} onPress={()=> responder(p, 'reject')} accessibilityRole="button" accessibilityLabel="Recusar proposta">
+                      <Text style={styles.textopequeno}>Recusar</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+              </View>
+            )
+          }
+          return (
+            <View style={[styles.balao, minha ? styles.minha : styles.dele]}>
+              <Text style={[styles.texto, minha && {color:cores.fundo}]}>{item.content}</Text>
+              <Text style={[styles.hora, minha && {color:cores.fundo}]}>{hora(item.createdAt)}{minha && item.readAt ? ' · Lida' : ''}</Text>
+            </View>
+          )
+        }}
+      />
+
+      {aviso ? <Text style={styles.aviso} accessibilityLiveRegion="polite">{aviso}</Text> : null}
+
+      <View style={styles.rodape}>
+        <TextInput
+          style={styles.input}
+          value={texto}
+          onChangeText={setTexto}
+          placeholder="Mensagem segura..."
+          placeholderTextColor={cores.placeholder}
+          maxLength={1000}
+          multiline
+          accessibilityLabel="Mensagem"
+        />
+        <TouchableOpacity style={[styles.enviar, (!texto.trim() || enviando) && {opacity:0.4}]} onPress={enviar} disabled={!texto.trim() || enviando} accessibilityRole="button" accessibilityLabel="Enviar mensagem">
+          <Ionicons name="send" size={18} color={cores.fundo}/>
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
+  )
+}
+
+const styles = StyleSheet.create({
+  container:    {flex:1, backgroundColor:cores.fundo, paddingTop:42},
+  topo:         {flexDirection:'row', alignItems:'center', gap:12, paddingHorizontal:24, paddingBottom:12},
+  botaoicone:   {width:40, height:40, borderRadius:12, borderWidth:1, borderColor:cores.borda, alignItems:'center', justifyContent:'center'},
+  nome:         {fontFamily:fontes.textoForte, fontSize:16, color:cores.branco},
+  caption:      {fontFamily:fontes.texto, fontSize:13, color:cores.cinza},
+  anuncio:      {flexDirection:'row', alignItems:'center', gap:12, marginHorizontal:24, padding:12, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.card},
+  icone:        {width:40, height:40, borderRadius:10, backgroundColor:cores.verdeFraco, alignItems:'center', justifyContent:'center'},
+  tituloanuncio:{fontFamily:fontes.textoForte, fontSize:14, color:cores.branco},
+  preco:        {fontFamily:fontes.titulo, fontSize:16, color:cores.verde},
+  seguranca:    {flexDirection:'row', alignItems:'center', gap:8, marginHorizontal:24, marginTop:10, padding:10, borderRadius:12, borderWidth:1, borderColor:cores.vermelho, backgroundColor:cores.vermelhoFraco},
+  balao:        {maxWidth:'80%', padding:12, borderRadius:14, gap:4},
+  minha:        {alignSelf:'flex-end', backgroundColor:cores.verde, borderBottomRightRadius:4},
+  dele:         {alignSelf:'flex-start', backgroundColor:cores.card, borderWidth:1, borderColor:cores.borda, borderBottomLeftRadius:4},
+  texto:        {fontFamily:fontes.texto, fontSize:14, lineHeight:20, color:cores.branco},
+  hora:         {fontFamily:fontes.texto, fontSize:11, color:cores.cinza, alignSelf:'flex-end'},
+  proposta:     {width:'80%', padding:14, borderRadius:12, borderWidth:1, borderColor:cores.verde, backgroundColor:cores.verdeFraco, gap:6},
+  valor:        {fontFamily:fontes.titulo, fontSize:20, color:cores.verde},
+  linha:        {flexDirection:'row', gap:8, marginTop:4},
+  botaopequeno: {height:40, paddingHorizontal:14, borderRadius:10, borderWidth:1, borderColor:cores.verde, alignItems:'center', justifyContent:'center'},
+  textopequeno: {fontFamily:fontes.textoForte, fontSize:13, color:cores.verde},
+  aviso:        {fontFamily:fontes.textoMedio, fontSize:13, color:cores.vermelho, paddingHorizontal:24, paddingBottom:6},
+  rodape:       {flexDirection:'row', alignItems:'flex-end', gap:10, paddingHorizontal:24, paddingTop:10, paddingBottom:34, borderTopWidth:1, borderTopColor:cores.borda},
+  input:        {flex:1, minHeight:48, maxHeight:120, paddingHorizontal:14, paddingTop:13, paddingBottom:13, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo, color:cores.branco, fontFamily:fontes.texto, fontSize:15},
+  enviar:       {width:48, height:48, borderRadius:12, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center'},
+  vazio:        {alignItems:'center', gap:12, marginTop:60, paddingHorizontal:24},
+  textovazio:   {fontFamily:fontes.texto, fontSize:14, color:cores.cinza, textAlign:'center'},
+  botao:        {height:48, paddingHorizontal:18, borderRadius:12, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center'},
+  textobotao:   {fontFamily:fontes.textoForte, fontSize:15, color:cores.fundo},
+})
