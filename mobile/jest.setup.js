@@ -76,6 +76,24 @@ jest.mock('expo-location', ()=> ({
 jest.mock('expo-clipboard', ()=> ({
   setStringAsync: jest.fn(async ()=> true),
 }))
+jest.mock('expo-crypto', ()=> ({
+  randomUUID: ()=> require('crypto').randomUUID(),
+}))
+
+jest.mock('react-native-qrcode-svg', ()=>{
+  const React = require('react')
+  const { View } = require('react-native')
+  return (props)=> React.createElement(View, {testID: 'qrcode', accessibilityLabel: 'QR Code'})
+})
+
+jest.mock('expo-camera', ()=>{
+  const React = require('react')
+  const { View } = require('react-native')
+  return {
+    CameraView: (props)=> React.createElement(View, {testID: 'camera'}),
+    useCameraPermissions: ()=> [{granted: true}, jest.fn(async ()=> ({granted: true}))],
+  }
+})
 
 ligarMock()
 global.alert = jest.fn()

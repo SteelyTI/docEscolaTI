@@ -54,6 +54,12 @@ it('botoes levam pras telas certas', async ()=>{
   expect(mockPush).toHaveBeenCalledWith('/perfil/seguranca')
   await fireEvent.press(screen.getByRole('button', {name: 'Meus anúncios'}))
   expect(mockPush).toHaveBeenCalledWith('/anuncios')
+  await fireEvent.press(screen.getByRole('button', {name: 'Meu impacto ESG'}))
+  expect(mockPush).toHaveBeenCalledWith('/esg')
+  await fireEvent.press(screen.getByRole('button', {name: 'Meus pedidos'}))
+  expect(mockPush).toHaveBeenCalledWith('/pedidos')
+  expect(screen.getByText('Compras, vendas e entregas')).toBeTruthy()
+  expect(global.alert).not.toHaveBeenCalled()
 })
 
 it('sair pede confirmacao e cancelar nao sai (STY009)', async ()=>{
