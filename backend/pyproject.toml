@@ -34,3 +34,12 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint.per-file-ignores]
+# Módulos ESG, DaaS, ONG e LGPD (SPRINT14_017): ainda dependem de código fora deste
+# repositório (o teste deles já é ignorado no CI). Só os apontamentos de estilo atuais são
+# liberados; erros como nome indefinido continuam barrados. Remover quando forem integrados.
+"app/api/v1/endpoints/{daas,esg,lgpd,ong}.py" = [
+    "B008", "DTZ003", "F401", "I001", "UP006", "UP035", "UP045",
+]
+"tests/test_esg_daas_ong_lgpd.py" = ["I001"]
