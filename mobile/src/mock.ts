@@ -1,6 +1,8 @@
 import { URL_API } from './config'
 import { rotasLeilao, resetarLeilao } from './mockLeilao'
 import { rotasAvisos, resetarAvisos } from './mockAvisos'
+import { rotasMapa, resetarMapa } from './mockMapa'
+import { rotasEncontro, resetarEncontro } from './mockEncontro'
 
 let cenarioScanner = 'AUTO_L5'
 let anuncios: any[] = []
@@ -223,6 +225,8 @@ export function resetarMock(){
   seguranca = segurancaInicial()
   resetarLeilao()
   resetarAvisos()
+  resetarMapa()
+  resetarEncontro()
 }
 
 export function responder(status: number, corpo: any){
@@ -588,6 +592,10 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(leilao) return leilao
   const avisos = await rotasAvisos(caminho, metodo, body, cabecalho)
   if(avisos) return avisos
+  const mapa = await rotasMapa(caminho, metodo, body, cabecalho)
+  if(mapa) return mapa
+  const encontro = await rotasEncontro(caminho, metodo, body, cabecalho)
+  if(encontro) return encontro
 
   return erro(501, 'NOT_IMPLEMENTED', 'mock ainda nao tem ' + metodo + ' ' + caminho)
 }
