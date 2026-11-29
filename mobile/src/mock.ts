@@ -3,6 +3,10 @@ import { rotasLeilao, resetarLeilao } from './mockLeilao'
 import { rotasAvisos, resetarAvisos } from './mockAvisos'
 import { rotasMapa, resetarMapa } from './mockMapa'
 import { rotasEncontro, resetarEncontro } from './mockEncontro'
+import { rotasEntrega, resetarEntrega, chavePublica } from './mockEntrega'
+import { rotasPedidos, resetarPedidos } from './mockPedidos'
+import { rotasEsg, resetarEsg } from './mockEsg'
+import { rotasDisputas, resetarDisputas } from './mockDisputas'
 
 let cenarioScanner = 'AUTO_L5'
 let anuncios: any[] = []
@@ -201,7 +205,7 @@ function segurancaInicial(){
 
 function sessaoNova(){
   contador++
-  return {status: 'AUTHENTICATED', accessToken: 'access-mock-' + contador, refreshToken: 'refresh-mock-' + contador, expiresIn: 900, qrPublicKey: 'A'.repeat(43) + '=', user: {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl}}
+  return {status: 'AUTHENTICATED', accessToken: 'access-mock-' + contador, refreshToken: 'refresh-mock-' + contador, expiresIn: 900, qrPublicKey: chavePublica(), qrKeyId: 'k1', user: {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl}}
 }
 
 function codigosRecuperacao(){
@@ -227,6 +231,10 @@ export function resetarMock(){
   resetarAvisos()
   resetarMapa()
   resetarEncontro()
+  resetarEntrega()
+  resetarPedidos()
+  resetarEsg()
+  resetarDisputas()
 }
 
 export function responder(status: number, corpo: any){
@@ -584,10 +592,6 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     return responder(200, {changes: {routes: {created: [], updated: [], deleted: []}, appointments: {created: [], updated: [], deleted: []}, meeting_points: {created: [], updated: [], deleted: []}}, timestamp: Date.now()})
   }
 
-  if(metodo == 'POST' && caminho.startsWith('/orders/') && caminho.endsWith('/delivery-confirmation')){
-    return responder(200, {status: 'ENTREGUE'})
-  }
-
   const leilao = await rotasLeilao(caminho, metodo, body, cabecalho)
   if(leilao) return leilao
   const avisos = await rotasAvisos(caminho, metodo, body, cabecalho)
@@ -596,6 +600,14 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(mapa) return mapa
   const encontro = await rotasEncontro(caminho, metodo, body, cabecalho)
   if(encontro) return encontro
+  const entrega = await rotasEntrega(caminho, metodo, body, cabecalho)
+  if(entrega) return entrega
+  const pedidos = await rotasPedidos(caminho, metodo, body, cabecalho)
+  if(pedidos) return pedidos
+  const esg = await rotasEsg(caminho, metodo, body, cabecalho)
+  if(esg) return esg
+  const disputas = await rotasDisputas(caminho, metodo, body, cabecalho)
+  if(disputas) return disputas
 
   return erro(501, 'NOT_IMPLEMENTED', 'mock ainda nao tem ' + metodo + ' ' + caminho)
 }
