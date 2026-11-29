@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, FlatList, Modal, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais, paraCentavos, CATEGORIAS, ESTADOS } from '../../src/RascunhoContext'
@@ -27,6 +27,7 @@ const ORDENS = [
 const semFiltro = {categoria: '', estado: '', min: null as any, max: null as any, raio: 25}
 
 function km(n: number){
+  if(n == null) return ''
   return n.toFixed(1).replace('.', ',') + ' km'
 }
 
@@ -48,6 +49,8 @@ export default function Buscar(){
   const [rascunho, setRascunho] = useState<any>(semFiltro)
   const [minTexto, setMinTexto] = useState('')
   const [maxTexto, setMaxTexto] = useState('')
+  const pedido = useRef(0)
+  const buscandoMais = useRef(false)
 
   async function pesquisar(f = filtros, t = termo, o = ordem, proximo: any = null){
     let caminho = '/offers/search?limit=20&sort=' + o + '&radiusKm=' + f.raio
@@ -58,23 +61,41 @@ export default function Buscar(){
     if(f.max) caminho += '&maxPriceCents=' + f.max
     if(proximo) caminho += '&cursor=' + proximo
 
-    if(proximo) setCarregandoMais(true)
-    else setCarregando(true)
-    setErro('')
+    if(proximo){
+      if(buscandoMais.current) return
+      buscandoMais.current = true
+      setCarregandoMais(true)
+    }else{
+      setCarregando(true)
+      setErro('')
+    }
+    const meu = proximo ? pedido.current : ++pedido.current
     try{
       const res = await chamar(caminho)
       const dados = await lerResposta(res)
+      if(meu != pedido.current){
+        buscandoMais.current = false
+        return
+      }
       if(res.ok){
         if(proximo) setLista(l => [...l, ...(dados.data || [])])
         else setLista(dados.data || [])
         setCursor(dados.meta && dados.meta.hasMore ? dados.meta.nextCursor : null)
         setBuscou(true)
+      }else if(proximo){
+        setAviso('Não deu para carregar mais resultados.')
       }else{
         setErro(dados.detail || 'erro na busca, tente de novo')
       }
     }catch(e){
-      setErro('Sem conexão. Confira a internet.')
+      if(meu != pedido.current){
+        buscandoMais.current = false
+        return
+      }
+      if(proximo) setAviso('Sem conexão. Não deu para carregar mais.')
+      else setErro('Sem conexão. Confira a internet.')
     }
+    buscandoMais.current = false
     setCarregando(false)
     setCarregandoMais(false)
   }
@@ -168,7 +189,7 @@ export default function Buscar(){
         </View>
         <View style={{flex:1, gap:4}}>
           <Text style={styles.titulo} numberOfLines={2}>{a.title}</Text>
-          <Text style={styles.caption}>{km(a.distanceKm)} · {a.neighborhood}</Text>
+          <Text style={styles.caption}>{a.distanceKm != null ? km(a.distanceKm) + ' · ' : ''}{a.neighborhood}</Text>
           {a.operationalState != 'FUNCIONA' ? <Text style={[styles.caption, {color:cores.verdeEsg}]}>Reuso</Text> : null}
         </View>
         <Text style={styles.preco}>R$ {reais(a.priceCents)}</Text>

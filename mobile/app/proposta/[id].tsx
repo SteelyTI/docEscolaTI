@@ -8,8 +8,9 @@ import { cores, fontes } from '../../src/cores'
 
 const DESCONTOS = [10, 6, 3]
 
-function redondo(c: number){
-  return Math.round(c / 1000) * 1000
+function redondo(c: number, preco: number){
+  const r = preco >= 10000 ? Math.round(c / 1000) * 1000 : Math.floor(c / 100) * 100
+  return Math.min(r, preco)
 }
 
 export default function Proposta(){
@@ -65,6 +66,7 @@ export default function Proposta(){
       const dados = await lerResposta(res)
       if(res.ok){
         router.replace('/conversa/' + dados.threadId)
+        return
       }else if(dados.code == 'PROPOSAL_ABOVE_PRICE' || dados.code == 'VALIDATION_ERROR'){
         setErroValor(dados.detail)
       }else{
@@ -151,11 +153,10 @@ export default function Proposta(){
           </View>
           {erroValor ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erroValor}</Text> : null}
           <View style={styles.linha}>
-            {DESCONTOS.map(d => {
-              const c = redondo(anuncio.priceCents * (100 - d) / 100)
+            {DESCONTOS.map(d => redondo(anuncio.priceCents * (100 - d) / 100, anuncio.priceCents)).filter((c, i, l)=> c >= 100 && c < anuncio.priceCents && l.indexOf(c) == i).map(c => {
               const ativo = centavos == c
               return (
-                <TouchableOpacity key={d} style={[styles.chip, ativo && styles.chipativo]} onPress={()=>{ setValor(String(c / 100)); setErroValor('') }} accessibilityRole="button" accessibilityLabel={'Oferecer R$ ' + reais(c)}>
+                <TouchableOpacity key={c} style={[styles.chip, ativo && styles.chipativo]} onPress={()=>{ setValor(String(c / 100)); setErroValor('') }} accessibilityRole="button" accessibilityLabel={'Oferecer R$ ' + reais(c)}>
                   <Text style={[styles.textochip, {color: ativo ? cores.verde : cores.branco}]}>R$ {reais(c)}</Text>
                 </TouchableOpacity>
               )
