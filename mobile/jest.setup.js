@@ -41,5 +41,16 @@ jest.mock('expo-sqlite', ()=>{
 
 jest.mock('@react-native-community/netinfo', ()=> require('@react-native-community/netinfo/jest/netinfo-mock.js'))
 
+jest.mock('expo-notifications', ()=> ({
+  AndroidImportance: {HIGH: 4},
+  getPermissionsAsync: jest.fn(async ()=> ({granted: false})),
+  requestPermissionsAsync: jest.fn(async ()=> ({granted: false})),
+  getExpoPushTokenAsync: jest.fn(async ()=> ({data: ''})),
+  setNotificationChannelAsync: jest.fn(async ()=> null),
+  setNotificationHandler: jest.fn(),
+  addNotificationResponseReceivedListener: jest.fn(()=> ({remove: jest.fn()})),
+  getLastNotificationResponseAsync: jest.fn(async ()=> null),
+}))
+
 ligarMock()
 global.alert = jest.fn()

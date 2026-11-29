@@ -1,0 +1,162 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
+import * as Notifications from 'expo-notifications'
+import Notificacoes from '../app/notificacoes'
+import Inicio from '../app/(abas)/inicio'
+import { resetarMock } from '../src/mock'
+import { pegarAparelhos } from '../src/mockAvisos'
+import { rotaValida, abrirAviso, registrarAparelho, esquecerAparelho } from '../src/notificacoes'
+import { URL_API } from '../src/config'
+
+const mockPush = jest.fn()
+const mockReplace = jest.fn()
+const mockRouterPush = jest.fn()
+jest.mock('expo-router', ()=> {
+  const React = require('react')
+  return {
+    router: {replace: jest.fn(), push: (r: any)=> mockRouterPush(r)},
+    useRouter: ()=> ({push: mockPush, replace: mockReplace, back: jest.fn()}),
+    useFocusEffect: (f: any)=> React.useEffect(()=>{ f() }, []),
+  }
+})
+
+jest.mock('expo-notifications', ()=> ({
+  AndroidImportance: {HIGH: 4},
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async ()=> null),
+  setNotificationHandler: jest.fn(),
+  addNotificationResponseReceivedListener: jest.fn(()=> ({remove: jest.fn()})),
+  getLastNotificationResponseAsync: jest.fn(async ()=> null),
+}))
+
+jest.mock('../src/SessaoContext', ()=> ({
+  useSessao: ()=> ({usuario: {id: 'u1', displayName: 'Usuário Teste'}}),
+}))
+
+const avisos: any = Notifications
+
+beforeEach(()=>{
+  resetarMock()
+  jest.clearAllMocks()
+  avisos.getPermissionsAsync.mockResolvedValue({granted: true})
+  avisos.requestPermissionsAsync.mockResolvedValue({granted: true})
+  avisos.getExpoPushTokenAsync.mockResolvedValue({data: 'ExponentPushToken[teste123]'})
+})
+
+async function contar(){
+  const res = await fetch(URL_API + '/notifications/unread-count')
+  const dados = await res.json()
+  return dados.count
+}
+
+it('lista as notificacoes agrupadas e destaca as nao lidas', async ()=>{
+  await render(<Notificacoes/>)
+  expect(await screen.findByText('Nova proposta recebida')).toBeTruthy()
+  expect(screen.getByText('Hoje')).toBeTruthy()
+  expect(screen.getByText('Ontem')).toBeTruthy()
+  expect(screen.getByText('Esta semana')).toBeTruthy()
+  expect(screen.getByText('3')).toBeTruthy()
+  expect(screen.getByRole('button', {name: /^Não lida\. Nova mensagem/})).toBeTruthy()
+  expect(screen.getByRole('button', {name: /^Anúncio publicado/})).toBeTruthy()
+})
+
+it('tocar marca como lida e abre a proposta', async ()=>{
+  await render(<Notificacoes/>)
+  await fireEvent.press(await screen.findByRole('button', {name: /^Não lida\. Nova proposta recebida/}))
+  expect(mockPush).toHaveBeenCalledWith('/propostas')
+  expect(screen.getByRole('button', {name: /^Nova proposta recebida/})).toBeTruthy()
+  await waitFor(async ()=> expect(await contar()).toBe(2))
+})
+
+it('abre o leilao e a conversa pelo destino da notificacao', async ()=>{
+  await render(<Notificacoes/>)
+  await fireEvent.press(await screen.findByRole('button', {name: /Seu lance foi superado/}))
+  expect(mockPush).toHaveBeenCalledWith('/leilao/lv4')
+  await fireEvent.press(screen.getByRole('button', {name: /Nova mensagem/}))
+  expect(mockPush).toHaveBeenCalledWith('/conversa/t1')
+})
+
+it('marca todas como lidas', async ()=>{
+  await render(<Notificacoes/>)
+  await screen.findByText('Nova proposta recebida')
+  await fireEvent.press(screen.getByRole('button', {name: 'Marcar todas como lidas'}))
+  expect(await screen.findByText('Todas as notificações foram marcadas como lidas.')).toBeTruthy()
+  expect(screen.queryByRole('button', {name: 'Marcar todas como lidas'})).toBeNull()
+  expect(screen.queryByRole('button', {name: /^Não lida/})).toBeNull()
+  expect(await contar()).toBe(0)
+})
+
+it('filtra por conta', async ()=>{
+  await render(<Notificacoes/>)
+  await screen.findByText('Nova proposta recebida')
+  await fireEvent.press(screen.getByRole('tab', {name: 'Conta'}))
+  expect(await screen.findByText('Novo acesso à sua conta')).toBeTruthy()
+  expect(screen.queryByText('Nova proposta recebida')).toBeNull()
+})
+
+it('mostra erro sem internet e tenta de novo', async ()=>{
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn(async ()=>{ throw new Error('offline') }) as any
+  await render(<Notificacoes/>)
+  expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
+  globalThis.fetch = original
+  await fireEvent.press(screen.getByRole('button', {name: 'Tentar de novo'}))
+  expect(await screen.findByText('Nova proposta recebida')).toBeTruthy()
+})
+
+it('pagina a lista com cursor e filtra nao lidas', async ()=>{
+  const res = await fetch(URL_API + '/notifications?limit=3')
+  const dados = await res.json()
+  expect(dados.data.length).toBe(3)
+  expect(dados.meta.hasMore).toBe(true)
+  const res2 = await fetch(URL_API + '/notifications?limit=3&cursor=' + dados.meta.nextCursor)
+  const dados2 = await res2.json()
+  expect(dados2.data[0].id).not.toBe(dados.data[0].id)
+  const res3 = await fetch(URL_API + '/notifications?unread=true')
+  expect((await res3.json()).data.length).toBe(3)
+})
+
+it('sino do feed mostra quantas nao lidas tem', async ()=>{
+  await render(<Inicio/>)
+  expect(await screen.findByRole('button', {name: 'Notificações, 3 não lidas'})).toBeTruthy()
+})
+
+it('so aceita rotas internas conhecidas no push', ()=>{
+  expect(rotaValida('/conversa/t1')).toBe('/conversa/t1')
+  expect(rotaValida('steely://leilao/lv4')).toBe('/leilao/lv4')
+  expect(rotaValida('/detalhes/v1?de=push')).toBe('/detalhes/v1')
+  expect(rotaValida('https://site-falso.com/login')).toBeNull()
+  expect(rotaValida('/admin')).toBeNull()
+  expect(rotaValida('/conversa/../perfil')).toBeNull()
+  expect(rotaValida(undefined)).toBeNull()
+})
+
+it('toque no push abre a rota ou cai na central', ()=>{
+  abrirAviso({notification: {request: {content: {data: {url: '/leilao/lv4'}}}}})
+  expect(mockRouterPush).toHaveBeenCalledWith('/leilao/lv4')
+  abrirAviso({notification: {request: {content: {data: {url: 'https://site-falso.com'}}}}})
+  expect(mockRouterPush).toHaveBeenLastCalledWith('/notificacoes')
+})
+
+it('registra o token do aparelho e tira no logout', async ()=>{
+  expect(await registrarAparelho()).toBe('ExponentPushToken[teste123]')
+  expect(pegarAparelhos().length).toBe(1)
+  expect(pegarAparelhos()[0].token).toBe('ExponentPushToken[teste123]')
+  await esquecerAparelho()
+  await waitFor(()=> expect(pegarAparelhos().length).toBe(0))
+})
+
+it('sem permissao nao registra e nao quebra', async ()=>{
+  avisos.getPermissionsAsync.mockResolvedValue({granted: false})
+  avisos.requestPermissionsAsync.mockResolvedValue({granted: false})
+  expect(await registrarAparelho()).toBeNull()
+  expect(avisos.getExpoPushTokenAsync).not.toHaveBeenCalled()
+  expect(pegarAparelhos().length).toBe(0)
+})
+
+it('no Expo Go o token falha e o app segue', async ()=>{
+  avisos.getExpoPushTokenAsync.mockRejectedValue(new Error('sem projectId'))
+  expect(await registrarAparelho()).toBeNull()
+  expect(pegarAparelhos().length).toBe(0)
+})
