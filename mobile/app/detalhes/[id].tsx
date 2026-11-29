@@ -180,7 +180,7 @@ export default function Detalhes(){
           </TouchableOpacity>
         ) : (
           <>
-            <TouchableOpacity style={[styles.botaosecundario, !ativo && styles.desligado]} onPress={()=> router.push('/conversa/' + a.id)} disabled={!ativo} accessibilityRole="button" accessibilityLabel="Conversar com o vendedor" accessibilityState={{disabled: !ativo}}>
+            <TouchableOpacity style={[styles.botaosecundario, !ativo && styles.desligado]} onPress={()=> router.push('/conversa/nova?anuncio=' + a.id)} disabled={!ativo} accessibilityRole="button" accessibilityLabel="Conversar com o vendedor" accessibilityState={{disabled: !ativo}}>
               <Ionicons name="chatbubble-outline" size={18} color={cores.branco}/>
               <Text style={styles.textobranco}>Chat</Text>
             </TouchableOpacity>
