@@ -16,6 +16,8 @@ from app.security.turnstile import (
     LoginAttemptStore,
     TurnstileVerifier,
 )
+from app.services import Services, demo_seed
+from app.services.base import Clock, utc_now
 
 
 def create_app(
@@ -24,6 +26,7 @@ def create_app(
     idempotency_store: IdempotencyStore | None = None,
     login_attempts: LoginAttemptStore | None = None,
     http_client: httpx.AsyncClient | None = None,
+    clock: Clock = utc_now,
 ) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(
@@ -44,6 +47,10 @@ def create_app(
         login_attempts or InMemoryLoginAttemptStore(),
         TurnstileVerifier(settings, http_client),
     )
+
+    app.state.services = Services(settings, clock=clock)
+    if settings.demo_seed and settings.environment == "local":
+        demo_seed.seed(app.state.services.offers)
 
     register_error_handlers(app)
 

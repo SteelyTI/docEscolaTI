@@ -3,17 +3,16 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict
-from pydantic.alias_generators import to_camel
 
+from app.api import chat, meetups, notifications, orders, proposals, wallet
 from app.core.errors import PROBLEM_RESPONSES
+from app.core.schemas import CamelModel
 from app.security.jwt import CurrentUser, get_current_user
 
 router = APIRouter(responses=PROBLEM_RESPONSES)
 
-
-class CamelModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+for module in (wallet, orders, proposals, chat, meetups, notifications):
+    router.include_router(module.router)
 
 
 class Health(CamelModel):
