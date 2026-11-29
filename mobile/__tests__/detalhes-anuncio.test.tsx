@@ -44,7 +44,7 @@ it('botoes de chat e proposta levam pras telas certas', async ()=>{
   mockParams = {id: 'v2'}
   await render(<Detalhes/>)
   await fireEvent.press(await screen.findByRole('button', {name: 'Conversar com o vendedor'}))
-  expect(mockPush).toHaveBeenCalledWith('/conversa/v2')
+  expect(mockPush).toHaveBeenCalledWith('/conversa/nova?anuncio=v2')
   await fireEvent.press(screen.getByRole('button', {name: 'Fazer proposta'}))
   expect(mockPush).toHaveBeenCalledWith('/proposta/v2')
 })
