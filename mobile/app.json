@@ -27,7 +27,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "O Steely usa a câmera para fotografar a peça do anúncio"
+          "cameraPermission": "O Steely usa a câmera para fotografar a peça do anúncio e ler o QR Code da entrega"
         }
       ],
       [

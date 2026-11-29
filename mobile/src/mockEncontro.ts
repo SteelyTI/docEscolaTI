@@ -197,7 +197,7 @@ function rota(m: any, body: any){
 }
 
 export async function rotasEncontro(caminho: string, metodo: string, body: any, cabecalho: any = {}): Promise<any>{
-  if(metodo == 'GET' && caminho.startsWith('/orders?')){
+  if(metodo == 'GET' && caminho.startsWith('/orders?') && lerQuery(caminho).chatId){
     const q = lerQuery(caminho)
     const lista = pedidos.filter(p => (p.buyerId == 'u1' || p.sellerId == 'u1') && (!q.chatId || p.chatId == q.chatId)).map(p =>{
       const m = encontros.find(x => x.orderId == p.id && ativo(x))
