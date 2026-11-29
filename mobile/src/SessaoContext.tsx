@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { URL_API, chamar, lerResposta, renovarToken, quandoExpirar } from './api'
 import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica } from './secureStorage'
 import { limparAparelho } from './limpeza'
-import { ligarSincronizacao } from './sincronizar'
+import { ligarSincronizacao, sincronizar } from './sincronizar'
 
 const SessaoContext = createContext<any>(null)
 
@@ -20,6 +20,7 @@ export function SessaoProvider({children}: any){
 
   useEffect(()=>{
     if(!usuario) return
+    sincronizar().catch(()=>{})
     const desligar = ligarSincronizacao()
     return desligar
   }, [usuario])

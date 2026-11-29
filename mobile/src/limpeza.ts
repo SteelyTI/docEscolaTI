@@ -3,10 +3,15 @@ import { apagarChaves } from './secureStorage'
 import { esquecerAparelho } from './notificacoes'
 
 export async function limparAparelho(){
-  await esquecerAparelho()
-  await apagarChaves()
-  try{
-    await zerarBanco()
-  }catch(e){
+  const passos: any[] = [['aparelho', esquecerAparelho], ['chaves', apagarChaves], ['banco', zerarBanco]]
+  const falhas: string[] = []
+  for(const [nome, passo] of passos){
+    try{
+      await passo()
+    }catch(e){
+      falhas.push(nome)
+      console.warn('erro ao limpar ' + nome, e)
+    }
   }
+  return falhas
 }
