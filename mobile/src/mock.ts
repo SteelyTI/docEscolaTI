@@ -1,4 +1,6 @@
 import { URL_API } from './config'
+import { rotasLeilao, resetarLeilao } from './mockLeilao'
+import { rotasAvisos, resetarAvisos } from './mockAvisos'
 
 let cenarioScanner = 'AUTO_L5'
 let anuncios: any[] = []
@@ -21,6 +23,10 @@ function anunciosIniciais(){
 }
 
 let vitrine: any[] = []
+
+export function pegarVitrine(){
+  return vitrine
+}
 
 function vitrineInicial(){
   const dia = 86400000
@@ -134,11 +140,11 @@ function mensagemPublica(m: any){
   return {...m, proposal: p ? {id: p.id, amountCents: p.amountCents, status: p.status, expiresAt: p.expiresAt, counterCents: p.counterCents || null} : null}
 }
 
-function semAcento(t: string){
+export function semAcento(t: string){
   return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
 
-function lerQuery(caminho: string){
+export function lerQuery(caminho: string){
   const q: any = {}
   const partes = caminho.split('?')
   if(partes.length < 2) return q
@@ -215,17 +221,19 @@ export function resetarMock(){
   falhasLogin = 0
   conta = contaInicial()
   seguranca = segurancaInicial()
+  resetarLeilao()
+  resetarAvisos()
 }
 
-function responder(status: number, corpo: any){
+export function responder(status: number, corpo: any){
   return new Response(JSON.stringify(corpo), {status: status, headers: {'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json'}})
 }
 
-function erro(status: number, code: string, title: string, detail?: string){
+export function erro(status: number, code: string, title: string, detail?: string){
   return responder(status, {type: 'about:blank', title: title, status: status, detail: detail || title, code: code, correlationId: 'mock'})
 }
 
-function temDadoPessoal(texto: string){
+export function temDadoPessoal(texto: string){
   return /\S+@\S+\.\S+/.test(texto) || /\d[\d\s().-]{7,}\d/.test(texto)
 }
 
@@ -575,6 +583,11 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(metodo == 'POST' && caminho.startsWith('/orders/') && caminho.endsWith('/delivery-confirmation')){
     return responder(200, {status: 'ENTREGUE'})
   }
+
+  const leilao = await rotasLeilao(caminho, metodo, body, cabecalho)
+  if(leilao) return leilao
+  const avisos = await rotasAvisos(caminho, metodo, body, cabecalho)
+  if(avisos) return avisos
 
   return erro(501, 'NOT_IMPLEMENTED', 'mock ainda nao tem ' + metodo + ' ' + caminho)
 }

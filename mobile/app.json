@@ -19,6 +19,12 @@
       "expo-secure-store",
       "expo-font",
       [
+        "expo-notifications",
+        {
+          "color": "#1DDB6A"
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "O Steely usa a câmera para fotografar a peça do anúncio"

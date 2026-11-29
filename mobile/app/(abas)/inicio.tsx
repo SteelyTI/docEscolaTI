@@ -10,6 +10,7 @@ import { cores, fontes } from '../../src/cores'
 const CHIPS = ['Todos', ...CATEGORIAS]
 
 function km(n: number){
+  if(n == null) return ''
   return n.toFixed(1).replace('.', ',') + ' km'
 }
 
@@ -29,15 +30,30 @@ export default function Inicio(){
   const [carregandoMais, setCarregandoMais] = useState(false)
   const [cursor, setCursor] = useState<any>(null)
   const [erro, setErro] = useState('')
+  const [naoLidas, setNaoLidas] = useState(0)
   const jaCarregou = useRef(false)
+  const catAtual = useRef('Todos')
+  const pedido = useRef(0)
+  const buscandoMais = useRef(false)
 
-  async function carregar(cat = categoria, proximo: any = null){
+  async function contarAvisos(){
+    try{
+      const res = await chamar('/notifications/unread-count')
+      const dados = await lerResposta(res)
+      if(res.ok) setNaoLidas(dados.count || 0)
+    }catch(e){
+    }
+  }
+
+  async function carregar(cat = catAtual.current, proximo: any = null){
+    const meu = ++pedido.current
     let caminho = '/offers/feed?limit=10'
     if(cat != 'Todos') caminho += '&category=' + encodeURIComponent(cat)
     if(proximo) caminho += '&cursor=' + proximo
     try{
       const res = await chamar(caminho)
       const dados = await lerResposta(res)
+      if(meu != pedido.current) return
       if(!res.ok){
         if(!proximo) setErro(dados.detail || 'erro ao carregar o feed')
         return
@@ -48,18 +64,20 @@ export default function Inicio(){
       setCursor(dados.meta && dados.meta.hasMore ? dados.meta.nextCursor : null)
       jaCarregou.current = true
     }catch(e){
-      if(!jaCarregou.current) setErro('Sem conexão. Confira a internet.')
+      if(meu == pedido.current && !jaCarregou.current) setErro('Sem conexão. Confira a internet.')
     }
   }
 
   useFocusEffect(useCallback(()=>{
     if(!jaCarregou.current) setCarregando(true)
     carregar().finally(()=> setCarregando(false))
+    contarAvisos()
   },[]))
 
   async function trocarCategoria(c: string){
     if(c == categoria) return
     setCategoria(c)
+    catAtual.current = c
     setCarregando(true)
     setCursor(null)
     await carregar(c)
@@ -79,9 +97,11 @@ export default function Inicio(){
   }
 
   async function maisItens(){
-    if(!cursor || carregandoMais) return
+    if(!cursor || buscandoMais.current) return
+    buscandoMais.current = true
     setCarregandoMais(true)
-    await carregar(categoria, cursor)
+    await carregar(catAtual.current, cursor)
+    buscandoMais.current = false
     setCarregandoMais(false)
   }
 
@@ -99,13 +119,13 @@ export default function Inicio(){
 
   function Item({a}: {a: any}){
     return (
-      <TouchableOpacity style={styles.item} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={a.title + ', R$ ' + reais(a.priceCents) + ', a ' + km(a.distanceKm)}>
+      <TouchableOpacity style={styles.item} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={a.title + ', R$ ' + reais(a.priceCents) + (a.distanceKm != null ? ', a ' + km(a.distanceKm) : '')}>
         <View style={styles.icone}>
           <Ionicons name="hardware-chip-outline" size={22} color={cores.verde}/>
         </View>
         <View style={{flex:1, gap:4}}>
           <Text style={styles.titulo} numberOfLines={2}>{a.title}</Text>
-          <Text style={styles.caption}>{km(a.distanceKm)} · {a.neighborhood}</Text>
+          <Text style={styles.caption}>{a.distanceKm != null ? km(a.distanceKm) + ' · ' : ''}{a.neighborhood}</Text>
           <View style={styles.linha}>
             {a.inAuction ? <Tag texto="Leilão" cor={cores.verde}/> : null}
             {a.operationalState != 'FUNCIONA' ? <Tag texto="Reuso" cor={cores.verdeEsg}/> : null}
@@ -123,8 +143,13 @@ export default function Inicio(){
           <Text style={styles.ola}>Olá{nome ? ', ' + nome : ''}</Text>
           <Text style={styles.caption}>Raio de 25 km da sua região</Text>
         </View>
-        <TouchableOpacity style={styles.sino} onPress={()=> router.push('/notificacoes')} accessibilityRole="button" accessibilityLabel="Notificações">
+        <TouchableOpacity style={styles.sino} onPress={()=> router.push('/notificacoes')} accessibilityRole="button" accessibilityLabel={naoLidas > 0 ? 'Notificações, ' + naoLidas + ' não lidas' : 'Notificações'}>
           <Ionicons name="notifications-outline" size={20} color={cores.branco}/>
+          {naoLidas > 0 ? (
+            <View style={styles.contador}>
+              <Text style={styles.textocontador}>{naoLidas > 9 ? '9+' : naoLidas}</Text>
+            </View>
+          ) : null}
         </TouchableOpacity>
       </View>
 
@@ -220,6 +245,8 @@ const styles = StyleSheet.create({
   topo:         {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingHorizontal:24},
   ola:          {fontFamily:fontes.titulo, fontSize:24, color:cores.branco},
   sino:         {width:44, height:44, borderRadius:12, borderWidth:1, borderColor:cores.borda, alignItems:'center', justifyContent:'center'},
+  contador:     {position:'absolute', top:-5, right:-5, minWidth:18, height:18, paddingHorizontal:4, borderRadius:9, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center'},
+  textocontador:{fontFamily:fontes.textoForte, fontSize:11, color:cores.fundo},
   busca:        {flexDirection:'row', alignItems:'center', gap:10, minHeight:49, marginHorizontal:24, paddingHorizontal:16, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo},
   textobusca:   {fontFamily:fontes.texto, fontSize:15, color:cores.cinza},
   chips:        {gap:8, paddingHorizontal:24},
