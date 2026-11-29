@@ -43,6 +43,28 @@ function vitrineInicial(){
   ]
 }
 
+const VENDEDORES: any = {
+  s1: {id: 's1', displayName: 'Lucas M.', region: 'Zona 7, Maringá – PR', memberSince: '2025-08-10T00:00:00Z', verified: true, trustScore: 98, reputation: {average: 4.9, reviews: 41, deals: 57}, esg: {kgAvoided: 12.3}},
+  s2: {id: 's2', displayName: 'Ana P.', region: 'Zona 5, Maringá – PR', memberSince: '2026-01-22T00:00:00Z', verified: true, trustScore: 91, reputation: {average: 4.7, reviews: 18, deals: 22}, esg: {kgAvoided: 4.1}},
+  s3: {id: 's3', displayName: 'Bruno K.', region: 'Centro, Maringá – PR', memberSince: '2026-04-03T00:00:00Z', verified: false, trustScore: 76, reputation: {average: 4.3, reviews: 6, deals: 7}, esg: {kgAvoided: 1.8}},
+  s4: {id: 's4', displayName: 'Carla R.', region: 'Jardim Alvorada, Maringá – PR', memberSince: '2025-11-15T00:00:00Z', verified: true, trustScore: 88, reputation: {average: 4.6, reviews: 12, deals: 15}, esg: {kgAvoided: 6.0}},
+  s5: {id: 's5', displayName: 'Diego S.', region: 'Vila Operária, Maringá – PR', memberSince: '2026-06-30T00:00:00Z', verified: false, trustScore: 64, reputation: {average: 4.0, reviews: 3, deals: 4}, esg: {kgAvoided: 0.9}},
+}
+
+function detalhePublico(v: any){
+  const s = VENDEDORES[v.sellerId]
+  return {
+    ...v,
+    description: v.description || 'Peça usada em PC de casa, sem overclock. Testada antes de anunciar. Retirada em ponto seguro combinado pelo app.',
+    specs: v.specs || [v.category, v.operationalState == 'FUNCIONA' ? 'Testada e funcionando' : 'Tem defeito descrito no anúncio'],
+    photos: [],
+    auctionId: v.inAuction ? 'l' + v.id : null,
+    views: 120,
+    createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
+    seller: {id: s.id, displayName: s.displayName, verified: s.verified, trustScore: s.trustScore, average: s.reputation.average, reviews: s.reputation.reviews},
+  }
+}
+
 function semAcento(t: string){
   return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
@@ -352,6 +374,22 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
       a.status = 'CANCELADA'
     }
     return responder(200, a)
+  }
+
+  const vendedor = caminho.match(/^\/users\/(\w+)\/(profile|offers)/)
+  if(metodo == 'GET' && vendedor){
+    const v = VENDEDORES[vendedor[1]]
+    if(!v) return erro(404, 'NOT_FOUND', 'Vendedor não encontrado')
+    if(vendedor[2] == 'profile') return responder(200, {...v, activeOffers: vitrine.filter(x => x.sellerId == v.id && x.status == 'ATIVA').length})
+    const dele = vitrine.filter(x => x.sellerId == v.id && x.status == 'ATIVA')
+    return responder(200, {data: dele, meta: {nextCursor: null, limit: 20, hasMore: false}})
+  }
+
+  const publico = caminho.match(/^\/offers\/(v\d+)$/)
+  if(metodo == 'GET' && publico){
+    const v = vitrine.find(x => x.id == publico[1])
+    if(!v || v.status == 'CANCELADA') return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
+    return responder(200, detalhePublico(v))
   }
 
   const um = caminho.match(/^\/offers\/(\w+)$/)
