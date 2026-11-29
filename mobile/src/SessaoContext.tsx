@@ -3,6 +3,7 @@ import { URL_API, chamar, lerResposta, renovarToken, quandoExpirar } from './api
 import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica } from './secureStorage'
 import { limparAparelho } from './limpeza'
 import { ligarSincronizacao, sincronizar } from './sincronizar'
+import { KID_PADRAO } from './qr'
 
 const SessaoContext = createContext<any>(null)
 
@@ -10,9 +11,18 @@ export function SessaoProvider({children}: any){
   const [usuario, setUsuario] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
 
+  async function limpar(enviarAntes: boolean){
+    try{
+      const r = await limparAparelho({enviarAntes: enviarAntes})
+      if(r.descartadas > 0) alert(r.descartadas + ' confirmação(ões) de entrega não chegaram ao servidor antes de sair e foram apagadas do aparelho. Confirme a entrega de novo.')
+    }catch(e: any){
+      alert(e.message || 'Não deu para limpar o aparelho.')
+    }
+  }
+
   useEffect(()=>{
     quandoExpirar(async ()=>{
-      await limparAparelho()
+      await limpar(false)
       setUsuario(null)
     })
     iniciar()
@@ -36,7 +46,7 @@ export function SessaoProvider({children}: any){
       if(!access){
         const resultado = await renovarToken()
         if(resultado != 'ok'){
-          if(resultado == 'invalido') await limparAparelho()
+          if(resultado == 'invalido') await limpar(false)
           setCarregando(false)
           return
         }
@@ -53,8 +63,10 @@ export function SessaoProvider({children}: any){
     await salvarTokens(dados.accessToken, dados.refreshToken)
     if(dados.qrPublicKey){
       try{
-        await salvarChavePublica(dados.qrPublicKey)
-      }catch(e){}
+        await salvarChavePublica(dados.qrPublicKey, dados.qrKeyId || KID_PADRAO)
+      }catch(e: any){
+        alert('Não deu para guardar a chave do QR de entrega (' + e.message + '). Para ler o QR sem internet, entre de novo com internet.')
+      }
     }
     setUsuario(dados.user)
   }
@@ -62,7 +74,7 @@ export function SessaoProvider({children}: any){
   async function sair(){
     const access = await lerAccess()
     const refresh = await lerRefresh()
-    await limparAparelho()
+    await limpar(true)
     setUsuario(null)
     const h: any = {'Content-Type': 'application/json'}
     if(access) h.Authorization = 'Bearer ' + access

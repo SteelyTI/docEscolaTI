@@ -189,10 +189,10 @@ describe('regras locais', ()=>{
     expect(linkMaps('abc', -51.9)).toBeNull()
   })
 
-  it('banco ganhou a versao 1 com as colunas novas', async ()=>{
+  it('banco ganhou a versao 3 com as colunas novas', async ()=>{
     const db = await abrirBanco()
     const versao: any = await db.getFirstAsync('PRAGMA user_version')
-    expect(versao.user_version).toBe(1)
+    expect(versao.user_version).toBe(3)
     const colunas: any[] = await db.getAllAsync('PRAGMA table_info(appointments)')
     expect(colunas.map(c => c.name)).toEqual(expect.arrayContaining(['dados', 'salvo_em']))
     const rota: any[] = await db.getAllAsync('PRAGMA table_info(routes)')

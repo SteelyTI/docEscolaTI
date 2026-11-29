@@ -1,6 +1,10 @@
 import NetInfo from '@react-native-community/netinfo'
-import { salvar, listar, buscar, contar, lerInfo, salvarInfo, zerarBanco, tirarVencidos } from '../src/banco'
-import { sincronizar, enviarFila, baixarMudancas, ligarSincronizacao } from '../src/sincronizar'
+import { AppState } from 'react-native'
+import * as banco from '../src/banco'
+import * as cofre from '../src/secureStorage'
+import * as qr from '../src/qr'
+import { salvar, listar, buscar, contar, lerInfo, salvarInfo, zerarBanco, tirarVencidos, abrirBanco, migrar, versaoBanco, gravarLeitura, foiLido, VERSAO_BANCO } from '../src/banco'
+import { sincronizar, enviarFila, baixarMudancas, ligarSincronizacao, espera, ESPERA_MAXIMA, LIMITE_FILA } from '../src/sincronizar'
 import { limparAparelho } from '../src/limpeza'
 import { quandoExpirar } from '../src/api'
 import { salvarTokens, lerAccess, lerRefresh } from '../src/secureStorage'
@@ -103,9 +107,10 @@ describe('fila de mutacoes', ()=>{
   })
 
   it('item que falhou continua na mesma posicao da fila', async ()=>{
-    await salvar('pending_mutations', mutacao('p1', {lido_em: 1000}))
-    await salvar('pending_mutations', mutacao('p2', {lido_em: 2000}))
-    await salvar('pending_mutations', mutacao('p3', {lido_em: 3000}))
+    const base = Date.now()
+    await salvar('pending_mutations', mutacao('p1', {lido_em: base + 1000}))
+    await salvar('pending_mutations', mutacao('p2', {lido_em: base + 2000}))
+    await salvar('pending_mutations', mutacao('p3', {lido_em: base + 3000}))
     usarFetch((url)=> url.includes('/p1/') ? json({code: 'ERRO'}, 500) : json({code: 'IDEMPOTENCY_IN_PROGRESS'}, 409))
     await enviarFila()
     const fila: any = await listar('pending_mutations')
@@ -362,56 +367,70 @@ describe('ligarSincronizacao', ()=>{
     return falso.mock.calls.filter((c: any)=> String(c[0]).includes('/sync/pull')).length
   }
 
+  async function ligarEEsperar(falso: any){
+    const retorno = ligarSincronizacao()
+    await esperar(()=> pulls(falso) == 1)
+    await new Promise(r => setTimeout(r, 20))
+    return retorno
+  }
+
+  it('sincroniza assim que liga', async ()=>{
+    const falso = usarFetch((url)=> pullVazio(url) || json({}))
+    await ligarEEsperar(falso)
+    expect(pulls(falso)).toBe(1)
+  })
+
   it('sincroniza na transicao offline para online', async ()=>{
     const falso = usarFetch((url)=> pullVazio(url) || json({}))
-    ligarSincronizacao()
+    await ligarEEsperar(falso)
     ouvinte({isConnected: false})
-    expect(pulls(falso)).toBe(0)
-    ouvinte({isConnected: true})
-    await esperar(()=> pulls(falso) > 0)
     expect(pulls(falso)).toBe(1)
+    ouvinte({isConnected: true})
+    await esperar(()=> pulls(falso) > 1)
+    expect(pulls(falso)).toBe(2)
   })
 
   it('nao sincroniza de online para online', async ()=>{
     const falso = usarFetch((url)=> pullVazio(url) || json({}))
-    ligarSincronizacao()
+    await ligarEEsperar(falso)
     ouvinte({isConnected: true})
     ouvinte({isConnected: true})
     await new Promise(r => setTimeout(r, 50))
-    expect(pulls(falso)).toBe(0)
+    expect(pulls(falso)).toBe(1)
   })
 
   it('nao sincroniza de online para offline', async ()=>{
     const falso = usarFetch((url)=> pullVazio(url) || json({}))
-    ligarSincronizacao()
+    await ligarEEsperar(falso)
     ouvinte({isConnected: false})
     await new Promise(r => setTimeout(r, 50))
-    expect(pulls(falso)).toBe(0)
+    expect(pulls(falso)).toBe(1)
   })
 
   it('sincroniza de novo a cada volta da internet', async ()=>{
     const falso = usarFetch((url)=> pullVazio(url) || json({}))
-    ligarSincronizacao()
-    ouvinte({isConnected: false})
-    ouvinte({isConnected: true})
-    await esperar(()=> pulls(falso) == 1)
-    await new Promise(r => setTimeout(r, 20))
+    await ligarEEsperar(falso)
     ouvinte({isConnected: false})
     ouvinte({isConnected: true})
     await esperar(()=> pulls(falso) == 2)
-    expect(pulls(falso)).toBe(2)
+    await new Promise(r => setTimeout(r, 20))
+    ouvinte({isConnected: false})
+    ouvinte({isConnected: true})
+    await esperar(()=> pulls(falso) == 3)
+    expect(pulls(falso)).toBe(3)
   })
 
   it('isConnected nulo conta como offline', async ()=>{
     const falso = usarFetch((url)=> pullVazio(url) || json({}))
-    ligarSincronizacao()
+    await ligarEEsperar(falso)
     ouvinte({isConnected: null})
     ouvinte({isConnected: true})
-    await esperar(()=> pulls(falso) > 0)
-    expect(pulls(falso)).toBe(1)
+    await esperar(()=> pulls(falso) > 1)
+    expect(pulls(falso)).toBe(2)
   })
 
   it('erro na sincronizacao nao vira excecao solta', async ()=>{
+    const aviso = jest.spyOn(console, 'warn').mockImplementation(()=>{})
     const falso = usarFetch(()=> json({detail: 'x'}, 500))
     ligarSincronizacao()
     ouvinte({isConnected: false})
@@ -419,6 +438,51 @@ describe('ligarSincronizacao', ()=>{
     await esperar(()=> falso.mock.calls.length > 0)
     await new Promise(r => setTimeout(r, 20))
     expect(falso).toHaveBeenCalled()
+    expect(aviso).toHaveBeenCalledWith(expect.stringContaining('Não deu para sincronizar'))
+    aviso.mockRestore()
+  })
+
+  it('volta ao primeiro plano sincroniza e o cleanup tira o ouvinte do AppState', async ()=>{
+    let mudou: any = null
+    const remover = jest.fn()
+    const espiao = jest.spyOn(AppState, 'addEventListener').mockImplementation(((tipo: any, f: any)=>{
+      mudou = f
+      return {remove: remover}
+    }) as any)
+    const falso = usarFetch((url)=> pullVazio(url) || json({}))
+    const retorno = await ligarEEsperar(falso)
+    mudou('background')
+    await new Promise(r => setTimeout(r, 30))
+    expect(pulls(falso)).toBe(1)
+    mudou('active')
+    await esperar(()=> pulls(falso) == 2)
+    expect(pulls(falso)).toBe(2)
+    retorno()
+    expect(remover).toHaveBeenCalledTimes(1)
+    espiao.mockRestore()
+  })
+
+  it('agenda um timer para a menor proxima tentativa, reenvia na hora e limpa ao desligar', async ()=>{
+    const falso = usarFetch((url)=> pullVazio(url) || json({code: 'ERRO'}, 500))
+    await salvar('pending_mutations', mutacao('t1'))
+    const espiaTimer: any = jest.spyOn(global as any, 'setTimeout')
+    const espiaLimpa: any = jest.spyOn(global as any, 'clearTimeout')
+    const retorno = await ligarEEsperar(falso)
+    const item: any = await buscar('pending_mutations', 't1')
+    const chamada: any = espiaTimer.mock.calls.find((c: any)=> c[1] >= 3000 && c[1] <= 5000)
+    expect(chamada).toBeTruthy()
+    const entregas = ()=> falso.mock.calls.filter((c: any)=> String(c[0]).includes('/t1/')).length
+    expect(entregas()).toBe(1)
+    const relogio = jest.spyOn(Date, 'now').mockReturnValue(item.proxima_tentativa_em + 1)
+    chamada[0]()
+    await esperar(()=> entregas() == 2)
+    relogio.mockRestore()
+    expect(entregas()).toBe(2)
+    espiaLimpa.mockClear()
+    retorno()
+    expect(espiaLimpa).toHaveBeenCalled()
+    espiaTimer.mockRestore()
+    espiaLimpa.mockRestore()
   })
 
   it('devolve a funcao que cancela o ouvinte', ()=>{
@@ -513,5 +577,255 @@ describe('limpeza e seguranca dos dados', ()=>{
     await salvar('pending_mutations', mutacao('d1', {is_deleted: true}))
     await enviarFila()
     expect(falso).not.toHaveBeenCalled()
+  })
+})
+
+describe('backoff, Retry-After e erros finais da fila (EDTS-445)', ()=>{
+  it('espera cresce 2^tentativas * 2 s com jitter e para em 5 min', ()=>{
+    for(let i = 0; i < 30; i++){
+      const um = espera(1)
+      expect(um).toBeGreaterThanOrEqual(3200)
+      expect(um).toBeLessThanOrEqual(4800)
+      const tres = espera(3)
+      expect(tres).toBeGreaterThanOrEqual(12800)
+      expect(tres).toBeLessThanOrEqual(19200)
+      expect(espera(20)).toBeLessThanOrEqual(ESPERA_MAXIMA)
+    }
+  })
+
+  it('500 agenda a proxima tentativa e nao reenvia antes da hora', async ()=>{
+    const falso = usarFetch(()=> json({code: 'ERRO'}, 500))
+    const agora = Date.now()
+    await salvar('pending_mutations', mutacao('b1', {lido_em: agora}))
+    await enviarFila(agora)
+    const b1: any = await buscar('pending_mutations', 'b1')
+    expect(b1.tentativas).toBe(1)
+    expect(b1.ultimo_erro).toBe('ERRO')
+    expect(b1.proxima_tentativa_em - agora).toBeGreaterThanOrEqual(3200)
+    expect(b1.proxima_tentativa_em - agora).toBeLessThanOrEqual(4800)
+    await enviarFila(agora + 1000)
+    expect(falso).toHaveBeenCalledTimes(1)
+    await enviarFila(agora + 5000)
+    expect(falso).toHaveBeenCalledTimes(2)
+    expect((await buscar('pending_mutations', 'b1') as any).tentativas).toBe(2)
+  })
+
+  it('409 IDEMPOTENCY_IN_PROGRESS respeita o Retry-After e reenvia com a mesma chave', async ()=>{
+    let vez = 0
+    const falso = usarFetch(()=>{
+      vez++
+      return vez == 1 ? json({code: 'IDEMPOTENCY_IN_PROGRESS'}, 409, {'Retry-After': '3'}) : json({status: 'IN_CUSTODY'})
+    })
+    const agora = Date.now()
+    await salvar('pending_mutations', mutacao('ip', {lido_em: agora}))
+    await enviarFila(agora)
+    const ip: any = await buscar('pending_mutations', 'ip')
+    expect(ip.proxima_tentativa_em).toBe(agora + 3000)
+    expect(ip.tentativas).toBe(0)
+    await enviarFila(agora + 2000)
+    expect(falso).toHaveBeenCalledTimes(1)
+    await enviarFila(agora + 3000)
+    expect(falso).toHaveBeenCalledTimes(2)
+    expect(falso.mock.calls[1][1].headers['Idempotency-Key']).toBe('chave-ip')
+    expect(await contar('pending_mutations')).toBe(0)
+  })
+
+  it('200 com Idempotent-Replayed conta como sucesso e guarda a resposta', async ()=>{
+    usarFetch(()=> json({status: 'IN_CUSTODY'}, 200, {'Idempotent-Replayed': 'true'}))
+    await salvar('pending_mutations', mutacao('rp2'))
+    await enviarFila()
+    expect(await contar('pending_mutations')).toBe(0)
+    const ok = JSON.parse(await lerInfo('ok:/orders/rp2/delivery-confirmation'))
+    expect(ok.status).toBe('IN_CUSTODY')
+    expect(ok.replayed).toBe(true)
+  })
+
+  it('422 QR_EXPIRED e QR_SIGNATURE_INVALID tiram da fila e guardam o erro', async ()=>{
+    usarFetch((url)=> url.includes('/f1/') ? json({code: 'QR_EXPIRED'}, 422) : json({code: 'QR_SIGNATURE_INVALID'}, 422))
+    await salvar('pending_mutations', mutacao('f1'))
+    await salvar('pending_mutations', mutacao('f2'))
+    await enviarFila()
+    expect(await contar('pending_mutations')).toBe(0)
+    expect(JSON.parse(await lerInfo('erro:/orders/f1/delivery-confirmation')).code).toBe('QR_EXPIRED')
+    expect(JSON.parse(await lerInfo('erro:/orders/f2/delivery-confirmation')).code).toBe('QR_SIGNATURE_INVALID')
+  })
+
+  it('409 QR_ALREADY_USED tambem e final', async ()=>{
+    usarFetch(()=> json({code: 'QR_ALREADY_USED'}, 409))
+    await salvar('pending_mutations', mutacao('au'))
+    await enviarFila()
+    expect(await contar('pending_mutations')).toBe(0)
+  })
+
+  it('mutacao com mais de 72 h sai da fila sem chamar a rede', async ()=>{
+    const falso = usarFetch(()=> json({ok: true}))
+    const agora = Date.now()
+    await salvar('pending_mutations', mutacao('velha', {lido_em: agora - LIMITE_FILA - 1000}))
+    await enviarFila(agora)
+    expect(falso).not.toHaveBeenCalled()
+    expect(await contar('pending_mutations')).toBe(0)
+    expect(JSON.parse(await lerInfo('erro:/orders/velha/delivery-confirmation')).code).toBe('QUEUE_EXPIRED')
+  })
+})
+
+describe('migracao do banco por PRAGMA user_version', ()=>{
+  it('o banco aberto ja esta na versao atual com as colunas novas', async ()=>{
+    const db = await abrirBanco()
+    expect(await versaoBanco(db)).toBe(VERSAO_BANCO)
+    const colunas: any[] = await db.getAllAsync('PRAGMA table_info(pending_mutations)')
+    expect(colunas.map(c => c.name)).toEqual(expect.arrayContaining(['proxima_tentativa_em', 'ultimo_erro']))
+  })
+
+  it('migra banco antigo sem as colunas e pode rodar duas vezes', async ()=>{
+    const SQLite = require('expo-sqlite')
+    const db = await SQLite.openDatabaseAsync('antigo.db')
+    await db.execAsync('CREATE TABLE pending_mutations (id TEXT PRIMARY KEY NOT NULL, caminho TEXT, tentativas INTEGER DEFAULT 0);')
+    await db.runAsync('INSERT INTO pending_mutations (id, caminho, tentativas) VALUES (?, ?, ?)', ['m1', '/x', 2])
+    expect(await versaoBanco(db)).toBe(0)
+    await migrar(db)
+    await migrar(db)
+    await db.execAsync('PRAGMA user_version = 0;')
+    await migrar(db)
+    expect(await versaoBanco(db)).toBe(VERSAO_BANCO)
+    const linha: any = await db.getFirstAsync('SELECT * FROM pending_mutations WHERE id = ?', ['m1'])
+    expect(linha.tentativas).toBe(2)
+    expect(linha.proxima_tentativa_em).toBe(0)
+    expect(linha.ultimo_erro).toBeNull()
+    const tabela: any = await db.getFirstAsync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'qr_lidos'")
+    expect(tabela.name).toBe('qr_lidos')
+    const lidos: any[] = await db.getAllAsync('PRAGMA table_info(qr_lidos)')
+    expect(lidos.map(c => c.name)).toEqual(expect.arrayContaining(['jti', 'pedido_id', 'lido_em', 'exp']))
+  })
+
+  it('zerarBanco limpa tambem os QR lidos', async ()=>{
+    const db = await abrirBanco()
+    await db.runAsync('INSERT INTO qr_lidos (jti, pedido_id, lido_em) VALUES (?, ?, ?)', ['j1', 'o5', 1])
+    await zerarBanco()
+    expect(await contar('qr_lidos')).toBe(0)
+  })
+})
+
+describe('revisao EDTS-445 da fila e do banco', ()=>{
+  it('429 e 503 respeitam o Retry-After e somam tentativa', async ()=>{
+    usarFetch((url)=> url.includes('/r1/') ? json({code: 'RATE_LIMITED'}, 429, {'Retry-After': '7'}) : json({}, 503, {'Retry-After': '9'}))
+    const agora = Date.now()
+    await salvar('pending_mutations', mutacao('r1', {lido_em: agora}))
+    await salvar('pending_mutations', mutacao('r2', {lido_em: agora}))
+    await enviarFila(agora)
+    const r1: any = await buscar('pending_mutations', 'r1')
+    const r2: any = await buscar('pending_mutations', 'r2')
+    expect(r1.proxima_tentativa_em).toBe(agora + 7000)
+    expect(r1.tentativas).toBe(1)
+    expect(r2.proxima_tentativa_em).toBe(agora + 9000)
+    expect(r2.ultimo_erro).toBe('503')
+  })
+
+  it('503 sem Retry-After usa o backoff', async ()=>{
+    usarFetch(()=> json({}, 503))
+    const agora = Date.now()
+    await salvar('pending_mutations', mutacao('s1', {lido_em: agora}))
+    await enviarFila(agora)
+    const s1: any = await buscar('pending_mutations', 's1')
+    expect(s1.proxima_tentativa_em - agora).toBeGreaterThanOrEqual(3200)
+    expect(s1.proxima_tentativa_em - agora).toBeLessThanOrEqual(4800)
+  })
+
+  it('se gravar o ok falhar a mutacao continua na fila', async ()=>{
+    usarFetch(()=> json({status: 'IN_CUSTODY'}))
+    await salvar('pending_mutations', mutacao('g1'))
+    const espiao = jest.spyOn(banco, 'salvarInfo').mockRejectedValueOnce(new Error('disco cheio'))
+    await expect(enviarFila()).rejects.toThrow('disco cheio')
+    espiao.mockRestore()
+    expect(await buscar('pending_mutations', 'g1')).not.toBeNull()
+  })
+
+  it('se gravar o erro final falhar a mutacao continua na fila', async ()=>{
+    usarFetch(()=> json({code: 'QR_EXPIRED'}, 422))
+    await salvar('pending_mutations', mutacao('g2'))
+    const espiao = jest.spyOn(banco, 'salvarInfo').mockRejectedValueOnce(new Error('disco cheio'))
+    await expect(enviarFila()).rejects.toThrow('disco cheio')
+    espiao.mockRestore()
+    expect(await buscar('pending_mutations', 'g2')).not.toBeNull()
+  })
+
+  it('forcar ignora o backoff e devolve a proxima tentativa', async ()=>{
+    const falso = usarFetch(()=> json({code: 'ERRO'}, 500))
+    const agora = Date.now()
+    await salvar('pending_mutations', mutacao('fz', {lido_em: agora}))
+    await enviarFila(agora)
+    expect((await enviarFila(agora + 10)).pendentes).toBe(1)
+    expect(falso).toHaveBeenCalledTimes(1)
+    const r = await enviarFila({agora: agora + 10, forcar: true})
+    expect(falso).toHaveBeenCalledTimes(2)
+    expect(r.pendentes).toBe(1)
+    expect(r.proximaTentativaEm).toBeGreaterThan(agora + 10)
+  })
+
+  it('sem rede devolve semRede para a tela avisar', async ()=>{
+    usarFetch(()=>{ throw new TypeError('Network request failed') })
+    await salvar('pending_mutations', mutacao('sr'))
+    const r = await enviarFila({forcar: true})
+    expect(r.semRede).toBe(true)
+    expect(r.pendentes).toBe(1)
+  })
+
+  it('duas aberturas do banco em paralelo abrem e migram uma vez so', async ()=>{
+    let b: any = null
+    let espiao: any = null
+    jest.isolateModules(()=>{
+      const SQLite = require('expo-sqlite')
+      espiao = jest.spyOn(SQLite, 'openDatabaseAsync')
+      b = require('../src/banco')
+    })
+    const [x, y] = await Promise.all([b.abrirBanco(), b.abrirBanco()])
+    expect(x).toBe(y)
+    expect(espiao).toHaveBeenCalledTimes(1)
+  })
+
+  it('gravarLeitura desfaz o qr_lidos quando a mutacao falha', async ()=>{
+    await salvar('pending_mutations', mutacao('dup'))
+    await expect(gravarLeitura({jti: 'jx', pedido_id: 'o5', lido_em: Date.now()}, {...mutacao('dup'), jti: 'jx'})).rejects.toThrow(/UNIQUE/)
+    expect(await foiLido('jx')).toBe(false)
+  })
+
+  it('escrita feita durante a transacao que falhou nao e desfeita junto', async ()=>{
+    await salvar('pending_mutations', mutacao('dup2'))
+    const a = gravarLeitura({jti: 'jy', pedido_id: 'o5', lido_em: Date.now()}, {...mutacao('dup2'), jti: 'jy'})
+    const b = salvarInfo('fora', '1')
+    await expect(a).rejects.toThrow()
+    await b
+    expect(await lerInfo('fora')).toBe('1')
+    expect(await foiLido('jy')).toBe(false)
+  })
+
+  it('logout esquece a chave, envia a fila antes e depois limpa', async ()=>{
+    const espiaChave = jest.spyOn(qr, 'esquecerChave')
+    const falso = usarFetch(()=> json({status: 'IN_CUSTODY'}))
+    await salvar('pending_mutations', mutacao('lg'))
+    const r = await limparAparelho({enviarAntes: true})
+    expect(espiaChave).toHaveBeenCalled()
+    expect(falso.mock.calls.some((c: any)=> String(c[0]).includes('/lg/'))).toBe(true)
+    expect(r.descartadas).toBe(0)
+    expect(await contar('pending_mutations')).toBe(0)
+    espiaChave.mockRestore()
+  })
+
+  it('logout nao espera a fila mais que o tempo limite', async ()=>{
+    usarFetch(()=> new Promise((_, rejeitar)=> setTimeout(()=> rejeitar(new TypeError('Network request failed')), 300)))
+    await salvar('pending_mutations', mutacao('lento'))
+    const inicio = Date.now()
+    const r = await limparAparelho({enviarAntes: true, tempo: 50}).catch((e: any)=> e)
+    expect(Date.now() - inicio).toBeLessThan(1000)
+    expect(r.descartadas).toBe(1)
+    expect(await contar('pending_mutations')).toBe(0)
+    await new Promise(res => setTimeout(res, 400))
+  })
+
+  it('um passo da limpeza falhando nao impede os outros e o erro chega a quem chamou', async ()=>{
+    await salvarInfo('ultimo_pull', '9')
+    const espiao = jest.spyOn(cofre, 'apagarChaves').mockRejectedValueOnce(new Error('keychain travado'))
+    await expect(limparAparelho()).rejects.toThrow(/apagar as chaves \(keychain travado\)/)
+    espiao.mockRestore()
+    expect(await lerInfo('ultimo_pull')).toBeNull()
   })
 })
