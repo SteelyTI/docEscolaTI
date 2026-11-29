@@ -4,7 +4,8 @@ Regras: UUID v4 obrigatório nos POST das rotas protegidas (ausente → 400
 IDEMPOTENCY_KEY_REQUIRED); escopo por usuário + rota; mesma chave e mesmo corpo devolve a
 resposta gravada com `Idempotent-Replayed: true`; corpo diferente → 422
 IDEMPOTENCY_KEY_REUSED; ainda em processamento → 409 IDEMPOTENCY_IN_PROGRESS + Retry-After.
-Retenção de 72 h (configurável). Respostas 5xx não são gravadas, para permitir novo envio.
+Retenção de 72 h (configurável). Respostas 5xx, 401, 403 e 429 não são gravadas, para
+permitir novo envio.
 """
 
 import hashlib
@@ -23,11 +24,16 @@ from app.security.jwt import decode_token
 
 HEADER = "Idempotency-Key"
 
-# POSTs que exigem a chave: lance, moedas, entrega, boost e devolução (ADR-14).
+# Falhas que não são resultado da operação: o reenvio (com novo token, p. ex.) reexecuta.
+_NOT_STORED = {401, 403, 429}
+
+# POSTs que exigem a chave: lance, moedas, entrega, boost e devolução (ADR-14), mais
+# depósito, saque e checkout, que também movimentam valores (RNF-09).
 # Ajuste conforme as rotas de cada módulo forem criadas.
 PROTECTED_POST_PATTERNS = [
     re.compile(rf"^{API_PREFIX}/auctions/[^/]+/bids/?$"),
-    re.compile(rf"^{API_PREFIX}/wallet/(spend|redeem)/?$"),
+    re.compile(rf"^{API_PREFIX}/wallet/(spend|redeem|deposits|withdrawals)/?$"),
+    re.compile(rf"^{API_PREFIX}/checkout/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/delivery-confirmation/?$"),
     re.compile(rf"^{API_PREFIX}/offers/[^/]+/boost/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/returns/?$"),
@@ -95,7 +101,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
             raise
 
         content_type = response.headers.get("content-type", "application/json")
-        if response.status_code >= 500:
+        if response.status_code >= 500 or response.status_code in _NOT_STORED:
             await store.abort(scope)
         else:
             await store.complete(scope, StoredResponse(response.status_code, payload, content_type))

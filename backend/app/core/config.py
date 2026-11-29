@@ -1,6 +1,7 @@
 """Configuração lida de variáveis de ambiente (nunca grave segredos no código)."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,6 +29,35 @@ class Settings(BaseSettings):
 
     # Idempotência (ADR-14): 72 h, alinhado ao tempo máximo offline do app
     idempotency_ttl_hours: int = Field(default=72, ge=1)
+
+    # Carteira, custódia e negociação (parâmetros das regras de negócio)
+    custody_days: int = Field(default=7, ge=1)  # PRM-29
+    deposit_max_cents: int = Field(default=5_000_000, ge=1)  # teto do depósito simulado
+    withdrawal_require_mfa: bool = True
+    proposal_ttl_hours: int = Field(default=24, ge=1)  # PRM-50
+    proposal_max_counter_rounds: int = Field(default=3, ge=0)  # PRM-51
+    reservation_ttl_hours: int = Field(default=48, ge=1)  # proposta aceita e não paga
+    meetup_confirmation_hours: int = Field(default=24, ge=1)  # PRM-23
+    meetup_tolerance_minutes: int = Field(default=60, ge=1)  # PRM-24
+    cashback_coins_per_order: int = Field(default=50, ge=0)
+    coin_daily_cap: int = Field(default=200, ge=0)  # ADR-10, PRM-38
+    coin_monthly_cap: int = Field(default=3000, ge=0)  # ADR-10, adendo EDTS-455
+    coin_lot_days: int = Field(default=365, ge=1)  # ADR-10
+
+    # Pagamento em gateway sandbox (ADR-03) e desconto em moedas no checkout (ADR-10)
+    payment_gateway_provider: Literal[
+        "ASAAS_SANDBOX", "MERCADOPAGO_SANDBOX", "STRIPE_SANDBOX"
+    ] = "ASAAS_SANDBOX"
+    coin_discount_max_percent: int = Field(default=15, ge=0, le=99)
+    coin_discount_max_coins: int = Field(default=500, ge=0)
+
+    # QR Code Ed25519: 32 bytes em base64. Vazio em `local` gera uma chave temporária.
+    qr_signing_private_key: str = Field(default="", repr=False)
+    qr_manual_max_attempts: int = Field(default=5, ge=1)
+    offline_sync_hours: int = Field(default=72, ge=0)  # ADR-23
+
+    # Anúncios fictícios para testar localmente (ignorado fora de `local`)
+    demo_seed: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

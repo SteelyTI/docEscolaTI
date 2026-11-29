@@ -1,0 +1,234 @@
+"""Checkout, pedidos e custódia no gateway sandbox (ADR-03 + EDTS-455; telas 028 a 031).
+
+O comprador paga por PIX ou cartão, com desconto parcial em moedas, e o valor fica retido.
+O prazo de 7 dias só começa quando o servidor recebe a confirmação da entrega (ADR-23) e a
+liberação é recusada se houver disputa aberta.
+"""
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+from app.core.errors import ProblemError
+from app.domain.models import (
+    CustodyReleaseStatus,
+    EntryType,
+    Escrow,
+    EscrowFinalType,
+    EscrowStatus,
+    Offer,
+    OfferStatus,
+    Order,
+    OrderStatus,
+    Party,
+    PaymentMethod,
+    TimelineEvent,
+)
+from app.services.base import Context, not_found
+from app.services.gateway import SandboxGateway
+from app.services.notifications import NotificationService
+from app.services.offers import OfferService
+from app.services.proposals import ProposalService
+from app.services.wallet import COIN_VALUE_CENTS, WalletService
+
+
+@dataclass(frozen=True)
+class Quote:
+    offer: Offer
+    amount_cents: int
+    proposal_id: str | None
+
+
+class OrderService:
+    def __init__(
+        self,
+        ctx: Context,
+        offers: OfferService,
+        proposals: ProposalService,
+        wallet: WalletService,
+        notifications: NotificationService,
+        gateway: SandboxGateway,
+    ) -> None:
+        self.ctx = ctx
+        self.offers = offers
+        self.proposals = proposals
+        self.wallet = wallet
+        self.notifications = notifications
+        self.gateway = gateway
+
+    def coin_discount_limit(self, amount_cents: int) -> int:
+        """Teto de moedas por compra: percentual do valor ou máximo fixo, o que for menor."""
+        settings = self.ctx.settings
+        by_percent = amount_cents * settings.coin_discount_max_percent // 100 // COIN_VALUE_CENTS
+        return min(by_percent, settings.coin_discount_max_coins)
+
+    def max_coin_discount(self, buyer_id: str, amount_cents: int) -> int:
+        """Quanto este comprador consegue usar agora."""
+        if self.wallet.get(buyer_id).is_frozen:
+            return 0
+        return min(self.coin_discount_limit(amount_cents), self.wallet.spendable_coins(buyer_id))
+
+    def _discount_cents(self, buyer_id: str, amount_cents: int, coins: int) -> int:
+        if coins == 0:
+            return 0
+        limit = self.coin_discount_limit(amount_cents)
+        if coins > limit:
+            raise ProblemError(
+                422, "COIN_DISCOUNT_LIMIT_EXCEEDED",
+                f"Nesta compra o desconto vai até {limit} moedas.",
+            )
+        self.wallet.ensure_usable(buyer_id)
+        if coins > self.wallet.spendable_coins(buyer_id):
+            raise ProblemError(409, "INSUFFICIENT_BALANCE", "Moedas insuficientes.")
+        return coins * COIN_VALUE_CENTS
+
+    def quote(self, buyer_id: str, offer_id: str) -> Quote:
+        """Quanto este comprador paga agora: preço do anúncio ou valor da proposta aceita."""
+        offer = self.offers.get(offer_id)
+        if offer.seller_id == buyer_id:
+            raise ProblemError(422, "OWN_OFFER", "Não é possível comprar o próprio anúncio.")
+        taken = any(o.offer_id == offer_id for o in self.ctx.store.orders.values())
+        if not taken:
+            if offer.status is OfferStatus.ATIVA:
+                return Quote(offer, offer.price_cents, None)
+            if offer.status is OfferStatus.RESERVADA and offer.reserved_for == buyer_id:
+                return Quote(offer, offer.reserved_amount_cents, offer.reserved_proposal_id)
+        raise ProblemError(409, "OFFER_NOT_AVAILABLE", "O anúncio não está disponível.")
+
+    def checkout(
+        self,
+        buyer_id: str,
+        offer_id: str,
+        *,
+        payment_method: PaymentMethod,
+        expected_amount_cents: int,
+        proposal_id: str | None = None,
+        coins_discount: int = 0,
+    ) -> Order:
+        quote = self.quote(buyer_id, offer_id)
+        if proposal_id is not None and proposal_id != quote.proposal_id:
+            raise ProblemError(
+                409, "PROPOSAL_NOT_ACCEPTED", "Esta proposta não está aceita para o anúncio."
+            )
+        if quote.amount_cents <= 0:
+            raise ProblemError(422, "VALIDATION_ERROR", "O anúncio não tem valor a pagar.")
+        payable = quote.amount_cents - self._discount_cents(
+            buyer_id, quote.amount_cents, coins_discount
+        )
+        if expected_amount_cents != payable:
+            raise ProblemError(
+                409, "PRICE_CHANGED",
+                f"O total a pagar é de {payable} centavos. Confira e confirme de novo.",
+            )
+
+        store = self.ctx.store
+        now = self.ctx.now()
+        offer = quote.offer
+        order = Order(
+            id=store.new_id(), seq=store.next_seq(), number=store.next_order_number(),
+            offer_id=offer.id, offer_title=offer.title, buyer_id=buyer_id,
+            seller_id=offer.seller_id, proposal_id=quote.proposal_id,
+            amount_cents=quote.amount_cents, paid_cents=payable,
+            coins_discount_used=coins_discount, payment_method=payment_method, created_at=now,
+        )
+        # Cobra primeiro: se o gateway falhar, nenhuma moeda é gasta (STY044-RN03).
+        transaction_id = self.gateway.charge(order.number, payable, payment_method)
+        if coins_discount:
+            self.wallet.debit_coins_fifo(
+                buyer_id, coins_discount, EntryType.SERVICE_DISCOUNT,
+                f"Desconto na compra {order.number}", ("ORDER", order.id),
+            )
+        self.wallet.hold_purchase(order)
+        store.orders[order.id] = order
+        store.escrows[order.id] = Escrow(
+            id=store.new_id(), order_id=order.id, amount_cents=order.amount_cents, held_at=now,
+            gateway_provider=self.gateway.provider, gateway_transaction_id=transaction_id,
+        )
+        offer.status = OfferStatus.RESERVADA
+        offer.reserved_for = buyer_id
+        offer.reserved_amount_cents = order.amount_cents
+        offer.reserved_proposal_id = quote.proposal_id
+        offer.reserved_until = None  # pago: a reserva não expira mais
+        self.proposals.cancel_pending(offer, "O anúncio foi vendido.")
+        self.add_event(order, "PAYMENT_HELD", "Pagamento confirmado e retido em custódia")
+        for user_id, title in (
+            (order.buyer_id, "Pagamento em custódia"),
+            (order.seller_id, "Você vendeu!"),
+        ):
+            self.notifications.notify(
+                user_id, "ORDER_CREATED", title,
+                f"Pedido {order.number} · “{order.offer_title}”. Agendem a entrega.",
+                reference=("ORDER", order.id),
+            )
+        return order
+
+    def add_event(self, order: Order, code: str, label: str) -> None:
+        order.timeline.append(TimelineEvent(code, label, self.ctx.now()))
+
+    def get(self, user_id: str, order_id: str) -> Order:
+        order = self.ctx.store.orders.get(order_id)
+        if order is None or user_id not in (order.buyer_id, order.seller_id):
+            raise not_found("Pedido")
+        return order
+
+    def list_for(self, user_id: str, role: Party, status: OrderStatus | None) -> list[Order]:
+        attr = "seller_id" if role is Party.VENDEDOR else "buyer_id"
+        return [
+            o for o in self.ctx.store.orders.values()
+            if getattr(o, attr) == user_id and (status is None or o.status is status)
+        ]
+
+    def escrow(self, order: Order) -> Escrow:
+        return self.ctx.store.escrows[order.id]
+
+    def mark_delivered(self, order: Order) -> None:
+        """Chamado após validar o QR Code. `delivered_at` é sempre o relógio do servidor."""
+        now = self.ctx.now()
+        escrow = self.escrow(order)
+        order.status = OrderStatus.IN_CUSTODY
+        order.delivered_at = now
+        escrow.custody_releases_at = now + timedelta(days=self.ctx.settings.custody_days)
+        escrow.custody_release_status = CustodyReleaseStatus.EM_GARANTIA_7D
+        self.offers.get(order.offer_id).status = OfferStatus.VENDIDA
+        order.cashback_coins = self.wallet.hold_cashback(order)
+        self.add_event(order, "DELIVERED", "Entrega confirmada por QR Code")
+        for user_id in (order.buyer_id, order.seller_id):
+            self.notifications.notify(
+                user_id, "DELIVERY_CONFIRMED", "Entrega confirmada",
+                f"Pedido {order.number}: garantia de {self.ctx.settings.custody_days} dias "
+                "em andamento.",
+                reference=("ORDER", order.id),
+            )
+
+    def release_due(self) -> None:
+        """Equivale à varredura `sweep_custodia_7d` (ADR-16): idempotente por estado."""
+        now = self.ctx.now()
+        for order in self.ctx.store.orders.values():
+            escrow = self.escrow(order)
+            if (
+                escrow.status is not EscrowStatus.RETIDO
+                or escrow.custody_releases_at is None
+                or escrow.custody_releases_at > now
+                or order.has_open_dispute
+            ):
+                continue
+            self.gateway.release(escrow.gateway_transaction_id)
+            self.wallet.release_sale(order)
+            self.wallet.release_cashback(order)
+            escrow.status = EscrowStatus.LIBERADO
+            escrow.custody_release_status = CustodyReleaseStatus.LIBERADO_GATEWAY
+            escrow.finalized_at = now
+            escrow.final_type = EscrowFinalType.LIBERACAO_AUTOMATICA
+            order.status = OrderStatus.COMPLETED
+            order.completed_at = now
+            self.offers.get(order.offer_id).status = OfferStatus.FINALIZADA
+            self.add_event(order, "ESCROW_RELEASED", "Valor liberado ao vendedor")
+            self.notifications.notify(
+                order.seller_id, "ESCROW_RELEASED", "Valor liberado",
+                f"O valor do pedido {order.number} já está no seu saldo.",
+                reference=("ORDER", order.id),
+            )
+            self.notifications.notify(
+                order.buyer_id, "ORDER_COMPLETED", "Pedido concluído",
+                f"A garantia do pedido {order.number} terminou.",
+                reference=("ORDER", order.id),
+            )
