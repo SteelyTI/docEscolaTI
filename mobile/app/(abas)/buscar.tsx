@@ -199,7 +199,13 @@ export default function Buscar(){
 
   return (
     <View style={styles.container}>
-      <Text style={styles.titulotela}>Buscar</Text>
+      <View style={styles.linhatitulo}>
+        <Text style={styles.titulotela}>Buscar</Text>
+        <TouchableOpacity style={styles.vermapa} onPress={()=> router.push('/mapa')} accessibilityRole="button" accessibilityLabel="Ver no mapa">
+          <Ionicons name="map-outline" size={16} color={cores.verde}/>
+          <Text style={styles.textoordem}>Ver no mapa</Text>
+        </TouchableOpacity>
+      </View>
 
       <View style={styles.busca}>
         <Ionicons name="search-outline" size={18} color={cores.cinza}/>
@@ -351,7 +357,9 @@ export default function Buscar(){
 
 const styles = StyleSheet.create({
   container:      {flex:1, backgroundColor:cores.fundo, paddingTop:42},
-  titulotela:     {fontFamily:fontes.titulo, fontSize:24, color:cores.branco, paddingHorizontal:24, marginBottom:14},
+  titulotela:     {fontFamily:fontes.titulo, fontSize:24, color:cores.branco},
+  linhatitulo:    {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingHorizontal:24, marginBottom:14},
+  vermapa:        {flexDirection:'row', alignItems:'center', gap:6, minHeight:44},
   busca:          {flexDirection:'row', alignItems:'center', gap:10, minHeight:49, marginHorizontal:24, paddingHorizontal:16, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo},
   input:          {flex:1, fontFamily:fontes.texto, fontSize:15, color:cores.branco},
   chips:          {gap:8, paddingHorizontal:24, paddingVertical:14},

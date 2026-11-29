@@ -1,5 +1,5 @@
 import NetInfo from '@react-native-community/netinfo'
-import { listar, salvar, apagar, lerInfo, salvarInfo, tirarVencidos, VALIDADE } from './banco'
+import { listar, salvar, mesclar, apagar, lerInfo, salvarInfo, tirarVencidos, VALIDADE } from './banco'
 import { chamar, lerResposta } from './api'
 
 let sincronizando = false
@@ -11,7 +11,8 @@ export async function enviarFila(){
       const res = await chamar(m.caminho, {method: 'POST', headers: {'Idempotency-Key': m.idempotency_key}, body: m.corpo})
       if(res.status == 401) return
       const dados = await lerResposta(res)
-      if(res.ok || dados.code == 'IDEMPOTENCY_KEY_REUSED'){
+      const definitivo = res.status >= 400 && res.status < 500 && res.status != 408 && res.status != 429 && dados.code != 'IDEMPOTENCY_IN_PROGRESS'
+      if(res.ok || dados.code == 'IDEMPOTENCY_KEY_REUSED' || definitivo){
         await apagar('pending_mutations', m.id)
       }else if(dados.code != 'IDEMPOTENCY_IN_PROGRESS'){
         await salvar('pending_mutations', {...m, tentativas: m.tentativas + 1, updated_at: Date.now()})
@@ -34,7 +35,7 @@ export async function baixarMudancas(){
     if(!m) continue
     const novos = [...(m.created || []), ...(m.updated || [])]
     for(const r of novos){
-      await salvar(tabela, {...r, expira_em: r.expira_em || Date.now() + VALIDADE[tabela]})
+      await mesclar(tabela, {...r, expira_em: r.expira_em || Date.now() + VALIDADE[tabela]})
     }
     for(const id of m.deleted || []){
       await apagar(tabela, id)
