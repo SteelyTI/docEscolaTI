@@ -7,6 +7,7 @@ import { RascunhoProvider } from '../src/RascunhoContext'
 import { SessaoProvider, useSessao } from '../src/SessaoContext'
 import { USAR_MOCK } from '../src/api'
 import { ligarMock } from '../src/mock'
+import { ligarAvisos } from '../src/notificacoes'
 import { cores } from '../src/cores'
 
 if(USAR_MOCK) ligarMock()
@@ -22,6 +23,12 @@ function Guarda(){
     if(!usuario && !naLogin) router.replace('/login')
     if(usuario && naLogin) router.replace('/perfil')
   }, [usuario, carregando, segmentos])
+
+  useEffect(()=>{
+    if(!usuario) return
+    const desligar = ligarAvisos()
+    return desligar
+  }, [usuario])
 
   return null
 }

@@ -170,6 +170,12 @@ export default function MeusAnuncios(){
               <Text style={styles.textoacao}>Pausar</Text>
             </TouchableOpacity>
           )}
+          {a.status == 'ATIVA' && !a.inAuction && !a.hasSchedule && (
+            <TouchableOpacity style={styles.acao} onPress={()=> router.push('/leilao/criar?anuncio=' + a.id)} accessibilityRole="button" accessibilityLabel={'Leiloar ' + a.title}>
+              <Ionicons name="hammer-outline" size={14} color={cores.verde}/>
+              <Text style={[styles.textoacao, {color:cores.verde}]}>Leiloar</Text>
+            </TouchableOpacity>
+          )}
           {(a.status == 'PAUSADA' || (a.status == 'EXPIRADA' && !passou)) && (
             <TouchableOpacity style={styles.acao} onPress={()=> abrir('reabrir', a)} accessibilityRole="button" accessibilityLabel={'Reabrir ' + a.title}>
               <Ionicons name="play" size={14} color={cores.verde}/>
