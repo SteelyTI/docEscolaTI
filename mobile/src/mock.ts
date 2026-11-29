@@ -39,7 +39,12 @@ function vitrineInicial(){
     {id: 'v11', title: 'HD 2TB 7200rpm', priceCents: 18000, category: 'Armazenamento', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Zona 6', distanceKm: 9.4, boostedUntil: null, inAuction: false, sellerId: 's2'},
     {id: 'v12', title: 'Placa-mãe para sucata', priceCents: 5000, category: 'Placa-mãe', operationalState: 'NAO_FUNCIONA_CONHECIDO', status: 'ATIVA', neighborhood: 'Zona 4', distanceKm: 11.2, boostedUntil: null, inAuction: false, sellerId: 's1'},
     {id: 'v13', title: 'Processador pausado', priceCents: 50000, category: 'Processador', operationalState: 'FUNCIONA', status: 'PAUSADA', neighborhood: 'Centro', distanceKm: 1.0, boostedUntil: null, inAuction: false, sellerId: 's3'},
+    {id: 'v14', title: 'Placa de vídeo 12GB', priceCents: 210000, category: 'Placa de vídeo', operationalState: 'FUNCIONA', status: 'ATIVA', neighborhood: 'Sarandi', distanceKm: 38.5, boostedUntil: null, inAuction: false, sellerId: 's4'},
   ]
+}
+
+function semAcento(t: string){
+  return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
 
 function lerQuery(caminho: string){
@@ -255,6 +260,32 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(cenarioScanner == 'LOW_QUALITY_RECAPTURE') return responder(200, {decisionBand: 'LOW_QUALITY_RECAPTURE', orientacao: 'Iluminação insuficiente — tente em um local mais claro'})
     if(cenarioScanner == 'DEMORA') return new Promise(()=>{})
     return responder(200, {decisionBand: 'CIRCUIT_OPEN_FALLBACK'})
+  }
+
+  if(metodo == 'GET' && caminho.startsWith('/offers/search')){
+    const q = lerQuery(caminho)
+    const limite = Math.min(Math.max(Number(q.limit) || 20, 1), 50)
+    const inicio = Number(q.cursor) || 0
+    const raio = Number(q.radiusKm) || 25
+    const min = q.minPriceCents ? Number(q.minPriceCents) : null
+    const max = q.maxPriceCents ? Number(q.maxPriceCents) : null
+    if(raio < 1 || raio > 100) return erro(422, 'VALIDATION_ERROR', 'Raio inválido', 'O raio vai de 1 a 100 km.')
+    if(min != null && max != null && min > max) return erro(422, 'VALIDATION_ERROR', 'Faixa de preço inválida', 'O preço mínimo é maior que o máximo.')
+    let lista = vitrine.filter(v => v.status == 'ATIVA' && v.distanceKm <= raio)
+    if(q.q){
+      const termos = semAcento(q.q).split(' ').filter((t: string) => t)
+      lista = lista.filter(v => termos.every((t: string) => semAcento(v.title + ' ' + v.category).includes(t)))
+    }
+    if(q.category) lista = lista.filter(v => v.category == q.category)
+    if(q.condition) lista = lista.filter(v => v.operationalState == q.condition)
+    if(min != null) lista = lista.filter(v => v.priceCents >= min)
+    if(max != null) lista = lista.filter(v => v.priceCents <= max)
+    if(q.sort == 'price_asc') lista.sort((a, b)=> a.priceCents - b.priceCents)
+    else if(q.sort == 'price_desc') lista.sort((a, b)=> b.priceCents - a.priceCents)
+    else lista.sort((a, b)=> a.distanceKm - b.distanceKm)
+    const pagina = lista.slice(inicio, inicio + limite)
+    const temMais = inicio + limite < lista.length
+    return responder(200, {data: pagina, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}})
   }
 
   if(metodo == 'GET' && caminho.startsWith('/offers/feed')){
