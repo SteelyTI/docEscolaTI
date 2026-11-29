@@ -65,6 +65,75 @@ function detalhePublico(v: any){
   }
 }
 
+const COMPRADORES: any = {
+  c1: {id: 'c1', displayName: 'Marina C.', trustScore: 92, deals: 14},
+  c2: {id: 'c2', displayName: 'Pedro A.', trustScore: 80, deals: 5},
+}
+
+let conversas: any[] = []
+let propostas: any[] = []
+
+function pessoa(id: string){
+  if(id == 'u1') return {id: 'u1', displayName: conta.displayName, trustScore: 95}
+  const p = VENDEDORES[id] || COMPRADORES[id]
+  return p ? {id: p.id, displayName: p.displayName, trustScore: p.trustScore} : {id: id, displayName: 'Usuário', trustScore: 0}
+}
+
+function conversasIniciais(){
+  const min = 60000
+  const agora = Date.now()
+  const quando = (m: number)=> new Date(agora - m * min).toISOString()
+  return [
+    {id: 't1', offerId: 'v1', offerTitle: 'Placa de vídeo 8GB GDDR6', priceCents: 165000, buyerId: 'u1', sellerId: 's1', status: 'ABERTA', mensagens: [
+      {id: 'm1', senderId: 'u1', kind: 'TEXT', content: 'Oi! A placa nunca foi aberta?', createdAt: quando(50), readAt: quando(48)},
+      {id: 'm2', senderId: 's1', kind: 'TEXT', content: 'Nunca abri, lacre intacto e laudo IA aprovado.', createdAt: quando(45), readAt: null},
+    ]},
+    {id: 't2', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', priceCents: 165000, buyerId: 'c1', sellerId: 'u1', status: 'ABERTA', mensagens: [
+      {id: 'm3', senderId: 'c1', kind: 'TEXT', content: 'Boa tarde! Ainda está disponível?', createdAt: quando(130), readAt: quando(120)},
+      {id: 'm4', senderId: 'c1', kind: 'PROPOSAL', content: 'Consigo buscar amanhã às 18h no ponto seguro.', proposalId: 'p1', createdAt: quando(125), readAt: null},
+    ]},
+    {id: 't3', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', priceCents: 165000, buyerId: 'c2', sellerId: 'u1', status: 'ABERTA', mensagens: [
+      {id: 'm5', senderId: 'c2', kind: 'PROPOSAL', content: '', proposalId: 'p2', createdAt: quando(300), readAt: quando(200)},
+    ]},
+  ]
+}
+
+function propostasIniciais(){
+  const hora = 3600000
+  const agora = Date.now()
+  return [
+    {id: 'p1', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', offerPriceCents: 165000, buyerId: 'c1', sellerId: 'u1', threadId: 't2', amountCents: 155000, delivery: 'PONTO_SEGURO', message: 'Consigo buscar amanhã às 18h no ponto seguro.', status: 'PENDENTE', expiresAt: new Date(agora + 18 * hora).toISOString(), createdAt: new Date(agora - 2 * hora).toISOString()},
+    {id: 'p2', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', offerPriceCents: 165000, buyerId: 'c2', sellerId: 'u1', threadId: 't3', amountCents: 140000, delivery: 'PONTO_SEGURO', message: '', status: 'PENDENTE', expiresAt: new Date(agora + 9 * hora).toISOString(), createdAt: new Date(agora - 5 * hora).toISOString()},
+    {id: 'p3', offerId: 'a2', offerTitle: 'Processador 6 núcleos + cooler', offerPriceCents: 72000, buyerId: 'c2', sellerId: 'u1', threadId: null, amountCents: 70000, delivery: 'PONTO_SEGURO', message: '', status: 'ACEITA', expiresAt: new Date(agora - 20 * hora).toISOString(), createdAt: new Date(agora - 40 * hora).toISOString()},
+    {id: 'p4', offerId: 'a2', offerTitle: 'Processador 6 núcleos + cooler', offerPriceCents: 72000, buyerId: 'c1', sellerId: 'u1', threadId: null, amountCents: 50000, delivery: 'PONTO_SEGURO', message: '', status: 'RECUSADA', expiresAt: new Date(agora - 30 * hora).toISOString(), createdAt: new Date(agora - 50 * hora).toISOString()},
+  ]
+}
+
+function propostaPublica(p: any){
+  const {buyerId, ...resto} = p
+  return {...resto, buyer: pessoa(buyerId)}
+}
+
+function resumoConversa(t: any, eu: string){
+  const ultima = t.mensagens[t.mensagens.length - 1]
+  return {
+    id: t.id,
+    offer: {id: t.offerId, title: t.offerTitle, priceCents: t.priceCents},
+    role: t.buyerId == eu ? 'BUYER' : 'SELLER',
+    other: pessoa(t.buyerId == eu ? t.sellerId : t.buyerId),
+    status: t.status,
+    lastMessage: ultima ? {kind: ultima.kind, content: ultima.content, senderId: ultima.senderId, createdAt: ultima.createdAt} : null,
+    unread: t.mensagens.filter((m: any)=> m.senderId != eu && !m.readAt).length,
+    updatedAt: ultima ? ultima.createdAt : null,
+  }
+}
+
+function mensagemPublica(m: any){
+  if(m.kind != 'PROPOSAL') return m
+  const p = propostas.find(x => x.id == m.proposalId)
+  return {...m, proposal: p ? {id: p.id, amountCents: p.amountCents, status: p.status, expiresAt: p.expiresAt, counterCents: p.counterCents || null} : null}
+}
+
 function semAcento(t: string){
   return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
@@ -140,6 +209,8 @@ export function mudarConta(dados: any){
 export function resetarMock(){
   anuncios = anunciosIniciais()
   vitrine = vitrineInicial()
+  conversas = conversasIniciais()
+  propostas = propostasIniciais()
   cenarioScanner = 'AUTO_L5'
   falhasLogin = 0
   conta = contaInicial()
@@ -374,6 +445,97 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
       a.status = 'CANCELADA'
     }
     return responder(200, a)
+  }
+
+  if(metodo == 'GET' && caminho == '/chats'){
+    const lista = conversas.filter(t => t.buyerId == 'u1' || t.sellerId == 'u1').map(t => resumoConversa(t, 'u1'))
+    lista.sort((a, b)=> String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    return responder(200, {data: lista, meta: {nextCursor: null, limit: 20, hasMore: false}})
+  }
+
+  if(metodo == 'POST' && caminho == '/chats'){
+    const v = vitrine.find(x => x.id == (body && body.offerId))
+    if(!v) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
+    if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu')
+    if(v.status != 'ATIVA') return erro(409, 'OFFER_INVALID_STATUS', 'Anúncio indisponível', 'Esse anúncio não está aceitando conversas agora.')
+    let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
+    if(t) return responder(200, resumoConversa(t, 'u1'))
+    t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, offerTitle: v.title, priceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, status: 'ABERTA', mensagens: []}
+    conversas.push(t)
+    return responder(201, resumoConversa(t, 'u1'))
+  }
+
+  const chat = caminho.match(/^\/chats\/(\w+)(\/messages)?(\?.*)?$/)
+  if(chat){
+    const t = conversas.find(x => x.id == chat[1])
+    if(!t || (t.buyerId != 'u1' && t.sellerId != 'u1')) return erro(404, 'NOT_FOUND', 'Conversa não encontrada')
+    if(metodo == 'GET' && !chat[2]) return responder(200, resumoConversa(t, 'u1'))
+    if(metodo == 'GET'){
+      const agora = new Date().toISOString()
+      const lista = t.mensagens.map(mensagemPublica)
+      t.mensagens.forEach((m: any)=>{ if(m.senderId != 'u1' && !m.readAt) m.readAt = agora })
+      return responder(200, {data: lista, meta: {nextCursor: null, limit: 50, hasMore: false}})
+    }
+    if(metodo == 'POST'){
+      const texto = String((body && body.content) || '').trim()
+      if(!texto) return erro(422, 'VALIDATION_ERROR', 'Mensagem vazia')
+      if(texto.length > 1000) return erro(422, 'VALIDATION_ERROR', 'Mensagem muito longa', 'Use até 1000 caracteres.')
+      if(t.status != 'ABERTA') return erro(409, 'CHAT_CLOSED', 'Conversa encerrada')
+      if(temDadoPessoal(texto) || /\bpix\b/i.test(texto)) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Por segurança, não mande telefone, e-mail ou chave PIX pelo chat.')
+      const m = {id: 'm' + Date.now() + contador++, senderId: 'u1', kind: 'TEXT', content: texto, createdAt: new Date().toISOString(), readAt: null}
+      t.mensagens.push(m)
+      return responder(201, m)
+    }
+  }
+
+  const fazerProposta = caminho.match(/^\/offers\/(v\d+)\/proposals$/)
+  if(metodo == 'POST' && fazerProposta){
+    const v = vitrine.find(x => x.id == fazerProposta[1])
+    if(!v) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
+    if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu')
+    if(v.status != 'ATIVA' || v.inAuction) return erro(409, 'OFFER_INVALID_STATUS', 'Anúncio indisponível', 'Esse anúncio não está aceitando propostas agora.')
+    const valor = Number(body && body.amountCents)
+    if(!valor || valor < 100) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'Informe o valor da proposta.')
+    if(valor > v.priceCents) return erro(422, 'PROPOSAL_ABOVE_PRICE', 'Valor acima do anúncio', 'A proposta não pode passar do preço anunciado.')
+    if(temDadoPessoal((body && body.message) || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Tire telefone ou e-mail da mensagem.')
+    if(propostas.find(p => p.offerId == v.id && p.buyerId == 'u1' && p.status == 'PENDENTE')) return erro(409, 'PROPOSAL_ALREADY_OPEN', 'Você já tem uma proposta aberta', 'Espere o vendedor responder a proposta anterior.')
+    let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
+    if(!t){
+      t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, offerTitle: v.title, priceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, status: 'ABERTA', mensagens: []}
+      conversas.push(t)
+    }
+    const p = {id: 'p' + Date.now() + contador++, offerId: v.id, offerTitle: v.title, offerPriceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, threadId: t.id, amountCents: valor, delivery: 'PONTO_SEGURO', message: (body && body.message) || '', status: 'PENDENTE', expiresAt: new Date(Date.now() + 24 * 3600000).toISOString(), createdAt: new Date().toISOString()}
+    propostas.push(p)
+    t.mensagens.push({id: 'm' + Date.now() + contador++, senderId: 'u1', kind: 'PROPOSAL', content: p.message, proposalId: p.id, createdAt: p.createdAt, readAt: null})
+    return responder(201, propostaPublica(p))
+  }
+
+  if(metodo == 'GET' && caminho.startsWith('/proposals/received')){
+    const q = lerQuery(caminho)
+    let lista = propostas.filter(p => p.sellerId == 'u1')
+    const pendentes = lista.filter(p => p.status == 'PENDENTE').length
+    if(q.status) lista = lista.filter(p => p.status == q.status)
+    lista.sort((a, b)=> String(b.createdAt).localeCompare(String(a.createdAt)))
+    return responder(200, {data: lista.map(propostaPublica), meta: {nextCursor: null, limit: 20, hasMore: false, pending: pendentes}})
+  }
+
+  const responderProposta = caminho.match(/^\/proposals\/(\w+)\/(accept|reject|counter)$/)
+  if(metodo == 'POST' && responderProposta){
+    const p = propostas.find(x => x.id == responderProposta[1])
+    if(!p || (p.sellerId != 'u1' && p.buyerId != 'u1')) return erro(404, 'NOT_FOUND', 'Proposta não encontrada')
+    if(p.sellerId != 'u1') return erro(403, 'FORBIDDEN', 'Só o vendedor responde a proposta')
+    if(p.status != 'PENDENTE') return erro(409, 'PROPOSAL_INVALID_STATUS', 'Essa proposta já foi respondida')
+    if(new Date(p.expiresAt).getTime() < Date.now()) return erro(409, 'PROPOSAL_EXPIRED', 'Proposta expirada', 'Essa proposta passou das 24 h.')
+    if(responderProposta[2] == 'accept') p.status = 'ACEITA'
+    if(responderProposta[2] == 'reject') p.status = 'RECUSADA'
+    if(responderProposta[2] == 'counter'){
+      const valor = Number(body && body.amountCents)
+      if(!valor || valor <= p.amountCents) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'A contraproposta precisa ser maior que a oferta.')
+      if(valor > p.offerPriceCents) return erro(422, 'PROPOSAL_ABOVE_PRICE', 'Valor acima do anúncio', 'A contraproposta não pode passar do preço anunciado.')
+      p.status = 'CONTRAPROPOSTA'
+      p.counterCents = valor
+    }
+    return responder(200, propostaPublica(p))
   }
 
   const vendedor = caminho.match(/^\/users\/(\w+)\/(profile|offers)/)
