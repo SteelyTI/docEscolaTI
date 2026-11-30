@@ -49,6 +49,7 @@ jest.mock('expo-notifications', ()=> ({
   setNotificationChannelAsync: jest.fn(async ()=> null),
   setNotificationHandler: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(()=> ({remove: jest.fn()})),
+  addPushTokenListener: jest.fn(()=> ({remove: jest.fn()})),
   getLastNotificationResponseAsync: jest.fn(async ()=> null),
 }))
 
