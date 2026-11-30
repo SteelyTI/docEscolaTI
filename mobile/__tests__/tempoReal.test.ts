@@ -75,8 +75,9 @@ it('assina a linha do leilao e os lances novos com o token do usuario', async ()
   await esperar()
   const cliente = mockClientes[0]
   expect(cliente.endereco).toBe('wss://projeto.supabase.co/realtime/v1')
-  expect(cliente.opcoes).toEqual({params: {apikey: 'anon-de-teste'}})
-  expect(cliente.setAuth).toHaveBeenCalledWith('token-de-teste')
+  expect(cliente.opcoes.params).toEqual({apikey: 'anon-de-teste'})
+  expect(await cliente.opcoes.accessToken()).toBe('token-de-teste')
+  expect(cliente.setAuth).toHaveBeenCalled()
   const canal = mockCanais[0]
   expect(canal.nome).toBe('leilao:a1')
   expect(canal.ouvintes.map((o: any)=> o.filtro)).toEqual([
@@ -117,4 +118,21 @@ it('no logout desconecta e o proximo leilao abre um cliente novo', async ()=>{
   expect(antigo.disconnect).toHaveBeenCalled()
   ouvirLeilao('a2', jest.fn(), jest.fn())
   expect(mockClientes.length).toBe(2)
+})
+
+it('se o canal nao abre avisa erro e a tela segue consultando', async ()=>{
+  const estados: string[] = []
+  ouvirLeilao('a1', jest.fn(), (e: string)=> estados.push(e))
+  mockClientes[0].channel.mockImplementationOnce(()=>{ throw new Error('topico repetido') })
+  const aviso = jest.spyOn(console, 'warn').mockImplementation(()=>{})
+  await esperar()
+  expect(estados).toEqual(['CHANNEL_ERROR'])
+  aviso.mockRestore()
+})
+
+it('logout no meio da conexao nao abre canal no cliente antigo', async ()=>{
+  ouvirLeilao('a1', jest.fn(), jest.fn())
+  esquecerTempoReal()
+  await esperar()
+  expect(mockCanais.length).toBe(0)
 })

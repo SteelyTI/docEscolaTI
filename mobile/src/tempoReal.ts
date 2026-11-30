@@ -16,9 +16,17 @@ export function temRealtime(){
   return !USAR_MOCK && !!SUPABASE_URL && !!SUPABASE_ANON_KEY
 }
 
+async function tokenAtual(){
+  try{
+    return (await lerAccess()) || null
+  }catch(e){
+    return null
+  }
+}
+
 function pegarCliente(){
   if(!temRealtime()) return null
-  if(!cliente) cliente = new RealtimeClient(enderecoRealtime(SUPABASE_URL), {params: {apikey: SUPABASE_ANON_KEY}})
+  if(!cliente) cliente = new RealtimeClient(enderecoRealtime(SUPABASE_URL), {params: {apikey: SUPABASE_ANON_KEY}, accessToken: tokenAtual})
   return cliente
 }
 
@@ -33,12 +41,11 @@ export function ouvirLeilao(id: string, aoMudar: any, aoTrocarEstado: any){
 
   async function ligar(){
     try{
-      const token = await lerAccess()
-      if(token) await c.setAuth(token)
+      await c.setAuth()
     }catch(e: any){
       console.warn('não deu para mandar o token ao Realtime: ' + ((e && e.message) || 'erro'))
     }
-    if(parado) return
+    if(parado || cliente !== c) return
     canal = c.channel('leilao:' + id)
       .on('postgres_changes', {event: 'UPDATE', schema: 'public', table: 'auctions', filter: 'id=eq.' + id}, ()=> aoMudar('leilao'))
       .on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'bids', filter: 'auction_id=eq.' + id}, ()=> aoMudar('lance'))
@@ -47,7 +54,10 @@ export function ouvirLeilao(id: string, aoMudar: any, aoTrocarEstado: any){
       })
   }
 
-  ligar()
+  ligar().catch((e: any)=>{
+    console.warn('não deu para ouvir o leilão: ' + ((e && e.message) || 'erro'))
+    if(!parado) aoTrocarEstado('CHANNEL_ERROR')
+  })
 
   return ()=>{
     parado = true
