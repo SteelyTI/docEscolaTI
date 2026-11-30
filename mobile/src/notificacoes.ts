@@ -20,6 +20,22 @@ const ROTAS = [
 ]
 
 let tokenAtual = ''
+let motivoSemPush = ''
+
+export function semPushPorque(){
+  return motivoSemPush
+}
+
+export function noExpoGo(){
+  return Constants.executionEnvironment == 'storeClient'
+}
+
+export function idDoProjeto(){
+  const extra: any = Constants.expoConfig && Constants.expoConfig.extra
+  if(extra && extra.eas && extra.eas.projectId) return extra.eas.projectId
+  const eas: any = (Constants as any).easConfig
+  return eas && eas.projectId ? eas.projectId : undefined
+}
 
 export function rotaValida(url: any){
   if(typeof url != 'string' || !url) return null
@@ -41,6 +57,11 @@ async function pedir(caminho: string, opcoes: any = {}){
 }
 
 export async function pegarToken(){
+  motivoSemPush = ''
+  if(Platform.OS == 'android' && noExpoGo()){
+    motivoSemPush = 'O Expo Go não recebe push no Android. Use o development build (eas build --profile development).'
+    return null
+  }
   try{
     const atual = await Notifications.getPermissionsAsync()
     let ok = atual.granted
@@ -48,15 +69,19 @@ export async function pegarToken(){
       const pedido = await Notifications.requestPermissionsAsync()
       ok = pedido.granted
     }
-    if(!ok) return null
+    if(!ok){
+      motivoSemPush = 'Permissão de notificação negada.'
+      return null
+    }
     if(Platform.OS == 'android'){
       await Notifications.setNotificationChannelAsync('default', {name: 'Avisos do Steely', importance: Notifications.AndroidImportance.HIGH})
     }
-    const extra: any = Constants.expoConfig && Constants.expoConfig.extra
-    const projectId = extra && extra.eas ? extra.eas.projectId : undefined
+    const projectId = idDoProjeto()
     const token = await Notifications.getExpoPushTokenAsync(projectId ? {projectId} : undefined)
     return token && token.data ? token.data : null
-  }catch(e){
+  }catch(e: any){
+    motivoSemPush = 'Não deu para pegar o token de push: ' + ((e && e.message) || 'erro desconhecido')
+    console.warn(motivoSemPush)
     return null
   }
 }
@@ -99,11 +124,15 @@ export function abrirAviso(resposta: any){
 
 export function ligarAvisos(){
   let assinatura: any = null
+  let trocaDeToken: any = null
   try{
     Notifications.setNotificationHandler({
       handleNotification: async ()=> ({shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false})
     })
     assinatura = Notifications.addNotificationResponseReceivedListener(abrirAviso)
+    trocaDeToken = Notifications.addPushTokenListener(()=>{
+      registrarAparelho()
+    })
     Notifications.getLastNotificationResponseAsync().then(r => { if(r) abrirAviso(r) }).catch(()=>{})
   }catch(e){
   }
@@ -111,6 +140,7 @@ export function ligarAvisos(){
   return ()=>{
     try{
       if(assinatura) assinatura.remove()
+      if(trocaDeToken) trocaDeToken.remove()
     }catch(e){
     }
   }
