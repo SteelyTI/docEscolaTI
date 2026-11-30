@@ -117,7 +117,16 @@ Para ver o captcha, dê 3 lances seguidos em menos de 1 minuto.
 
 ## Para o push de verdade
 
-1. Usar um development build. O Expo Go não recebe push remoto no Android.
-2. Criar o projeto no Firebase, baixar o `google-services.json` e apontar em `android.googleServicesFile` no `app.json`. **Não versionar esse arquivo.**
-3. Colocar o `extra.eas.projectId` no `app.json` (sai do `eas init`).
-4. O backend guarda o token recebido em `POST /notifications/devices` e manda para a Expo Push API com `data.url` (a tela, por exemplo `/leilao/lv4`) e `data.notificationId` (para marcar como lida ao tocar).
+O código já está pronto para o development build:
+
+- `expo-dev-client` instalado e `eas.json` com o perfil `development` (APK de distribuição interna).
+- `app.config.js` lê três segredos do EAS na hora do build: `GOOGLE_SERVICES_JSON` (caminho do `google-services.json`), `EAS_PROJECT_ID` e `GOOGLE_MAPS_ANDROID_KEY` (o mapa da EDTS-416). Sem eles, a configuração fica igual ao `app.json`. Nada disso vai para o repositório: o `.gitignore` barra o `google-services.json`.
+- `src/notificacoes.ts` não tenta pegar o token no Expo Go do Android e explica o motivo (`semPushPorque()`), lê o `projectId` do `extra.eas` ou do `easConfig` e registra o aparelho de novo quando o FCM troca o token (`addPushTokenListener`).
+
+O que só o dono da conta consegue fazer (precisa de login no Firebase e no Expo):
+
+1. `npx eas login` e, dentro de `mobile/`, `npx eas init`. Guardar o `projectId` como segredo: `npx eas env:create --name EAS_PROJECT_ID --value <id> --environment development`.
+2. No Firebase, criar o projeto, adicionar o app Android `br.edu.steely` e baixar o `google-services.json`. Subir como segredo do tipo arquivo: `npx eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment development`. Depois apagar o arquivo da pasta.
+3. No Firebase, gerar a chave da conta de serviço (FCM V1) e cadastrar no EAS com `npx eas credentials` (Android, Push Notifications: FCM V1).
+4. `npx eas build --profile development --platform android`, instalar o APK no celular e rodar `npx expo start --dev-client`.
+5. O backend guarda o token recebido em `POST /notifications/devices` e manda para a Expo Push API com `data.url` (a tela, por exemplo `/leilao/lv4`) e `data.notificationId` (para marcar como lida ao tocar).
