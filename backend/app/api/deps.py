@@ -4,8 +4,11 @@ from typing import Annotated
 
 from fastapi import Depends, Header, Query, Request
 
+from app.core.errors import ProblemError
 from app.security.jwt import CurrentUser, get_current_user
 from app.services import Services
+
+MODERATOR_ROLE = "moderador"
 
 
 async def get_services(request: Request) -> Services:
@@ -13,6 +16,17 @@ async def get_services(request: Request) -> Services:
     services: Services = request.app.state.services
     services.run_due_jobs()
     return services
+
+
+async def _require_moderator(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> CurrentUser:
+    """Mesa de arbitragem (ADR-06): só o papel `moderador` decide disputas e sanções."""
+    if user.role != MODERATOR_ROLE:
+        raise ProblemError(
+            403, "MODERATOR_ROLE_REQUIRED", "Esta ação é restrita à mesa de arbitragem."
+        )
+    return user
 
 
 async def _idempotency_key(
@@ -29,6 +43,7 @@ async def _idempotency_key(
 
 
 User = Annotated[CurrentUser, Depends(get_current_user)]
+Moderator = Annotated[CurrentUser, Depends(_require_moderator)]
 Svc = Annotated[Services, Depends(get_services)]
 Idempotent = Depends(_idempotency_key)
 Cursor = Annotated[str | None, Query(description="`meta.nextCursor` da página anterior")]
