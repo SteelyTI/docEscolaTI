@@ -120,10 +120,13 @@ export default function AbrirDisputa(){
     travado.current = true
     setEnviando(true)
     try{
-      const ids = await Promise.all([
+      const resultados = await Promise.allSettled([
         enviarVideo(video).then((enviado: any)=> subir('video', corpoDoVideo(video, enviado))),
         subir('serie', {kind: 'TEXT', tag: 'SERIAL', text: serie.trim()}),
       ])
+      const falhou: any = resultados.find(r => r.status == 'rejected')
+      if(falhou) throw falhou.reason
+      const ids = resultados.map((r: any)=> r.value)
       const corpo = JSON.stringify({type: tipo, desiredSolution: solucao, description: descricao.trim(), evidenceIds: ids, requestTechnician: tecnico})
       if(!chave.current || corpo != ultimoCorpo.current) chave.current = Crypto.randomUUID()
       ultimoCorpo.current = corpo
