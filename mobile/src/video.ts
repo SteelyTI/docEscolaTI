@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
+import { chamar, lerResposta } from './api'
 
 export const MAX_SEGUNDOS = 30
 export const MAX_BYTES = 50 * 1024 * 1024
@@ -8,7 +9,10 @@ export type Video = {
   uri: string
   bytes: number
   duracaoMs: number
+  tipo?: string
 }
+
+export const TENTATIVAS_ENVIO = 2
 
 export function duracaoTexto(ms: number){
   const total = Math.round((ms || 0) / 1000)
@@ -62,6 +66,47 @@ export async function escolherVideo(): Promise<any>{
   const bytes = asset.fileSize || tamanhoDoArquivo(asset.uri)
   const problema = validarVideo({...asset, fileSize: bytes})
   if(problema) return {erro: problema, tipo: 'VALIDACAO'}
-  const video: Video = {uri: asset.uri, bytes: bytes, duracaoMs: asset.duration || 0}
+  const video: Video = {uri: asset.uri, bytes: bytes, duracaoMs: asset.duration || 0, tipo: asset.mimeType || 'video/mp4'}
   return {video: video}
+}
+
+function nomeDoVideo(video: Video){
+  const tipo = (video.tipo || 'video/mp4').toLowerCase()
+  const extensao = tipo.includes('quicktime') ? 'mov' : 'mp4'
+  return 'evidencia-' + Date.now().toString(36) + '.' + extensao
+}
+
+const jaEnviados = new Map<string, any>()
+
+export function esquecerEnvios(){
+  jaEnviados.clear()
+}
+
+export async function enviarVideo(video: Video){
+  if(!video || !video.uri) throw new Error('Escolha o vídeo antes de enviar.')
+  if(jaEnviados.has(video.uri)) return jaEnviados.get(video.uri)
+  if(video.bytes > MAX_BYTES) throw new Error('O vídeo passa de 50 MB. Escolha um menor.')
+  let res: any = null
+  for(let tentativa = 1; tentativa <= TENTATIVAS_ENVIO; tentativa++){
+    const form = new FormData()
+    form.append('purpose', 'DISPUTE_EVIDENCE')
+    form.append('file', {uri: video.uri, name: nomeDoVideo(video), type: video.tipo || 'video/mp4'} as any)
+    try{
+      res = await chamar('/media', {method: 'POST', body: form}, false)
+      break
+    }catch(e){
+      if(tentativa == TENTATIVAS_ENVIO) throw new Error('Sem internet para enviar o vídeo. Confira a conexão e tente de novo.')
+    }
+  }
+  const dados = await lerResposta(res)
+  if(res.status == 413) throw new Error('O vídeo passa de 50 MB. Escolha um menor.')
+  if(!res.ok) throw new Error(dados.detail || 'Não deu para enviar o vídeo.')
+  if(!dados.mediaId || !dados.url) throw new Error('O servidor não devolveu o endereço do vídeo. Tente de novo.')
+  const enviado = {mediaId: dados.mediaId, url: dados.url}
+  jaEnviados.set(video.uri, enviado)
+  return enviado
+}
+
+export function corpoDoVideo(video: Video, enviado: any){
+  return {kind: 'VIDEO', mediaId: enviado.mediaId, url: enviado.url, sizeBytes: video.bytes, durationMs: video.duracaoMs}
 }

@@ -4,6 +4,7 @@ import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica } from './secur
 import { limparAparelho } from './limpeza'
 import { ligarSincronizacao, sincronizar } from './sincronizar'
 import { KID_PADRAO } from './qr'
+import { esquecerEnvios } from './video'
 
 const SessaoContext = createContext<any>(null)
 
@@ -12,6 +13,7 @@ export function SessaoProvider({children}: any){
   const [carregando, setCarregando] = useState(true)
 
   async function limpar(enviarAntes: boolean){
+    esquecerEnvios()
     try{
       const r = await limparAparelho({enviarAntes: enviarAntes})
       if(r.descartadas > 0) alert(r.descartadas + ' confirmação(ões) de entrega não chegaram ao servidor antes de sair e foram apagadas do aparelho. Confirme a entrega de novo.')
