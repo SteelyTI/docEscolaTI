@@ -24,6 +24,16 @@ export const carregar = {
   AnuncioPage: () => import('@/features/anuncios/AnuncioPage'),
   AnunciarPage: () => import('@/features/anuncios/AnunciarPage'),
   ListasPages: () => import('@/features/anuncios/ListasPages'),
+  carteira: () => import('@/features/negocios/CarteiraPage'),
+  checkout: () => import('@/features/negocios/CheckoutPage'),
+  pedidos: () => import('@/features/negocios/PedidosPages'),
+  propostas: () => import('@/features/negocios/PropostasPage'),
+  chat: () => import('@/features/negocios/ChatPage'),
+  notificacoes: () => import('@/features/negocios/NotificacoesPage'),
+  garantia: () => import('@/features/garantia/GarantiaPages'),
+  leiloes: () => import('@/features/leiloes/LeiloesPages'),
+  scanner: () => import('@/features/scanner/ScannerPages'),
+  esg: () => import('@/features/esg/EsgPages'),
 }
 
 const telasAuth: Record<string, keyof typeof carregar> = {
@@ -50,6 +60,17 @@ const telasApp: Record<string, keyof typeof carregar> = {
   '/anuncios': 'ListasPages',
   '/favoritos': 'ListasPages',
   '/comparar': 'ListasPages',
+  '/carteira': 'carteira',
+  '/pedidos': 'pedidos',
+  '/propostas': 'propostas',
+  '/chat': 'chat',
+  '/notificacoes': 'notificacoes',
+  '/disputas': 'garantia',
+  '/moderacao': 'garantia',
+  '/leiloes': 'leiloes',
+  '/scanner': 'scanner',
+  '/impacto-esg': 'esg',
+  '/ecopontos': 'esg',
 }
 
 export function preCarregar(caminho: string) {

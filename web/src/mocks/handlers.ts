@@ -4,6 +4,11 @@ import { codigos, db, desafios2fa, salvar, segredos2fa, tentativasLogin, usuario
 import { DEMO, SEGREDO_JWT_DEV } from './demo'
 import { assinarJwt, lerSessaoDoToken } from './jwt'
 import { handlersAnuncios } from './anuncios'
+import { handlersNegocios, papelDe } from './negocios'
+import { handlersGarantia } from './garantia'
+import { handlersLeiloes } from './leiloes'
+import { handlersScanner } from './scanner'
+import { handlersEsg } from './esg'
 
 /**
  * API simulada com o mesmo contrato esperado do FastAPI (ADR-13): /api/v1, JSON em camelCase,
@@ -139,6 +144,13 @@ const novosCodigosRecuperacao = () =>
 export const handlers = [
   // Anúncios (EDTS-373): mesmo contrato do FastAPI
   ...handlersAnuncios(sessaoDoToken),
+  // Carteira, checkout, pedidos, propostas, chat e notificações (EDTS-411)
+  ...handlersNegocios(sessaoDoToken),
+  // Garantia, disputas, arbitragem e denúncias (EDTS-470)
+  ...handlersGarantia(sessaoDoToken),
+  ...handlersLeiloes(sessaoDoToken),
+  ...handlersScanner(sessaoDoToken),
+  ...handlersEsg(sessaoDoToken),
 
   // ---------------- Rotas que o FastAPI já tem (EDTS-374) ----------------
   http.get(`${BASE}/health`, () => HttpResponse.json({ status: 'ok', coreDb: 'not_configured', daasDb: 'not_configured' })),
@@ -146,7 +158,7 @@ export const handlers = [
   http.get(`${BASE}/me`, async ({ request }) => {
     const atual = sessaoDoToken(request)
     if (!atual) return naoAutenticado()
-    return HttpResponse.json({ id: atual.usuario.id, email: atual.usuario.email, role: 'authenticated' })
+    return HttpResponse.json({ id: atual.usuario.id, email: atual.usuario.email, role: papelDe(atual.usuario.id) })
   }),
 
   // ---------------- Autenticação ----------------
@@ -460,7 +472,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
-  http.post(`${BASE}/me/deletion`, async ({ request }) => {
+  http.post(`${BASE}/solicitar-exclusao`, async ({ request }) => {
     await delay(LATENCIA)
     const atual = sessaoDoToken(request)
     if (!atual) return naoAutenticado()

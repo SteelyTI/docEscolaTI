@@ -1,5 +1,9 @@
 import { DEMO } from './demo'
 import { reiniciarAnuncios } from './anuncios'
+import { reiniciarNegocios } from './negocios'
+import { reiniciarGarantia } from './garantia'
+import { reiniciarLeiloes } from './leiloes'
+import { reiniciarScanner } from './scanner'
 
 /** Estado em memória da API simulada. No navegador, persiste na sessionStorage da aba. */
 
@@ -134,6 +138,10 @@ export function salvar() {
 export function reiniciarDb() {
   db = estadoInicial()
   reiniciarAnuncios()
+  reiniciarNegocios()
+  reiniciarGarantia()
+  reiniciarLeiloes()
+  reiniciarScanner()
   tentativasLogin.clear()
   desafios2fa.clear()
   codigos.clear()

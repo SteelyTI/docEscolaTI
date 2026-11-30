@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { MessageCircle } from 'lucide-react'
+import { EnviarPropostaDialog } from '@/features/negocios/PropostasPage'
+import { DenunciarDialog } from '@/features/garantia/GarantiaPages'
 import { BarChart3, Eye, Heart, MapPin, Pause, Pencil, Play, Scale, ShieldCheck, Trash2, Zap } from 'lucide-react'
 import {
   useAlternarPausa,
@@ -254,6 +257,9 @@ export default function AnuncioPage() {
   const { data: usuario } = useSessao()
   const { data: anuncio, isPending, isError, error } = useAnuncio(id)
   const { ids, alternar } = useComparador()
+  const navigate = useNavigate()
+  const [proposta, setProposta] = useState(false)
+  const [denunciar, setDenunciar] = useState(false)
 
   if (isPending) return <Carregando texto="Carregando anúncio…" />
   if (isError) {
@@ -384,7 +390,25 @@ export default function AnuncioPage() {
             Pague pelo Steely: o valor fica retido até a entrega ser confirmada por QR Code. Endereço e telefone nunca aparecem no anúncio.
           </CaixaInfo>
 
+          {!dono && anuncio.status === 'ATIVA' && (
+            <Cartao className="flex flex-col gap-3 p-4">
+              <Button onClick={() => navigate(`/checkout/${anuncio.id}`)} icon={<Zap aria-hidden="true" className="size-4" />}>
+                Comprar agora
+              </Button>
+              <Button variant="secondary" onClick={() => setProposta(true)}>
+                Fazer proposta
+              </Button>
+              <Button asChild variant="secondary" icon={<MessageCircle aria-hidden="true" className="size-4" />}>
+                <Link to={`/chat?oferta=${anuncio.id}`}>Conversar com o vendedor</Link>
+              </Button>
+              <Button variant="ghost" className="text-danger" onClick={() => setDenunciar(true)}>
+                Denunciar anúncio
+              </Button>
+            </Cartao>
+          )}
           {dono && <PainelDono anuncio={anuncio} />}
+          {!dono && <DenunciarDialog usuarioId={anuncio.seller_id} pedidoId={undefined} aberto={denunciar} aoMudar={setDenunciar} />}
+          {!dono && <EnviarPropostaDialog anuncioId={anuncio.id} precoAnuncio={anuncio.preco_centavos} aberto={proposta} aoMudar={setProposta} />}
         </aside>
       </div>
     </article>

@@ -9,7 +9,6 @@ import { carregar } from '@/rotas'
 const AppShell = lazy(() => carregar.AppShell().then((m) => ({ default: m.AppShell })))
 const AuthLayout = lazy(() => carregar.AuthLayout().then((m) => ({ default: m.AuthLayout })))
 const InicioPage = lazy(() => carregar.paginas().then((m) => ({ default: m.InicioPage })))
-const EmBrevePage = lazy(() => carregar.paginas().then((m) => ({ default: m.EmBrevePage })))
 const NaoEncontradaPage = lazy(() => carregar.paginas().then((m) => ({ default: m.NaoEncontradaPage })))
 const EntrarPage = lazy(carregar.EntrarPage)
 const CriarContaPage = lazy(carregar.CriarContaPage)
@@ -31,6 +30,24 @@ const AnunciarPage = lazy(carregar.AnunciarPage)
 const FavoritosPage = lazy(() => carregar.ListasPages().then((m) => ({ default: m.FavoritosPage })))
 const CompararPage = lazy(() => carregar.ListasPages().then((m) => ({ default: m.CompararPage })))
 const MeusAnunciosPage = lazy(() => carregar.ListasPages().then((m) => ({ default: m.MeusAnunciosPage })))
+const CarteiraPage = lazy(() => carregar.carteira().then((m) => ({ default: m.default })))
+const CheckoutPage = lazy(() => carregar.checkout().then((m) => ({ default: m.default })))
+const PedidosPage = lazy(() => carregar.pedidos().then((m) => ({ default: m.PedidosPage })))
+const PedidoPage = lazy(() => carregar.pedidos().then((m) => ({ default: m.PedidoPage })))
+const PropostasPage = lazy(() => carregar.propostas().then((m) => ({ default: m.default })))
+const ConversasPage = lazy(() => carregar.chat().then((m) => ({ default: m.ConversasPage })))
+const ConversaPage = lazy(() => carregar.chat().then((m) => ({ default: m.ConversaPage })))
+const NotificacoesPage = lazy(() => carregar.notificacoes().then((m) => ({ default: m.default })))
+const GarantiaPage = lazy(() => carregar.garantia().then((m) => ({ default: m.default })))
+const DisputasPage = lazy(() => carregar.garantia().then((m) => ({ default: m.DisputasPage })))
+const DisputaPage = lazy(() => carregar.garantia().then((m) => ({ default: m.DisputaPage })))
+const ModeracaoPage = lazy(() => carregar.garantia().then((m) => ({ default: m.ModeracaoPage })))
+const LeiloesPage = lazy(() => carregar.leiloes().then((m) => ({ default: m.LeiloesPage })))
+const LeilaoPage = lazy(() => carregar.leiloes().then((m) => ({ default: m.LeilaoPage })))
+const ScannerPage = lazy(() => carregar.scanner().then((m) => ({ default: m.default })))
+const HardwareCaptchaPage = lazy(() => carregar.scanner().then((m) => ({ default: m.HardwareCaptchaPage })))
+const ImpactoEsgPage = lazy(() => carregar.esg().then((m) => ({ default: m.default })))
+const EcopontosPage = lazy(() => carregar.esg().then((m) => ({ default: m.EcopontosPage })))
 
 export default function App() {
   return (
@@ -55,7 +72,7 @@ export default function App() {
             <Route path="buscar" element={<BuscarPage />} />
             <Route path="anuncios/:id" element={<AnuncioPage />} />
             <Route path="comparar" element={<CompararPage />} />
-            <Route path="chat" element={<EmBrevePage titulo="Chat" />} />
+            <Route path="ecopontos" element={<EcopontosPage />} />
 
             <Route element={<RotaProtegida />}>
               <Route path="perfil" element={<PerfilPage />} />
@@ -65,8 +82,23 @@ export default function App() {
               <Route path="anunciar" element={<AnunciarPage />} />
               <Route path="anuncios" element={<MeusAnunciosPage />} />
               <Route path="favoritos" element={<FavoritosPage />} />
-              <Route path="carteira" element={<EmBrevePage titulo="Carteira" />} />
-              <Route path="impacto-esg" element={<EmBrevePage titulo="Meu impacto ESG" />} />
+              <Route path="carteira" element={<CarteiraPage />} />
+              <Route path="checkout/:anuncioId" element={<CheckoutPage />} />
+              <Route path="pedidos" element={<PedidosPage />} />
+              <Route path="pedidos/:id" element={<PedidoPage />} />
+              <Route path="propostas" element={<PropostasPage />} />
+              <Route path="chat" element={<ConversasPage />} />
+              <Route path="chat/:id" element={<ConversaPage />} />
+              <Route path="notificacoes" element={<NotificacoesPage />} />
+              <Route path="pedidos/:id/garantia" element={<GarantiaPage />} />
+              <Route path="disputas" element={<DisputasPage />} />
+              <Route path="disputas/:id" element={<DisputaPage />} />
+              <Route path="moderacao" element={<ModeracaoPage />} />
+              <Route path="leiloes" element={<LeiloesPage />} />
+              <Route path="leiloes/:id" element={<LeilaoPage />} />
+              <Route path="scanner" element={<ScannerPage />} />
+              <Route path="scanner/desafios/:id" element={<HardwareCaptchaPage />} />
+              <Route path="impacto-esg" element={<ImpactoEsgPage />} />
             </Route>
 
             <Route path="*" element={<NaoEncontradaPage />} />

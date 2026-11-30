@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { DropdownMenu } from 'radix-ui'
-import { ChevronDown, CircleHelp, Heart, House, LogOut, MessageCircle, Plus, Search, ShieldCheck, Tag, User } from 'lucide-react'
+import { Bell, ChevronDown, CircleHelp, Handshake, Heart, House, LogOut, MessageCircle, Package, Plus, Search, ShieldCheck, Tag, User, Wallet } from 'lucide-react'
 import { useSair, useSessao } from '@/api/auth'
 import { useEncerrarSessaoLocal } from '@/api/conta'
 import { avisar } from '@/stores/avisos'
@@ -64,6 +64,18 @@ function MenuUsuario() {
           <DropdownMenu.Content align="end" sideOffset={8} className="z-40 min-w-56 rounded-md border border-line bg-surface p-1.5">
             <DropdownMenu.Item className={item} onSelect={() => navigate('/perfil')}>
               <User aria-hidden="true" className="size-4 text-icon" /> Meu perfil
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/carteira')}>
+              <Wallet aria-hidden="true" className="size-4 text-icon" /> Carteira
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/pedidos')}>
+              <Package aria-hidden="true" className="size-4 text-icon" /> Pedidos
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/propostas')}>
+              <Handshake aria-hidden="true" className="size-4 text-icon" /> Propostas
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/notificacoes')}>
+              <Bell aria-hidden="true" className="size-4 text-icon" /> Notificações
             </DropdownMenu.Item>
             <DropdownMenu.Item className={item} onSelect={() => navigate('/anuncios')}>
               <Tag aria-hidden="true" className="size-4 text-icon" /> Meus anúncios

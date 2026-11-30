@@ -283,3 +283,8 @@ export function handlersAnuncios(autenticar: Autenticar) {
     }),
   ]
 }
+
+/** Leitura de um anúncio simulado (usada pelos pedidos, propostas e chat). */
+export function obterAnuncio(id: string): Registro | undefined {
+  return anuncios.find((a) => a.id === id && a.status !== 'REMOVIDA')
+}

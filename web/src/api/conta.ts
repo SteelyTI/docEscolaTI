@@ -110,13 +110,15 @@ export function useSairDeTodos() {
 }
 
 /**
- * Pedido de exclusão (STY010, ADR-07): conta entra em carência de 30 dias e as sessões são revogadas.
+ * Pedido de exclusão (STY010, ADR-07, LGPD art. 18 VI): o backend (lgpd.py) registra a carência
+ * de 30 dias. Rota corrigida para POST /solicitar-exclusao. Corpo e resposta ainda seguem o
+ * schema do front; o contrato do backend (LgpdSolicitacaoRequest/Response) precisa ser confirmado.
  * Depois do sucesso, quem chama navega e então chama `encerrarSessaoLocal`.
  */
 export function useSolicitarExclusao() {
   return useMutation({
     mutationFn: (dados: { password: string; confirmation: string }) =>
-      api('/me/deletion', exclusaoAgendadaSchema, { method: 'POST', body: dados }),
+      api('/solicitar-exclusao', exclusaoAgendadaSchema, { method: 'POST', body: dados }),
   })
 }
 
