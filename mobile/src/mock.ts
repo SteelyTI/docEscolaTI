@@ -358,6 +358,10 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
 
   if(metodo == 'POST' && caminho == '/media'){
     contador++
+    const partes: any[] = body && body.getParts ? body.getParts() : []
+    const proposito = body && body.get ? body.get('purpose') : null
+    const ehVideo = proposito == 'DISPUTE_EVIDENCE' || partes.some((p: any)=> String(p.type || '').startsWith('video/') || p.string == 'DISPUTE_EVIDENCE')
+    if(ehVideo) return responder(201, {mediaId: 'm' + contador, url: 'https://exemplo.invalid/disputes-laudos/m' + contador + '.mp4'})
     return responder(201, {mediaId: 'm' + contador, url: 'https://exemplo.invalid/offers-media/m' + contador + '.webp'})
   }
 
