@@ -7,7 +7,7 @@ import Disputa from '../app/disputa/[id]'
 import { resetarMock, respostaMock } from '../src/mock'
 import { pegarPedido } from '../src/mockPedidos'
 import { vencerPrazoGarantia, responderGarantia } from '../src/mockDisputas'
-import { validarVideo, duracaoTexto } from '../src/video'
+import { validarVideo, duracaoTexto, esquecerEnvios } from '../src/video'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
@@ -32,6 +32,20 @@ Object.assign(require('expo-router'), {
   useLocalSearchParams: ()=> mockParams,
 })
 
+class FormDataDoApp {
+  partes: any[] = []
+  append(nome: string, valor: any){
+    this.partes.push({nome: nome, valor: valor})
+  }
+  get(nome: string){
+    const p = this.partes.find(x => x.nome == nome)
+    return p ? p.valor : null
+  }
+  getParts(){
+    return this.partes.map(p => typeof p.valor == 'string' ? {fieldName: p.nome, string: p.valor} : {fieldName: p.nome, ...p.valor})
+  }
+}
+
 const MB = 1024 * 1024
 const galeria = ImagePicker.launchImageLibraryAsync as jest.Mock
 
@@ -41,6 +55,7 @@ function video(extra: any = {}){
 
 beforeEach(()=>{
   resetarMock()
+  esquecerEnvios()
   jest.clearAllMocks()
   galeria.mockResolvedValue(video())
 })
@@ -51,7 +66,7 @@ async function chamarMock(caminho: string, metodo: string, body: any, cabecalho:
 }
 
 async function criarGarantia(pedido = 'o2', chave = 'k-gar-1'){
-  const ev = await chamarMock('/orders/' + pedido + '/evidences', 'POST', {kind: 'VIDEO', uri: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
+  const ev = await chamarMock('/orders/' + pedido + '/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv1', url: 'https://exemplo.invalid/disputes-laudos/mv1.mp4', sizeBytes: 5 * MB, durationMs: 21000})
   return chamarMock('/orders/' + pedido + '/returns', 'POST', {reason: 'NAO_LIGA', description: 'Liga, mas reinicia o PC em jogos.', serialNumber: 'SN-NVME-A71K', evidenceIds: [ev.dados.id]}, {'Idempotency-Key': chave})
 }
 
@@ -82,10 +97,30 @@ it('pede garantia valida no pedido entregue e vai para o protocolo', async ()=>{
   expect(screen.getByText('Não informe telefone, e-mail ou endereço — dados pessoais são ocultados.')).toBeTruthy()
   await preencherGarantia()
   expect(galeria).toHaveBeenCalledWith(expect.objectContaining({mediaTypes: ['videos'], videoMaxDuration: 30}))
+  const FormDataOriginal = globalThis.FormData
+  globalThis.FormData = FormDataDoApp as any
+  const espiao = jest.spyOn(globalThis, 'fetch')
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar solicitação'}))
   await waitFor(()=> expect(mockReplace).toHaveBeenCalled(), {timeout: 3000})
+  globalThis.FormData = FormDataOriginal
   const pedido = pegarPedido('o2')
   expect(mockReplace).toHaveBeenCalledWith('/garantia/acompanhar/' + pedido.returnId)
+  const midia = espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/media'))
+  expect(midia.length).toBe(1)
+  const partes = (midia[0][1] as any).body.getParts()
+  expect(partes).toEqual(expect.arrayContaining([expect.objectContaining({uri: 'file://defeito.mp4', type: 'video/mp4'})]))
+  const evidencia = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/evidences'))
+  const corpo = JSON.parse((evidencia as any)[1].body)
+  expect(corpo.url).toMatch(/^https:\/\/.*disputes-laudos/)
+  expect(JSON.stringify(corpo)).not.toContain('file://')
+  espiao.mockRestore()
+})
+
+it('evidencia com o video ainda no aparelho e recusada pelo servidor', async ()=>{
+  const r = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', uri: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
+  expect(r.status).toBe(422)
+  const local = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'm1', url: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
+  expect(local.status).toBe(422)
 })
 
 it('garantia fora do prazo nao deixa pedir', async ()=>{
@@ -128,7 +163,7 @@ it('barra video grande demais no app e no servidor', async ()=>{
   await fireEvent.press(await screen.findByRole('button', {name: 'Adicionar vídeo'}))
   expect(await screen.findByText('O vídeo passa de 50 MB. Escolha um menor.')).toBeTruthy()
   expect(screen.queryByText(/Vídeo · 0:18/)).toBeNull()
-  const r = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', uri: 'file://g.mp4', sizeBytes: 60 * MB, durationMs: 20000})
+  const r = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv2', url: 'https://exemplo.invalid/disputes-laudos/mv2.mp4', sizeBytes: 60 * MB, durationMs: 20000})
   expect(r.status).toBe(413)
   expect(r.dados.code).toBe('EVIDENCE_TOO_LARGE')
 })
@@ -190,7 +225,7 @@ it('sem resposta em 3 dias a devolucao e deferida por revelia', async ()=>{
 })
 
 it('mesma chave de idempotencia devolve o mesmo resultado', async ()=>{
-  const ev0 = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', uri: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
+  const ev0 = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv3', url: 'https://exemplo.invalid/disputes-laudos/mv3.mp4', sizeBytes: 5 * MB, durationMs: 21000})
   const pedido = {reason: 'NAO_LIGA', description: 'Liga, mas reinicia o PC em jogos.', serialNumber: 'SN-NVME-A71K', evidenceIds: [ev0.dados.id]}
   const a = await chamarMock('/orders/o2/returns', 'POST', pedido, {'Idempotency-Key': 'k-igual'})
   const b = await chamarMock('/orders/o2/returns', 'POST', pedido, {'Idempotency-Key': 'k-igual'})
@@ -204,9 +239,9 @@ it('mesma chave de idempotencia devolve o mesmo resultado', async ()=>{
   expect(sem.status).toBe(400)
 
   const corpo = {type: 'PRODUTO_DIFERENTE', desiredSolution: 'ESTORNO_TOTAL', description: 'O número de série não é o do anúncio.', evidenceIds: [], requestTechnician: false}
-  const ev = await chamarMock('/orders/o4/evidences', 'POST', {kind: 'VIDEO', uri: 'file://x.mp4', sizeBytes: MB, durationMs: 9000})
+  const ev = await chamarMock('/orders/o4/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv4', url: 'https://exemplo.invalid/disputes-laudos/mv4.mp4', sizeBytes: MB, durationMs: 9000})
   responderGarantia(a.dados.id, false)
-  const ev2 = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', uri: 'file://x.mp4', sizeBytes: MB, durationMs: 9000})
+  const ev2 = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv5', url: 'https://exemplo.invalid/disputes-laudos/mv5.mp4', sizeBytes: MB, durationMs: 9000})
   const d1 = await chamarMock('/orders/o2/disputes', 'POST', {...corpo, evidenceIds: [ev2.dados.id]}, {'Idempotency-Key': 'k-disp'})
   const d2 = await chamarMock('/orders/o2/disputes', 'POST', {...corpo, evidenceIds: [ev2.dados.id]}, {'Idempotency-Key': 'k-disp'})
   expect(d1.status).toBe(201)
