@@ -7,6 +7,8 @@ from app.domain.store import MemoryStore
 from app.security.qr_signature import QrSigner
 from app.services.base import Clock, Context, utc_now
 from app.services.chat import ChatService
+from app.services.complaints import ComplaintService
+from app.services.disputes import DisputeService
 from app.services.gateway import SandboxGateway
 from app.services.meetups import MeetupService
 from app.services.notifications import NotificationService
@@ -43,11 +45,14 @@ class Services:
             ctx, self.offers, self.proposals, self.wallet, self.notifications, self.gateway
         )
         self.meetups = MeetupService(ctx, self.orders, self.notifications, _build_signer(settings))
+        self.disputes = DisputeService(ctx, self.orders, self.notifications)
+        self.complaints = ComplaintService(ctx)
 
     def run_due_jobs(self) -> None:
         """Substitui o `pg_cron` (ADR-16) enquanto o armazenamento é em memória."""
         self.proposals.expire_due()
         self.offers.expire_reservations()
         self.meetups.expire_due()
+        self.disputes.sweep_revelia()
         self.orders.release_due()
         self.wallet.expire_lots()
