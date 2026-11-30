@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Crypto from 'expo-crypto'
 import { chamar, lerResposta } from '../../src/api'
-import { escolherVideo, duracaoTexto, tamanhoTexto } from '../../src/video'
+import { escolherVideo, enviarVideo, corpoDoVideo, duracaoTexto, tamanhoTexto } from '../../src/video'
 import { cores, fontes } from '../../src/cores'
 
 const MOTIVOS = [
@@ -108,7 +108,8 @@ export default function SolicitarGarantia(){
 
   async function subirVideo(){
     if(idVideo) return idVideo
-    const res = await chamar('/orders/' + id + '/evidences', {method: 'POST', body: JSON.stringify({kind: 'VIDEO', uri: video.uri, sizeBytes: video.bytes, durationMs: video.duracaoMs})})
+    const enviado = await enviarVideo(video)
+    const res = await chamar('/orders/' + id + '/evidences', {method: 'POST', body: JSON.stringify(corpoDoVideo(video, enviado))})
     const resposta = await lerResposta(res)
     if(!res.ok){
       if(res.status == 413) throw new Error('O vídeo passa de 50 MB. Escolha um menor.')
