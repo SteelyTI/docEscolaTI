@@ -169,6 +169,31 @@ O que muda: o FastAPI ganha endpoints de pull/push sob /api/v1; o banco ganha co
 
 •  ADRs relacionados do grupo: ADR-03, ADR-07, ADR-08, ADR-13, ADR-14, ADR-16, ADR-17, ADR-18, ADR-24, ADR-26
 
+## Adendo 1 — expo-sqlite no lugar do WatermelonDB (30/11/2026)
+
+O texto acima fica como foi aprovado. Este adendo registra o que mudou na implementação (EDTS-383) e por quê.
+
+**O que aconteceu.** Na hora de compilar o app, o código nativo do WatermelonDB não compilou com o React Native 0.88 do projeto (Expo SDK 58): ele depende do `RCTCxxBridge`, que o React Native removeu na Nova Arquitetura. Nem a versão 0.28.0 nem a prévia 0.28.1-0 (a última publicada) corrigem isso.
+
+**O que passa a valer.** O banco local é o `expo-sqlite` (Opção B da tabela de alternativas), que sai junto com cada versão do Expo SDK. O resto da decisão continua igual:
+
+| Item da ADR | Como ficou com o expo-sqlite |
+| --- | --- |
+| Tabelas locais | `routes`, `appointments`, `meeting_points` e `pending_mutations`, todas com `updated_at` e `is_deleted`. A EDTS-445 acrescentou `qr_lidos` para o QR Code lido sem rede. |
+| Validade (TTL) | Rotas 24 h, encontros 1 h e pontos de encontro 7 dias. Os vencidos são apagados a cada sincronização. |
+| Sync pull/push | Feito à mão: o pull grava com `INSERT ... ON CONFLICT DO UPDATE`, o push envia a fila `pending_mutations` com `Idempotency-Key` (ADR-14). |
+| Reconexão | `@react-native-community/netinfo` e a volta do app para o primeiro plano disparam a sincronização (RNF-07). |
+| Esquema | Versão guardada em `PRAGMA user_version`, com migração coluna por coluna. |
+| Limpeza local | No logout, na exclusão da conta e na revogação por EM_CARENCIA (ADR-07), o app apaga todas as tabelas, o controle de sync e o cache do mapa, e remove as chaves do expo-secure-store (ADR-24). Faz o papel do `unsafeResetDatabase()`. |
+| Proteção dos dados | Mesma do texto original: criptografia nativa do Android e TTL curto, sem SQLCipher (ADR-08 v1.5). |
+
+**Consequências.**
+
+- Sai o config plugin `@morrowdigital/watermelondb-expo-plugin` e o risco de esperar a comunidade atualizar o plugin a cada Expo SDK.
+- O banco não exige mais o Development Build. O Development Build continua necessário por outro motivo: o push do FCM (ADR-25) não funciona no Expo Go do Android.
+- A resolução de conflitos deixa de vir pronta do WatermelonDB: o servidor é a fonte da verdade no pull, e a fila local só guarda escritas ainda não enviadas.
+- As decisões de detalhe estão no arquivo `mobile/DECISOES-EDTS-383.md` da branch `feat/EDTS-383-perfil-e-seguranca`.
+
 ## Histórico de revisões
 
 | Versão | Data | Autor | Alteração |
@@ -177,3 +202,4 @@ O que muda: o FastAPI ganha endpoints de pull/push sob /api/v1; o banco ganha co
 | 1.1 | 01/11/2026 | Rafael Tudela Rizental | Alinhamento com as ADRs do grupo: sync com FastAPI (ADR-13) sobre Supabase (ADR-08), fila PendingMutations com Idempotency-Key (ADR-14), Development Build, validação em Android, Sprint 8 e participantes atualizados |
 | 1.2 | 01/11/2026 | Rafael Tudela Rizental | Tempo máximo offline de 72 h e tratamento das respostas de idempotência (ADR-14); escopo web com IndexedDB pelo TanStack Query (ADR-18); config plugin do WatermelonDB; SQLite sem SQLCipher, protegido por criptografia nativa do Android e TTL curto (ADR-08 v1.5); testes E2E com Maestro (ADR-17) |
 | 1.3 | 01/11/2026 | Rafael Tudela Rizental | Horário do celular apenas informativo e entregue_em definido pelo servidor para os 7 dias (ADR-03, ADR-16); rotina de limpeza local na exclusão da conta e na revogação por EM_CARENCIA (ADR-07) |
+| 1.4 | 30/11/2026 | Rafael Tudela Rizental | Adendo 1: implementação com expo-sqlite porque o WatermelonDB não compila no React Native 0.88. O texto original foi mantido. |
