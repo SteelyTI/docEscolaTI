@@ -4,7 +4,9 @@ import Notificacoes from '../app/notificacoes'
 import Inicio from '../app/(abas)/inicio'
 import { resetarMock } from '../src/mock'
 import { pegarAparelhos } from '../src/mockAvisos'
-import { rotaValida, abrirAviso, registrarAparelho, esquecerAparelho } from '../src/notificacoes'
+import { Platform } from 'react-native'
+import Constants from 'expo-constants'
+import { rotaValida, abrirAviso, registrarAparelho, esquecerAparelho, ligarAvisos, semPushPorque } from '../src/notificacoes'
 import { URL_API } from '../src/config'
 
 const mockPush = jest.fn()
@@ -27,6 +29,7 @@ jest.mock('expo-notifications', ()=> ({
   setNotificationChannelAsync: jest.fn(async ()=> null),
   setNotificationHandler: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(()=> ({remove: jest.fn()})),
+  addPushTokenListener: jest.fn(()=> ({remove: jest.fn()})),
   getLastNotificationResponseAsync: jest.fn(async ()=> null),
 }))
 
@@ -157,6 +160,52 @@ it('sem permissao nao registra e nao quebra', async ()=>{
 
 it('no Expo Go o token falha e o app segue', async ()=>{
   avisos.getExpoPushTokenAsync.mockRejectedValue(new Error('sem projectId'))
+  const aviso = jest.spyOn(console, 'warn').mockImplementation(()=>{})
   expect(await registrarAparelho()).toBeNull()
   expect(pegarAparelhos().length).toBe(0)
+  expect(semPushPorque()).toBe('Não deu para pegar o token de push: sem projectId')
+  aviso.mockRestore()
+})
+
+describe('push no development build', ()=>{
+  const constantes: any = Constants
+  const sistema = Platform.OS
+  const ambiente = constantes.executionEnvironment
+  const extraOriginal = constantes.expoConfig.extra
+
+  afterEach(()=>{
+    Platform.OS = sistema
+    constantes.executionEnvironment = ambiente
+    constantes.expoConfig.extra = extraOriginal
+  })
+
+  it('no Expo Go do Android nem pede o token e explica o motivo', async ()=>{
+    Platform.OS = 'android'
+    constantes.executionEnvironment = 'storeClient'
+    expect(await registrarAparelho()).toBeNull()
+    expect(avisos.getPermissionsAsync).not.toHaveBeenCalled()
+    expect(avisos.getExpoPushTokenAsync).not.toHaveBeenCalled()
+    expect(semPushPorque()).toMatch(/development build/)
+  })
+
+  it('no development build do Android cria o canal e manda o projectId do EAS', async ()=>{
+    Platform.OS = 'android'
+    constantes.executionEnvironment = 'standalone'
+    constantes.expoConfig.extra = {eas: {projectId: 'projeto-teste'}}
+    expect(await registrarAparelho()).toBe('ExponentPushToken[teste123]')
+    expect(avisos.setNotificationChannelAsync).toHaveBeenCalledWith('default', expect.objectContaining({importance: 4}))
+    expect(avisos.getExpoPushTokenAsync).toHaveBeenCalledWith({projectId: 'projeto-teste'})
+    expect(semPushPorque()).toBe('')
+  })
+
+  it('quando o FCM troca o token o aparelho e registrado de novo', async ()=>{
+    const desligar = ligarAvisos()
+    await waitFor(()=> expect(pegarAparelhos().length).toBe(1))
+    const ouvinte = avisos.addPushTokenListener.mock.calls[0][0]
+    avisos.getExpoPushTokenAsync.mockResolvedValue({data: 'ExponentPushToken[novo456]'})
+    ouvinte({type: 'android', data: 'token-fcm-novo'})
+    await waitFor(()=> expect(pegarAparelhos().map((a: any)=> a.token)).toContain('ExponentPushToken[novo456]'))
+    desligar()
+    expect(avisos.addPushTokenListener.mock.results[0].value.remove).toHaveBeenCalled()
+  })
 })
