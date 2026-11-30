@@ -186,19 +186,22 @@ export default function Leilao(){
   const [agora, setAgora] = useState(Date.now())
   const [captcha, setCaptcha] = useState(false)
   const desvio = useRef(0)
+  const ultimaBusca = useRef(0)
   const chave = useRef('')
   const buscouFim = useRef(false)
   const [aoVivo, setAoVivo] = useState(false)
 
   async function buscar(){
+    const vez = ++ultimaBusca.current
     const res = await chamar('/auctions/' + id)
     const dados = await lerResposta(res)
     if(!res.ok) return dados
+    if(vez != ultimaBusca.current) return null
     if(dados.serverTime) desvio.current = new Date(dados.serverTime).getTime() - Date.now()
     setLeilao(dados)
     const r2 = await chamar('/auctions/' + id + '/bids?limit=10')
     const d2 = await lerResposta(r2)
-    if(r2.ok) setLances(d2.data || [])
+    if(r2.ok && vez == ultimaBusca.current) setLances(d2.data || [])
     return null
   }
 
