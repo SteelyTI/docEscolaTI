@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { chamar, lerResposta } from '../../src/api'
 import { reais } from '../../src/RascunhoContext'
-import { escolherVideo, duracaoTexto } from '../../src/video'
+import { escolherVideo, enviarVideo, corpoDoVideo, duracaoTexto } from '../../src/video'
 import { cores, fontes } from '../../src/cores'
 
 const SITUACOES: any = {
@@ -140,7 +140,17 @@ export default function DetalheDisputa(){
       setErroModal(r.erro)
       return
     }
-    await mandar({kind: 'VIDEO', uri: r.video.uri, sizeBytes: r.video.bytes, durationMs: r.video.duracaoMs})
+    travado.current = true
+    setEnviando(true)
+    let enviado: any = null
+    try{
+      enviado = await enviarVideo(r.video)
+    }catch(e: any){
+      setErroModal(e.message || 'Não deu para enviar o vídeo.')
+    }
+    travado.current = false
+    setEnviando(false)
+    if(enviado) await mandar(corpoDoVideo(r.video, enviado))
   }
 
   function mandarRelato(){

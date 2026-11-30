@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Crypto from 'expo-crypto'
 import { chamar, lerResposta } from '../../../src/api'
-import { escolherVideo, duracaoTexto, tamanhoTexto } from '../../../src/video'
+import { escolherVideo, enviarVideo, corpoDoVideo, duracaoTexto, tamanhoTexto } from '../../../src/video'
 import { cores, fontes } from '../../../src/cores'
 
 const TIPOS = [
@@ -121,7 +121,7 @@ export default function AbrirDisputa(){
     setEnviando(true)
     try{
       const ids = await Promise.all([
-        subir('video', {kind: 'VIDEO', uri: video.uri, sizeBytes: video.bytes, durationMs: video.duracaoMs}),
+        enviarVideo(video).then((enviado: any)=> subir('video', corpoDoVideo(video, enviado))),
         subir('serie', {kind: 'TEXT', tag: 'SERIAL', text: serie.trim()}),
       ])
       const corpo = JSON.stringify({type: tipo, desiredSolution: solucao, description: descricao.trim(), evidenceIds: ids, requestTechnician: tecnico})

@@ -133,12 +133,13 @@ function criarEvidencia(p: any, body: any){
     const serialValido = body.tag == 'SERIAL' && /^[A-Za-z0-9-]{4,30}$/.test(texto)
     if(!serialValido && temDadoPessoal(texto)) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais na evidência', 'Tire telefone, e-mail ou endereço do texto.')
   }else{
-    if(!body.uri) return erro(422, 'VALIDATION_ERROR', 'Arquivo faltando', 'Escolha o arquivo da evidência.')
+    if(!body.mediaId || !body.url) return erro(422, 'VALIDATION_ERROR', 'Arquivo faltando', 'Envie o arquivo pelo /media antes de anexar a evidência.')
+    if(!/^https:\/\//.test(String(body.url))) return erro(422, 'VALIDATION_ERROR', 'Arquivo fora do servidor', 'O arquivo ainda está só no aparelho. Envie pelo /media primeiro.')
     if(Number(body.sizeBytes) > MAX_VIDEO_BYTES) return erro(413, 'EVIDENCE_TOO_LARGE', 'Arquivo grande demais', 'O vídeo passa de 50 MB.')
     if(body.kind == 'VIDEO' && Number(body.durationMs) > MAX_VIDEO_MS + 500) return erro(422, 'EVIDENCE_TOO_LONG', 'Vídeo longo demais', 'O vídeo passa de 30 segundos.')
   }
   contEvidencia++
-  const nova = {id: 'ev' + contEvidencia, orderId: p.id, kind: body.kind, tag: body.tag || null, uri: body.uri || null, text: body.text || null, sizeBytes: Number(body.sizeBytes) || 0, durationMs: body.kind == 'VIDEO' ? Number(body.durationMs) || 0 : null, createdAt: new Date().toISOString()}
+  const nova = {id: 'ev' + contEvidencia, orderId: p.id, kind: body.kind, tag: body.tag || null, mediaId: body.mediaId || null, url: body.url || null, text: body.text || null, sizeBytes: Number(body.sizeBytes) || 0, durationMs: body.kind == 'VIDEO' ? Number(body.durationMs) || 0 : null, createdAt: new Date().toISOString()}
   evidencias.push(nova)
   return nova
 }
