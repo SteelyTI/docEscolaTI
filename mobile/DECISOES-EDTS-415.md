@@ -28,7 +28,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 | 024 Propostas recebidas | `app/propostas.tsx` | Abas Pendentes, Aceitas e Recusadas. Aceitar, recusar e contrapropor. |
 | 041 Captcha | modal dentro de `app/leilao/[id].tsx` | Desafio de marcar as peças de hardware, com opção de código convencional. Três erros cancelam o lance. |
 | 042 Criar leilão | `app/leilao/criar.tsx` | Sai de "Meus anúncios" (`/leilao/criar?anuncio=...`). Título, lance inicial, incremento, abertura, duração e prorrogação automática. |
-| 043 Leilão | `app/leilao/[id].tsx` | Cronômetro acertado pelo `serverTime`, lance atual, histórico, botões de incremento, aviso de prorrogação e resultado no fim. Atualiza a cada 5 s. |
+| 043 Leilão | `app/leilao/[id].tsx` | Cronômetro acertado pelo `serverTime`, lance atual, histórico, botões de incremento, aviso de prorrogação e resultado no fim. Escuta o Supabase Realtime e busca de novo a cada evento; sem o canal, busca a cada 5 s. |
 | 002 Notificações | `app/notificacoes.tsx` | Filtros Todas, Negociação, Anúncios e Conta, marcar uma ou todas como lidas e abrir a tela certa ao tocar. |
 | Push | `src/notificacoes.ts` | Pede permissão, pega o token da Expo, registra no backend e abre a tela do `data.url` ao tocar. Só abre rotas de uma lista fixa. Ao sair da conta, apaga o token no backend. |
 
@@ -77,13 +77,14 @@ Só registrado aqui, nada foi decidido pelo grupo.
 | Push | O pedido da tarefa falava em FCM direto. ADR-25: Expo Push Service. | Segue a ADR: `getExpoPushTokenAsync`, e o backend manda para a Expo Push API. |
 | Rota do token de push | ADR-25 não define. | `POST /notifications/devices` e `DELETE /notifications/devices/{token}`. Fugi de `/me/devices` porque no mock toda rota `/me/` exige o Bearer antes de qualquer coisa. **Proposta, precisa combinar com o backend.** |
 | Tela antes da permissão | ADR-25: mostrar uma tela explicativa antes de pedir a permissão e instalar o `expo-device`. | Não foi feito: o app pede a permissão direto e não usa o `expo-device`. |
+| Leilão ao vivo | ADR-15: Supabase Realtime na linha de `auctions`. | `src/tempoReal.ts` assina `UPDATE` em `public.auctions` (`id=eq.<leilão>`) e `INSERT` em `public.bids` (`auction_id=eq.<leilão>`). O evento só avisa; o app busca `GET /auctions/{id}` de novo para pegar o estado completo. Com o canal conectado a consulta cai para 30 s, e volta para 5 s se o canal cair ou não estiver configurado. No mock não abre conexão. |
 | Formato da lista | ADR-13: `{data, meta}` em camelCase. EDTS-373: `{items, next_cursor, has_more, limit}` e nomes em português. | Segue a ADR-13. |
 
 ## O que ficou de fora
 
 - "Salvar busca" da 014.
 - GPS real. A distância vem pronta da API.
-- Chat em tempo real. Por enquanto a conversa e o leilão buscam de novo a cada 5 s.
+- Chat em tempo real. Por enquanto a conversa busca de novo a cada 5 s.
 - "Peça na troca" na proposta.
 - Botões "Ver proposta" e "Recusar" dentro do card da notificação. Tocar no card abre a tela.
 - "Salvar rascunho" da 042.
@@ -114,6 +115,18 @@ Deep links úteis (`steely://...` ou pelo `router`):
 | `/proposta/v6` | Enviar proposta para um anúncio. |
 
 Para ver o captcha, dê 3 lances seguidos em menos de 1 minuto.
+
+## Para o leilão ao vivo
+
+O app precisa de duas variáveis públicas no `.env` (modelo em `.env.example`): `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`. A chave anônima é pública por natureza, mas o `.env` continua fora do repositório.
+
+Falta uma coisa do lado do banco, que não é desta tarefa: as migrations não colocam as tabelas na publicação do Realtime. Quem cuida do banco precisa rodar (numa migration nova):
+
+```sql
+ALTER PUBLICATION supabase_realtime ADD TABLE public.auctions, public.bids;
+```
+
+As políticas de RLS de `select` dessas tabelas também valem para o Realtime. Sem isso o canal conecta, mas nenhum evento chega, e o app segue buscando a cada 30 s.
 
 ## Para o push de verdade
 
