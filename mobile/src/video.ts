@@ -95,6 +95,7 @@ export async function enviarVideo(video: Video){
       res = await chamar('/media', {method: 'POST', body: form}, false)
       break
     }catch(e){
+      if(!(e instanceof TypeError)) throw e
       if(tentativa == TENTATIVAS_ENVIO) throw new Error('Sem internet para enviar o vídeo. Confira a conexão e tente de novo.')
     }
   }
