@@ -4,6 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais, paraCentavos } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
+import { ouvirLeilao, CONSULTA_SEM_REALTIME, CONSULTA_AO_VIVO } from '../../src/tempoReal'
 import { cores, fontes } from '../../src/cores'
 
 const IMAGENS = [
@@ -187,6 +188,7 @@ export default function Leilao(){
   const desvio = useRef(0)
   const chave = useRef('')
   const buscouFim = useRef(false)
+  const [aoVivo, setAoVivo] = useState(false)
 
   async function buscar(){
     const res = await chamar('/auctions/' + id)
@@ -222,11 +224,24 @@ export default function Leilao(){
 
   useEffect(()=>{
     if(!leilao) return
+    const desligar = ouvirLeilao(leilao.id, ()=>{
+      buscar().catch(()=>{})
+    }, (estado: string)=>{
+      setAoVivo(estado == 'SUBSCRIBED')
+    })
+    return ()=>{
+      desligar()
+      setAoVivo(false)
+    }
+  },[leilao && leilao.id])
+
+  useEffect(()=>{
+    if(!leilao) return
     const t = setInterval(()=>{
       buscar().catch(()=>{})
-    }, 5000)
+    }, aoVivo ? CONSULTA_AO_VIVO : CONSULTA_SEM_REALTIME)
     return ()=> clearInterval(t)
-  },[leilao && leilao.id])
+  },[leilao && leilao.id, aoVivo])
 
   useEffect(()=>{
     const t = setInterval(()=> setAgora(Date.now()), 1000)
