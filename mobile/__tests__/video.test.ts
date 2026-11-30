@@ -106,15 +106,21 @@ describe('envio do video', ()=>{
   })
 
   it('tenta de novo quando a rede cai uma vez', async ()=>{
-    const espiao = jest.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network request failed'))
+    const espiao = jest.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Network request failed'))
     const enviado = await enviarVideo(arquivo)
     expect(enviado.url).toMatch(/disputes-laudos/)
     expect(espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/media')).length).toBe(2)
   })
 
   it('sem rede nas duas tentativas avisa sem travar', async ()=>{
-    jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network request failed'))
+    jest.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Network request failed'))
     await expect(enviarVideo(arquivo)).rejects.toThrow('Sem internet para enviar o vídeo. Confira a conexão e tente de novo.')
+  })
+
+  it('erro que nao e de rede nao vira aviso de sem internet', async ()=>{
+    const espiao = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('cofre do aparelho travou'))
+    await expect(enviarVideo(arquivo)).rejects.toThrow('cofre do aparelho travou')
+    expect(espiao).toHaveBeenCalledTimes(1)
   })
 
   it('servidor recusando por tamanho vira a mensagem de 50 MB', async ()=>{
