@@ -69,10 +69,9 @@ O backend ainda não tem essas rotas. Enquanto isso o app usa o mock (`src/mock.
 
 Corrigido, com teste: a câmera passava de 6 fotos; erro no envio da foto aparecia como "Sem conexão"; o mock ficava ligado sem a variável (agora só liga com `EXPO_PUBLIC_USAR_MOCK=sim`); moedas e Scanner ficavam valendo depois de trocar as fotos ou rodar o Scanner de novo; a revisão aceitava rascunho incompleto ou com risco químico; mínimo digitado errado sumia sem aviso; foto do defeito entrava depois de escolher "Funciona".
 
-Corrigido depois, na auditoria de 01/12, com teste: o `POST /offers` agora manda `Idempotency-Key` (ADR-14). A chave fica a mesma enquanto o anúncio não muda, então tentar de novo depois de cair a rede não cria outro anúncio. Cada foto guarda o `mediaId` quando sobe (no Scanner ou na publicação), e a revisão não manda de novo a foto que já subiu. A publicação passou a usar o `chamar`, com renovação de sessão e o tempo limite de 15 s.
+Corrigido depois, na auditoria de 01/12, com teste: o `POST /offers` agora manda `Idempotency-Key` (ADR-14). A chave fica a mesma enquanto o anúncio não muda, então tentar de novo depois de cair a rede não cria outro anúncio. Cada foto guarda o `mediaId` quando sobe (no Scanner ou na publicação), e a revisão não manda de novo a foto que já subiu. A publicação, Meus anúncios (listar, pausar, reabrir, excluir e editar), o Scanner e a referência de preço passaram a usar o `chamar`, com renovação de sessão. Antes, com o token vencido, essas telas mostravam "Token expirado" em vez de renovar a sessão sozinhas.
 
 ## Fica para depois
 
 - Dois toques rápidos em "Continuar" podem empilhar a mesma tela duas vezes, e a lista pode receber respostas fora de ordem ao recarregar. Não aparecem no uso normal.
 - O banco não aceita mídia antes de a oferta existir (`offer_media.offer_id` é NOT NULL). O backend vai precisar de upload temporário ou mudar essa coluna.
-- A URL da API vem de `EXPO_PUBLIC_API_URL`. Em produção precisa ser `https`.

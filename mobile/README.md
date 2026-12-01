@@ -29,9 +29,23 @@ Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/)
 
 | Pasta | O que tem |
 |---|---|
-| `app/anunciar` | Criar anúncio em 4 etapas (protótipos 002 a 006): fotos, câmera, detalhes, preço e revisão. |
-| `app/anuncios` | Meus anúncios, pausar, reabrir, excluir e editar (007 a 010). |
-| `src` | Cores, chamada à API, fotos (validação e compressão WebP), rascunho do anúncio e mock da API. |
+| `app/(abas)` | Abas Início (feed, 001), Buscar (014 e 015), Chat (022) e Perfil. |
+| `app/anunciar` | Criar anúncio em 5 telas (protótipos 002 a 006): fotos, câmera, detalhes, preço e revisão. |
+| `app/anuncios` | Meus anúncios (007 a 010): pausar, reabrir, excluir, editar e leiloar. |
+| `app/detalhes`, `app/vendedor`, `app/proposta` | Detalhes do anúncio (016), perfil do vendedor (017) e enviar proposta (023). |
+| `app/conversa` | Conversa com o card da proposta (022). Propostas recebidas ficam em `app/propostas.tsx` (024). |
+| `app/leilao` | Criar leilão (042) e leilão ao vivo com captcha (041 e 043). |
+| `app/mapa` | Mapa de anúncios (019), ecopontos (049) e detalhe do ecoponto. |
+| `app/encontro` | Agendar encontro (025) e acompanhar o encontro (027): rota, check-in e cancelamento. |
+| `app/checkout` | Checkout (028) e pedido confirmado (029). |
+| `app/pedidos` | Meus pedidos (030) e detalhes do pedido (031). |
+| `app/entrega` | Entrega com QR: QR do comprador, scanner do vendedor (020) e confirmação com vistoria (026). |
+| `app/garantia` | Solicitar garantia (032) e acompanhar (033). |
+| `app/disputa` | Abrir disputa (034) e acompanhar (035). |
+| `app/esg` | Impacto ESG (050) e doação para ONG (051). |
+| `app/perfil` | Editar perfil, senha, 2FA, sessões e excluir conta (052 a 054). |
+| `app/login.tsx`, `app/notificacoes.tsx` | Login e central de notificações (002). |
+| `src` | Chamada à API (`api.ts`, com renovação de sessão e limite de 15 s), banco local (`banco/`, expo-sqlite), fila offline (`sincronizar.ts`), chaves e tokens (`secureStorage.ts`), QR de entrega (`qr.ts` e `entrega.ts`), push (`notificacoes.ts`), Realtime do leilão (`tempoReal.ts`), fotos e vídeo (`foto.ts`, `video.ts`), sessão e rascunho (Context) e o mock da API (`mock*.ts`). |
 | `__tests__` | Testes com Jest e Testing Library. |
 
 ### Como rodar
@@ -50,6 +64,12 @@ npm test
 npx tsc --noEmit
 ```
 
-Sem backend, o app usa o mock (`EXPO_PUBLIC_USAR_MOCK=sim`). As decisões e o que ainda falta combinar estão em [DECISOES-EDTS-381.md](DECISOES-EDTS-381.md) e [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md).
+Sem backend, o app usa o mock (`EXPO_PUBLIC_USAR_MOCK=sim`). As decisões, as diferenças em relação às ADRs e o que ainda falta combinar estão em:
 
-O app roda no Expo Go: depois do `npx expo start`, é só ler o QR code com o celular.
+- [DECISOES-EDTS-381.md](DECISOES-EDTS-381.md): câmera, criar anúncio e meus anúncios
+- [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md): login, perfil, segurança e armazenamento no aparelho
+- [DECISOES-EDTS-415.md](DECISOES-EDTS-415.md): feed, busca, chat, propostas, leilão e notificações
+- [DECISOES-EDTS-416.md](DECISOES-EDTS-416.md): mapa, ecopontos, encontro e cache offline
+- [DECISOES-EDTS-445.md](DECISOES-EDTS-445.md): entrega com QR, checkout, pedidos, garantia, disputa e ESG
+
+O app roda no Expo Go: depois do `npx expo start`, é só ler o QR code com o celular. O push no Android precisa do development build (veja [DECISOES-EDTS-415.md](DECISOES-EDTS-415.md#para-o-push-de-verdade)).

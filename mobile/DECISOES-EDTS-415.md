@@ -23,14 +23,14 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 | 016 Detalhes | `app/detalhes/[id].tsx` | Fotos, preço, estado, bairro e distância. Botões de conversar e fazer proposta. Se o anúncio estiver em leilão, leva para o leilão. |
 | 017 Vendedor | `app/vendedor/[id].tsx` | Perfil público do vendedor e os anúncios ativos dele. |
 | 018 Categorias | feed e busca | Virou os chips de categoria do feed e o filtro da busca, não uma tela separada. |
-| 022 Chat | `app/(abas)/chat.tsx` e `app/conversa/[id].tsx` | Lista de conversas e conversa com o card da proposta. Atualiza a cada 5 s. |
+| 022 Chat | `app/(abas)/chat.tsx` e `app/conversa/[id].tsx` | Lista de conversas e conversa com o card da proposta. A conversa atualiza a cada 5 s; a lista recarrega quando a tela volta ao foco. |
 | 023 Enviar proposta | `app/proposta/[id].tsx` | Valor até o preço anunciado, entrega em ponto seguro e mensagem opcional. A proposta vale 24 h. |
 | 024 Propostas recebidas | `app/propostas.tsx` | Abas Pendentes, Aceitas e Recusadas. Aceitar, recusar e contrapropor. |
 | 041 Captcha | modal dentro de `app/leilao/[id].tsx` | Desafio de marcar as peças de hardware, com opção de código convencional. Três erros cancelam o lance. |
 | 042 Criar leilão | `app/leilao/criar.tsx` | Sai de "Meus anúncios" (`/leilao/criar?anuncio=...`). Título, lance inicial, incremento, abertura, duração e prorrogação automática. |
 | 043 Leilão | `app/leilao/[id].tsx` | Cronômetro acertado pelo `serverTime`, lance atual, histórico, botões de incremento, aviso de prorrogação e resultado no fim. Escuta o Supabase Realtime e busca de novo a cada evento; sem o canal, busca a cada 5 s. |
 | 002 Notificações | `app/notificacoes.tsx` | Filtros Todas, Negociação, Anúncios e Conta, marcar uma ou todas como lidas e abrir a tela certa ao tocar. |
-| Push | `src/notificacoes.ts` | Pede permissão, pega o token da Expo, registra no backend e abre a tela do `data.url` ao tocar. Só abre rotas de uma lista fixa. Ao sair da conta, apaga o token no backend. |
+| Push | `src/notificacoes.ts` | Pede permissão, pega o token da Expo, registra no backend e abre a tela do `data.url` ao tocar. Só abre rotas de uma lista fixa. Ao sair da conta, apaga o token no backend. O aviso de token novo (`addPushTokenListener`) só registra de novo quando o token do aparelho muda de verdade: o próprio pedido do token dispara esse aviso, e sem essa trava o app ficava registrando em loop (achado testando no Expo Go). A última notificação tocada só abre uma vez por execução do app, para não reabrir a de outra conta depois de trocar de usuário. |
 
 ## Rotas que o app espera x backend
 
@@ -79,6 +79,15 @@ Só registrado aqui, nada foi decidido pelo grupo.
 | Tela antes da permissão | ADR-25: mostrar uma tela explicativa antes de pedir a permissão e instalar o `expo-device`. | Não foi feito: o app pede a permissão direto e não usa o `expo-device`. |
 | Leilão ao vivo | ADR-15: Supabase Realtime na linha de `auctions`. | `src/tempoReal.ts` assina `UPDATE` em `public.auctions` (`id=eq.<leilão>`) e `INSERT` em `public.bids` (`auction_id=eq.<leilão>`). O evento só avisa; o app busca `GET /auctions/{id}` de novo para pegar o estado completo. Com o canal conectado a consulta cai para 30 s, e volta para 5 s se o canal cair ou não estiver configurado. No mock não abre conexão. |
 | Formato da lista | ADR-13: `{data, meta}` em camelCase. EDTS-373: `{items, next_cursor, has_more, limit}` e nomes em português. | Segue a ADR-13. |
+
+## Auditoria de 01/12
+
+Corrigido, com teste, depois de abrir o app no Expo Go e de uma revisão do ECC:
+
+- Registro do push em loop (descrito na linha "Push" acima).
+- Central de notificações: ao voltar para a tela, a lista recarregava sem o filtro escolhido, com o chip ainda marcado. Agora o filtro fica guardado e a resposta de um filtro antigo é ignorada.
+- Criar leilão e enviar proposta: dois toques rápidos podiam mandar o pedido duas vezes. Agora o segundo toque é ignorado enquanto o primeiro não termina.
+- Prorrogação do leilão de 3 min, +3 min e até 10 vezes, como no backend (linha "Anti-sniping").
 
 ## O que ficou de fora
 
