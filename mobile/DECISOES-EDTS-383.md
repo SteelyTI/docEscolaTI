@@ -20,7 +20,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 |---|---|---|
 | Tokens | ADR-24. | `expo-secure-store` com as chaves `STEELY_JWT_ACCESS`, `STEELY_JWT_REFRESH` e `STEELY_ED25519_PUB`, tudo em `src/secureStorage.ts`. A chave pública precisa ter 44 caracteres. |
 | Biometria | ADR-24: opcional. | Não foi feita nesta tarefa. |
-| Banco local | ADR-23: WatermelonDB. | `expo-sqlite` (veja "Por que não WatermelonDB" abaixo), com `routes`, `appointments`, `meeting_points` e `pending_mutations`, todas com `updated_at` e `is_deleted`. Validade: rotas 24 h, encontros 1 h, pontos 7 dias. Os vencidos são apagados a cada sincronização. |
+| Banco local | ADR-23: WatermelonDB. | `expo-sqlite` (veja "Por que não WatermelonDB" abaixo), com `routes`, `appointments`, `meeting_points` e `pending_mutations`, todas com `updated_at` e `is_deleted`. Validade: rotas 24 h, encontros até o horário mais a tolerância e mais 15 min (1 h só quando o encontro vem sem data, veja a [DECISOES-EDTS-416](DECISOES-EDTS-416.md)), pontos 7 dias. Os vencidos são apagados a cada sincronização. Depois vieram mais três tabelas: `qr_lidos` e `sync_info` (EDTS-445) e `mapa_cache` (EDTS-416). |
 | Sincronização | ADR-23: ao voltar a internet, em até 10 s (RNF-07). | NetInfo dispara a fila e depois baixa as mudanças. A fila manda `Idempotency-Key` (ADR-14) e apaga o item quando dá certo ou quando vem um 4xx definitivo (menos 408, 429 e `IDEMPOTENCY_IN_PROGRESS`), como `IDEMPOTENCY_KEY_REUSED`. Se o servidor não responde, tenta de novo sozinha com backoff (até 5 min), mesmo sem o aparelho perder a rede. |
 | Rotas de sync | Nenhuma fonte define. | `GET /sync/pull?lastPulledAt=`, que devolve `{changes: {tabela: {created, updated, deleted}}, timestamp}`. Rotas, encontros e pontos só descem do servidor; o que o app manda sobe pela fila (`pending_mutations`), então não existe `/sync/push`. **Proposta, precisa combinar com o backend.** |
 | Limpeza | ADR-23: na exclusão ou revogação. | `limparAparelho()` zera o banco e apaga as 3 chaves. Na exclusão, tenta mandar a fila antes. |
@@ -33,9 +33,9 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 
 A ADR-23 escolhe o WatermelonDB. Na hora de compilar o app, o código nativo dele não compilou com o React Native 0.88 do projeto: ele usa o `RCTCxxBridge`, que o React Native removeu. Nem a versão 0.28.0 nem a prévia 0.28.1-0 (julho de 2025, a última publicada) corrigem isso.
 
-Por isso o app usa o `expo-sqlite`, que sai junto com cada versão do Expo SDK. O que a ADR-23 pede continua igual: as 4 tabelas com `updated_at` e `is_deleted`, a validade de cada uma, a fila com `Idempotency-Key`, a sincronização quando a internet volta e a limpeza ao sair ou excluir a conta. De quebra, o app volta a rodar no Expo Go, sem dev build.
+Por isso o app usa o `expo-sqlite`, que sai junto com cada versão do Expo SDK. O que a ADR-23 pede continua igual: as 4 tabelas da ADR-23 com `updated_at` e `is_deleted`, a validade de cada uma, a fila com `Idempotency-Key`, a sincronização quando a internet volta e a limpeza ao sair ou excluir a conta. De quebra, o app volta a rodar no Expo Go, sem dev build.
 
-**A ADR-23 precisa ser atualizada pelo grupo.**
+Essa troca está registrada no Adendo 1 da [ADR-23](../02-adrs/md/ADR-23_Offline_First.md).
 
 ## Login (protótipo 01, STY002, ADR-21)
 
@@ -46,7 +46,8 @@ Por isso o app usa o `expo-sqlite`, que sai junto com cada versão do Expo SDK. 
 | Captcha | ADR-21: Turnstile depois de 3 erros. | O app mostra um aviso no `CAPTCHA_REQUIRED`. O Turnstile em webview não foi feito porque falta a site key. |
 | Bloqueio | STY002 e ADR-21: 5 erros, 15 minutos. | Mostra os minutos do `Retry-After` e trava o botão. |
 | 2FA | STY007: app ou e-mail. Mock da web: `method` APP ou EMAIL. | Pede o código de 6 números. |
-| Refresh | A web usa cookie HttpOnly. | O app manda o `refreshToken` no corpo de `POST /auth/refresh`. **Proposta.** Se o refresh falhar, limpa o aparelho e volta pro login. |
+| Refresh | A web usa cookie HttpOnly. | O app manda o `refreshToken` no corpo de `POST /auth/refresh`. **Proposta.** Se o servidor recusar o refresh (400, 401 ou 403), limpa o aparelho e volta pro login. Sem internet ou com 5xx, mantém a sessão, como na linha "Refresh com falha" acima. |
+| Conta em exclusão | ADR-07 (login no 10º dia reativa a conta) e STY010 RN04. Web: `POST /auth/reactivate` com `identifier` e `password`. | O login recebe `ACCOUNT_IN_GRACE_PERIOD` com `effectiveAt`, mostra a data e o botão "Reativar minha conta", que chama `POST /auth/reactivate` e entra. A exclusão é cancelada. |
 | Outros botões | Protótipo: código temporário, Google, criar conta, explorar sem conta. | Aparecem, mas avisam que ainda não estão prontos. São de outras tarefas. |
 
 ## Perfil e segurança (052 a 054)
@@ -60,14 +61,14 @@ Por isso o app usa o `expo-sqlite`, que sai junto com cada versão do Expo SDK. 
 | Trocar senha | STY008: encerra as outras sessões. | Avisa na tela. |
 | Sair | STY009: confirmação. O protótipo não mostra o botão. | "Sair da conta" no fim do perfil, com confirmação. |
 | Encerrar uma sessão | Nenhuma regra. | Usa `DELETE /me/sessions/{id}` do mock da web. |
-| Exclusão | STY010 RN02: saldo de moedas pede confirmação extra. ADR-07: recusa. | Segue a STY010. A rota é `/me/deletion` (web); o backend antigo usava `/solicitar-exclusao`. |
+| Exclusão | STY010 RN02: saldo de moedas pede confirmação extra. ADR-07: recusa. | Segue a STY010. A rota é `/me/deletion` (web); o backend antigo usava `/solicitar-exclusao`. A tela avisa que dá para reativar entrando de novo nos 30 dias (veja "Conta em exclusão" no login). |
 | QR do 2FA | STY007: QR e chave manual. | Mostra só a chave manual e o link `otpauth://`, porque o app não tem biblioteca de QR. |
 | Moedas na exclusão | O contrato da web não tem campo para a confirmação extra. | O app manda `acknowledgeCoins: true` na segunda tentativa. **Proposta, precisa combinar com o backend.** |
 | Abas | Protótipo: Início, Buscar, Anunciar, Chat e Perfil. | Na entrega da EDTS-383, Início, Buscar e Chat eram telas "em breve". Hoje são telas de verdade, feitas na [EDTS-415](DECISOES-EDTS-415.md). |
 
 ## Outras divergências encontradas
 
-- O `Prototipo_Alta_Fidelidade_Telas.md` liga as telas 052 a 054 aos casos STY052 a STY054, mas o certo é STY009 a STY011.
+- O `Prototipo_Alta_Fidelidade_Telas.md` liga as telas 052 a 054 aos casos STY052 a STY054, mas a STY052 é a censura de dados pessoais. O certo é STY011 (052 e 053) e STY007 a STY009 (054), como em [docs/05-design/prototipos/README.md](../docs/05-design/prototipos/README.md).
 - A numeração dos RFs muda de um arquivo para outro.
 - O protótipo mostra "iPhone 13", mas o projeto é só Android.
 - ADR-23 e ADR-24 ainda estão como "Proposto".
