@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { SessaoProvider, useSessao } from '../src/SessaoContext'
-import { chamar } from '../src/api'
+import { chamar, TEMPO_LIMITE } from '../src/api'
 import { resetarMock } from '../src/mock'
 import { salvarTokens, lerAccess, apagarChaves } from '../src/secureStorage'
 
@@ -99,4 +99,19 @@ it('sair apaga o aparelho na hora', async ()=>{
   await sairFn()
   await waitFor(()=> expect(screen.getByText('fora')).toBeTruthy())
   expect(await lerAccess()).toBeNull()
+})
+
+it('chamada que nao responde desiste depois do tempo limite', async ()=>{
+  jest.useFakeTimers()
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn((url: any, opcoes: any)=> new Promise((_, rejeitar)=>{
+    if(!opcoes.signal) return
+    opcoes.signal.addEventListener('abort', ()=> rejeitar(new Error('AbortError')))
+  })) as any
+  const pedido = chamar('/me')
+  const resultado = pedido.then(()=> 'respondeu', ()=> 'desistiu')
+  await jest.advanceTimersByTimeAsync(TEMPO_LIMITE + 10)
+  expect(await resultado).toBe('desistiu')
+  globalThis.fetch = original
+  jest.useRealTimers()
 })
