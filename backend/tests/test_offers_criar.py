@@ -96,6 +96,15 @@ def test_publicar_cria_anuncio_ativo_com_o_endereco_do_vendedor(s):
     assert corpo_["id"] in [o["id"] for o in s.get("/offers/feed", BUYER).json()["data"]]
 
 
+def test_publicar_aceita_entrega_origem_dos_campos_e_scanner(s):
+    resposta = publicar(
+        s, deliveryMethod="RETIRADA", usedScanner=True,
+        fieldOrigin={"titulo": "IA", "categoria": "MANUAL"},
+    )
+
+    assert resposta.status_code == 201, resposta.text
+
+
 def test_publicar_repetido_com_a_mesma_chave_nao_cria_outro(s):
     ids = [foto(s).json()["mediaId"]]
     chave = "33333333-3333-4333-8333-333333333333"
@@ -130,6 +139,8 @@ def test_estado_exato_vale_na_busca(s):
         ({"operationalState": "QUEBRADA"}, "VALIDATION_ERROR"),
         ({"campoInventado": 1}, "VALIDATION_ERROR"),
         ({"priceCents": -5}, "VALIDATION_ERROR"),
+        ({"deliveryMethod": "SEDEX"}, "VALIDATION_ERROR"),
+        ({"fieldOrigin": {"titulo": "uma origem comprida demais para caber"}}, "VALIDATION_ERROR"),
     ],
 )
 def test_publicar_recusa_o_que_esta_errado(s, over, codigo):

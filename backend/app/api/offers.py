@@ -384,12 +384,18 @@ class OfferIn(RequestModel):
     hazardous_material: bool = False
     allows_proposals: bool = True
     min_price_cents: int | None = Field(None, strict=True, ge=0)
-    delivery_method: str | None = Field(None, max_length=40)
+    delivery_method: Literal["ENCONTRO", "RETIRADA", "PONTO_SEGURO"] | None = None
     neighborhood: str | None = Field(
         None, max_length=120, description="Ignorado: vale o endereço cadastrado (RB-06)"
     )
     defect_media_ids: list[str] = Field(default_factory=list, max_length=MAX_PHOTOS_PER_LISTING)
-    field_origin: dict[str, str] | None = None
+    field_origin: (
+        dict[
+            Annotated[str, Field(min_length=1, max_length=40)],
+            Annotated[str, Field(max_length=20)],
+        ]
+        | None
+    ) = Field(None, max_length=30)
     used_scanner: bool = False
 
 
@@ -469,7 +475,8 @@ async def create_offer(body: OfferIn, request: Request, user: User):
         serial_number=body.serial_number or None,
         min_price_cents=body.min_price_cents if body.allows_proposals else None,
         allows_proposals=body.allows_proposals, specs=specs, media_ids=body.media_ids,
-        defect_media_ids=body.defect_media_ids,
+        defect_media_ids=body.defect_media_ids, delivery_method=body.delivery_method,
+        field_origin=body.field_origin or {}, used_scanner=body.used_scanner,
     )
     item = await repo.publish(user.id, user.email, draft, address)
     return _mine(item, None)

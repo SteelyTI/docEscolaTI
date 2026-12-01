@@ -35,6 +35,7 @@ from app.services import Services, demo_seed
 from app.services.auth import AuthService
 from app.services.base import Clock, utc_now
 from app.services.chat import ListingOfferLookup
+from app.services.orphan_media import OrphanMediaCleaner
 from app.services.sales_postgres import PostgresSales
 from app.services.storage import SupabaseStorage
 from app.services.supabase_auth import SupabaseAuth
@@ -45,10 +46,10 @@ logger = logging.getLogger("steely")
 SWEEP_SECONDS = 60
 
 
-async def _sweep_database(services: Services) -> None:
+async def _sweep_database(services: Services, extra_jobs: tuple = ()) -> None:
     """Prazos de negociação, encontro e custódia no banco; faz o papel do `pg_cron` (ADR-16)."""
     while True:
-        for job in (services.proposals.expire_due, services.sales.run_jobs):
+        for job in (services.proposals.expire_due, services.sales.run_jobs, *extra_jobs):
             try:
                 await job()
             except Exception:  # uma falha não pode encerrar a varredura
@@ -121,7 +122,9 @@ def create_app(
                 app.state.captcha_gate,
                 clock,
             )
-        sweep = asyncio.create_task(_sweep_database(app.state.services))
+        # Fotos órfãs: o banco apaga as linhas e enfileira os arquivos; aqui saem do Storage.
+        cleaner = OrphanMediaCleaner(pool, storage)
+        sweep = asyncio.create_task(_sweep_database(app.state.services, (cleaner.run,)))
         try:
             yield
         finally:

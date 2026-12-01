@@ -82,6 +82,9 @@ class OfferDraft:
     specs: dict[str, str] = field(default_factory=dict)
     media_ids: list[str] = field(default_factory=list)
     defect_media_ids: list[str] = field(default_factory=list)
+    delivery_method: str | None = None  # ENCONTRO ou RETIRADA; sem valor, vale o padrão do banco
+    field_origin: dict[str, str] = field(default_factory=dict)  # de onde veio cada campo (IA ou manual)
+    used_scanner: bool = False
 
 
 @dataclass(frozen=True)

@@ -610,19 +610,20 @@ class PostgresListingRepository:
                     seller_id, category_id, title, description, condition, operational_state,
                     offer_type, price_cents, min_price_cents, allows_proposals, serial_number,
                     status, location_geom, approx_neighborhood, city, state, published_at,
-                    model_or_sku
+                    model_or_sku, delivery_method, field_origin, used_scanner
                 ) VALUES (
                     $1, $2, $3, $4, $5::text::public.hardware_condition,
                     $6::text::public.operational_state, $7::text::public.offer_type, $8, $9, $10,
                     $11, 'ATIVA', ST_SetSRID(ST_MakePoint($12, $13), 4326), $14, $15, $16, now(),
-                    $17
+                    $17, COALESCE($18, 'PONTO_SEGURO'), $19::jsonb, $20
                 ) RETURNING id
                 """,
                 seller, category_id, draft.titulo, draft.descricao, draft.condicao,
                 draft.operational_state, draft.offer_type, draft.preco_centavos,
                 draft.min_price_cents, draft.allows_proposals, draft.serial_number,
                 round(address.longitude, 2), round(address.latitude, 2), address.neighborhood,
-                address.city, address.state, draft.modelo_ou_sku,
+                address.city, address.state, draft.modelo_ou_sku, draft.delivery_method,
+                json.dumps(draft.field_origin), draft.used_scanner,
             )
             await self._write_specs(conn, listing_id, draft.specs)
             defects = set(draft.defect_media_ids)
