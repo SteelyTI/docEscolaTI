@@ -1,10 +1,12 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, FlatList, Modal, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais, paraCentavos, CATEGORIAS, ESTADOS } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
+import { localSemPedir } from '../../src/mapa'
+import CampoLugar from '../../src/CampoLugar'
 
 const ICONES: any = {
   'Placa-mãe': 'grid-outline',
@@ -51,6 +53,13 @@ export default function Buscar(){
   const [maxTexto, setMaxTexto] = useState('')
   const pedido = useRef(0)
   const buscandoMais = useRef(false)
+  const [origem, setOrigem] = useState<any>(null)
+
+  useEffect(()=>{
+    let ativo = true
+    localSemPedir().then(l => { if(ativo && l) setOrigem(l) })
+    return ()=>{ ativo = false }
+  }, [])
 
   async function pesquisar(f = filtros, t = termo, o = ordem, proximo: any = null){
     let caminho = '/offers/search?limit=20&sort=' + o + '&radiusKm=' + f.raio
@@ -59,6 +68,7 @@ export default function Buscar(){
     if(f.estado) caminho += '&condition=' + f.estado
     if(f.min) caminho += '&minPriceCents=' + f.min
     if(f.max) caminho += '&maxPriceCents=' + f.max
+    if(origem) caminho += '&lat=' + origem.lat + '&lng=' + origem.lng
     if(proximo) caminho += '&cursor=' + proximo
 
     if(proximo){
@@ -302,7 +312,7 @@ export default function Buscar(){
       <Modal visible={modal} transparent animationType="slide" onRequestClose={()=> setModal(false)}>
         <KeyboardAvoidingView style={styles.fundomodal} behavior={Platform.OS == 'ios' ? 'padding' : undefined}>
           <View style={styles.caixamodal}>
-            <ScrollView contentContainerStyle={{gap:12}}>
+            <ScrollView contentContainerStyle={{gap:12}} keyboardShouldPersistTaps="handled">
               <Text style={styles.titulomodal}>Busca avançada</Text>
 
               <Text style={styles.rotulo}>Categoria</Text>
@@ -338,6 +348,8 @@ export default function Buscar(){
                 ))}
               </View>
               <Text style={styles.caption}>A distância é calculada a partir do bairro, nunca do endereço exato.</Text>
+              <Text style={styles.caption} accessibilityLiveRegion="polite">Distância a partir de: <Text style={{color:cores.branco}}>{origem ? (origem.manual ? origem.nome : 'sua localização') : 'centro de Maringá (sem GPS)'}</Text></Text>
+              {!origem || origem.manual ? <CampoLugar aoAchar={setOrigem}/> : null}
             </ScrollView>
 
             <View style={[styles.linha, {gap:10, marginTop:8}]}>
