@@ -61,6 +61,10 @@ Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, me
 
 ## Protocolo do QR (para o backend implementar)
 
+O backend da EDTS-470 (branch do Thiago) usa outro contrato: `POST /orders/{id}/qr-code`, chave em `/qr/public-key`, `typ` `steely-delivery+jwt`, `kid` em hash, campos `orderId` e `sellerId` e confirmação com `{qrPayload, manualCode}`. O app segue o protocolo abaixo até o grupo escolher um dos dois.
+
+O mock entra no app só em modo de desenvolvimento: o `_layout.tsx` e o scanner carregam `src/mock` e `src/mockEntrega` com `require` dentro de `if(__DEV__ && USAR_MOCK)`, e o build de release não leva o mock nem a semente de teste.
+
 1. **Formato.** JWS compacto: `base64url(cabeçalho).base64url(payload).base64url(assinatura)`, sem `=` no fim. Cabeçalho `{"alg":"EdDSA","typ":"STY-QR","kid":"k1"}`. Payload `{v: 1, jti, oid, mid, sub, sid, iat, exp}`: `jti` é um UUID v4 de uso único, `oid` o pedido, `mid` o encontro, `sub` o comprador, `sid` o vendedor, `iat` e `exp` em segundos Unix, com `exp = iat + 600`.
 2. **Assinatura.** Ed25519 destacada (64 bytes) sobre os bytes UTF-8 de `cabeçalho.payload`. A chave privada fica só no servidor. O mock assina com uma semente fixa (`SEMENTE_MOCK_INSEGURA`), que é só para teste.
 3. **Chave pública.** 32 bytes em base64 comum (44 caracteres com `=`). Vai no login (`qrPublicKey` e `qrKeyId`) e em `GET /auth/qr-public-key` (`{kid, publicKey}`). O `kid` precisa seguir `k` + número.
@@ -117,7 +121,6 @@ Só registrado aqui, nada foi decidido pelo grupo.
 ## O que ficou de fora
 
 - `expo-screen-capture` e `expo-keep-awake` na tela do QR. Por enquanto só tem o aviso de não mandar print, e a tela pode apagar durante o encontro.
-- Tirar o mock do bundle de release. O scanner importa o `emitirToken` do `mockEntrega` (o botão só aparece com o mock ligado, mas o código e a semente de teste vão junto no build).
 - Timeout global no `api.ts`. Só a entrada da entrega (5 s) e o envio da fila no logout (3 s) têm limite de tempo.
 - Campo `escrowStatus` (`RESERVADO` ou `EM_CUSTODIA`) no mock de pedidos. A 031 já lê esse campo se vier, mas hoje a UI decide pelo `status`.
 - Resposta do vendedor à garantia e defesa na disputa dentro do app. No mock só dá para simular pelos helpers `responderGarantia` e `vencerPrazoGarantia`.
