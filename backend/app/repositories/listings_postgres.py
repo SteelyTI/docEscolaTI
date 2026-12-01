@@ -32,7 +32,7 @@ _SELECT = f"""
 SELECT o.id, o.seller_id, o.title, o.description, c.slug AS category, o.brand, o.condition,
        o.price_cents, o.status, o.approx_neighborhood, o.city, o.state,
        ST_Y(o.location_geom) AS latitude, ST_X(o.location_geom) AS longitude,
-       o.boost_active_until, o.views_count, o.created_at, o.updated_at,
+       o.boost_active_until, o.views_count, o.created_at, o.updated_at, o.reserved_for,
        (SELECT count(*) FROM public.offer_favorites f WHERE f.offer_id = o.id) AS favorites_count,
        ARRAY(SELECT s.spec_key FROM public.offer_specs s
               WHERE s.offer_id = o.id AND s.spec_key <> '{LEGACY_MODEL_KEY}'
@@ -137,6 +137,7 @@ class PostgresListingRepository:
             views_count=row["views_count"],
             favorites_count=row["favorites_count"],
             distancia_km=None if distance is None else round(distance, 2),
+            reserved_for=str(row["reserved_for"]) if row["reserved_for"] else None,
         )
 
     def _with_urls(self, photos: list[AnuncioPhotoItem]) -> list[AnuncioPhotoItem]:

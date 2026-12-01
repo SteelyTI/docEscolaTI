@@ -124,9 +124,6 @@ THREAD = "SELECT id, offer_id, buyer_id, seller_id, created_at, updated_at FROM 
 class PostgresChatRepository:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        # `chat_messages` ainda não tem `read_at`: a marcação de lida fica em memória e some ao
-        # reiniciar.
-        self._read: dict[str, datetime] = {}
 
     async def find(self, offer_id: str, buyer_id: str) -> ChatThread | None:
         offer, buyer = _uuid_or_none(offer_id), _uuid_or_none(buyer_id)
@@ -170,21 +167,21 @@ class PostgresChatRepository:
         rows = await self.pool.fetch(f"{THREAD} WHERE buyer_id = $1 OR seller_id = $1", user)
         return [_thread(r) for r in rows]
 
-    def _message(self, row: asyncpg.Record) -> ChatMessage:
-        message_id = str(row["id"])
+    @staticmethod
+    def _message(row: asyncpg.Record) -> ChatMessage:
         return ChatMessage(
-            id=message_id,
+            id=str(row["id"]),
             seq=_sequence(row["created_at"]),
             thread_id=str(row["thread_id"]),
             sender_id=str(row["sender_id"]),
             content=row["sanitized_content"],
             created_at=row["created_at"],
-            read_at=self._read.get(message_id),
+            read_at=row["read_at"],
         )
 
     async def messages(self, chat_id: str) -> list[ChatMessage]:
         rows = await self.pool.fetch(
-            "SELECT id, thread_id, sender_id, sanitized_content, created_at"
+            "SELECT id, thread_id, sender_id, sanitized_content, created_at, read_at"
             "  FROM public.chat_messages WHERE thread_id = $1 AND NOT is_deleted"
             " ORDER BY created_at, id",
             uuid.UUID(chat_id),
@@ -201,7 +198,8 @@ class PostgresChatRepository:
                 "INSERT INTO public.chat_messages"
                 " (thread_id, sender_id, sanitized_content, created_at)"
                 " VALUES ($1, $2, $3, clock_timestamp())"
-                " RETURNING id, thread_id, sender_id, sanitized_content, created_at",
+                " RETURNING id, thread_id, sender_id, sanitized_content, created_at,"
+                " read_at",
                 key,
                 user_uuid(sender_id),
                 content,
@@ -215,6 +213,13 @@ class PostgresChatRepository:
         return self._message(row)
 
     async def mark_read(self, messages: Sequence[ChatMessage], now: datetime) -> None:
+        if not messages:
+            return
+        await self.pool.execute(
+            "UPDATE public.chat_messages SET read_at = $2"
+            " WHERE id = ANY($1::uuid[]) AND read_at IS NULL",
+            [uuid.UUID(m.id) for m in messages],
+            now,
+        )
         for message in messages:
             message.read_at = now
-            self._read[message.id] = now

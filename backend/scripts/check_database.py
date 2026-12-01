@@ -11,7 +11,7 @@ import io
 import sys
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -23,11 +23,21 @@ from PIL import Image
 from app.core.config import Settings
 from app.core.database import normalize_dsn
 from app.core.errors import ProblemError
+from app.domain.models import (
+    DeliveryMode,
+    Notification,
+    NotificationCategory,
+    OfferStatus,
+    Party,
+    ProposalStatus,
+)
 from app.repositories.accounts import DuplicateAccount, PostgresAccountRepository
 from app.repositories.chat import PostgresChatRepository
 from app.repositories.listings import NewListing, PhotoUpload, SearchFilters
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
+from app.repositories.notifications import PostgresNotificationRepository
+from app.repositories.proposals import NewProposal, PostgresProposalRepository
 from app.schemas.anuncio import AnuncioPhotoItem
 from app.services.media_sanitizer import sanitize_to_webp_no_exif
 from app.services.storage import OFFERS_BUCKET, StorageError, SupabaseStorage
@@ -212,6 +222,76 @@ async def check_chat(
     expect((await chat.messages(thread.id))[0].read_at == now, "marcar como lida")
 
 
+async def check_proposals(
+    conn: asyncpg.Connection, listing_id: str, seller: str, buyer: str, marker: str
+) -> None:
+    pool = SingleConnectionPool(conn)
+    repo = PostgresProposalRepository(pool)
+    now = datetime.now(UTC)
+    other = str(uuid.uuid4())
+
+    def new(user: str, amount: int) -> NewProposal:
+        return NewProposal(
+            offer_id=listing_id, buyer_id=user, buyer_email=f"{marker}-{user[:8]}@example.com",
+            seller_id=seller, amount_cents=amount, delivery_mode=DeliveryMode.PONTO_SEGURO,
+            trade_description=None, trade_value_cents=0, safe_point_id=None, message="Teste",
+            expires_at=now + timedelta(hours=24), created_at=now,
+        )
+
+    expect((await repo.offer(listing_id)).seller_id == seller, "ler o anúncio para negociar")
+    mine = await repo.create(new(buyer, 800))
+    expect(mine.status is ProposalStatus.PENDENTE, "criar proposta")
+    expect(await repo.create(new(buyer, 810)) is None, "uma proposta pendente por comprador")
+    rival = await repo.create(new(other, 750))
+    listed = await repo.list_for(seller, Party.VENDEDOR, ProposalStatus.PENDENTE, listing_id)
+    expect({p.id for p in listed} == {mine.id, rival.id}, "listar as recebidas")
+    stale = await repo.get(mine.id)
+    countered = await repo.counter(
+        mine, 850, "Contra", Party.COMPRADOR, now + timedelta(hours=24), now
+    )
+    expect(countered.counter_rounds == 1 and countered.amount_cents == 850, "contrapropor")
+    expect(await repo.close(stale, ProposalStatus.RECUSADA, now) is None, "recusar leitura antiga")
+    accepted, cancelled = await repo.accept(countered, now + timedelta(hours=24), now)
+    offer = await repo.offer(listing_id)
+    expect(
+        accepted.status is ProposalStatus.ACEITA
+        and [p.id for p in cancelled] == [rival.id]
+        and offer.status is OfferStatus.RESERVADA
+        and offer.reserved_for == buyer,
+        "aceitar, reservar e cancelar as outras",
+    )
+    expect((await repo.latest_between(listing_id, buyer)).id == mine.id, "última da conversa")
+    _, released = await repo.expire(now + timedelta(hours=25))
+    expect(
+        listing_id in [r.offer_id for r in released]
+        and (await repo.offer(listing_id)).status is OfferStatus.ATIVA
+        and (await repo.get(mine.id)).status is ProposalStatus.EXPIRADA,
+        "liberar a reserva vencida",
+    )
+    late = await repo.create(new(other, 760))
+    expired, _ = await repo.expire(now + timedelta(hours=26))
+    expect(late.id in [p.id for p in expired], "vencer proposta sem resposta")
+
+    notices = PostgresNotificationRepository(pool)
+    notices.enqueue(
+        Notification(
+            id=str(uuid.uuid4()), seq=1, user_id=seller,
+            category=NotificationCategory.NEGOCIACOES, type="PROPOSAL_RECEIVED",
+            title="Nova proposta recebida", body="Teste", created_at=now,
+            reference_type="PROPOSAL", reference_id=mine.id,
+        )
+    )
+    await notices.flush()
+    stored = await notices.list_for(seller, NotificationCategory.NEGOCIACOES)
+    expect(
+        [n.reference_id for n in stored] == [mine.id] and await notices.unread_count(seller) == 1,
+        "gravar e ler notificação",
+    )
+    expect(await notices.mark_read(buyer, stored[0].id, now) is None, "aviso é só do dono")
+    expect((await notices.mark_read(seller, stored[0].id, now)).read_at == now, "marcar como lida")
+    expect(await notices.mark_all_read(seller, now) == 0, "marcar todas como lidas")
+
+
 async def check_cycle(
     conn: asyncpg.Connection, storage, supabase_url: str, http: httpx.AsyncClient
 ) -> None:
@@ -305,6 +385,7 @@ async def check_cycle(
     await repo.toggle_favorite(created.id, buyer, email)
     await check_accounts(conn, seller, buyer, f"{marker}-vendedor@example.com")
     await check_chat(conn, created.id, seller, buyer, email)
+    await check_proposals(conn, created.id, seller, buyer, marker)
 
 
 async def main() -> int:

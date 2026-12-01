@@ -1,7 +1,9 @@
 """Ponto de entrada: `uvicorn app.main:app`."""
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from functools import partial
 
 import httpx
@@ -20,6 +22,8 @@ from app.repositories.chat import PostgresChatRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
+from app.repositories.notifications import PostgresNotificationRepository
+from app.repositories.proposals import PostgresProposalRepository
 from app.security.turnstile import (
     CaptchaGate,
     InMemoryLoginAttemptStore,
@@ -32,6 +36,20 @@ from app.services.base import Clock, utc_now
 from app.services.chat import ListingOfferLookup
 from app.services.storage import SupabaseStorage
 from app.services.supabase_auth import SupabaseAuth
+
+logger = logging.getLogger("steely")
+
+SWEEP_SECONDS = 60
+
+
+async def _sweep_negotiations(services: Services) -> None:
+    """Vence propostas e reservas no banco (STY038-RN06); faz o papel do `pg_cron` (ADR-16)."""
+    while True:
+        try:
+            await services.proposals.expire_due()
+        except Exception:  # uma falha não pode encerrar a varredura
+            logger.exception("Falha ao vencer propostas e reservas.")
+        await asyncio.sleep(SWEEP_SECONDS)
 
 
 def create_app(
@@ -69,6 +87,9 @@ def create_app(
         app.state.health_checks = {"core_db": partial(database.check, pool)}
         app.state.services.chat.repository = PostgresChatRepository(pool)
         app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
+        app.state.services.notifications.repository = PostgresNotificationRepository(pool)
+        app.state.services.proposals.repository = PostgresProposalRepository(pool)
+        app.state.services.proposals.expire_on_request = False
         if settings.supabase_publishable_key and settings.supabase_url:
             # Contas no banco: o contador de falhas também passa a ser persistente (ADR-21).
             app.state.captcha_gate.attempts = login_attempts or PostgresLoginAttemptStore(pool)
@@ -85,9 +106,13 @@ def create_app(
                 app.state.captcha_gate,
                 clock,
             )
+        sweep = asyncio.create_task(_sweep_negotiations(app.state.services))
         try:
             yield
         finally:
+            sweep.cancel()
+            with suppress(asyncio.CancelledError):
+                await sweep
             await storage_http.aclose()
             await pool.close()
 

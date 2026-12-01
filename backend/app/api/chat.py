@@ -63,7 +63,7 @@ async def _chat_out(services: Services, user_id: str, thread: ChatThread) -> Cha
     chat = services.chat
     offer = await chat.offers.get(thread.offer_id)
     messages = await chat.messages(thread)
-    proposal = services.proposals.latest_between(thread.offer_id, thread.buyer_id)
+    proposal = await services.proposals.latest_between(thread.offer_id, thread.buyer_id)
     return ChatOut(
         id=thread.id,
         offer=ChatOffer.model_validate(offer),

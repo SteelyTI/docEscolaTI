@@ -1,5 +1,6 @@
 """Dependências comuns das rotas de negócio."""
 
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends, Header, Query, Request
@@ -11,11 +12,15 @@ from app.services import Services
 MODERATOR_ROLE = "moderador"
 
 
-async def get_services(request: Request) -> Services:
+async def get_services(request: Request) -> AsyncIterator[Services]:
     # `async` de propósito: os serviços precisam rodar no event loop (ver domain/store.py).
     services: Services = request.app.state.services
-    services.run_due_jobs()
-    return services
+    await services.run_request_jobs()
+    try:
+        yield services
+    finally:
+        # Grava os avisos enfileirados por serviços síncronos.
+        await services.notifications.flush()
 
 
 async def _require_moderator(

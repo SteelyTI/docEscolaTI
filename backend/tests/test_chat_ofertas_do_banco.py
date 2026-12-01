@@ -3,6 +3,8 @@
 O SQL das conversas é conferido por `scripts/check_database.py`.
 """
 
+import asyncio
+
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -53,8 +55,22 @@ def test_conversa_sobre_anuncio_publicado_pela_api():
     assert contato.json()["code"] == "PII_OR_CONTACT_DETECTED"
     assert client.get(url, headers=_auth(SELLER)).json()["unreadCount"] == 1
 
+    # Reserva formalizada libera o contato entre as partes (STY021-RN03).
+    asyncio.run(
+        app.state.listings.update(anuncio, {"status": "RESERVADA", "reserved_for": BUYER})
+    )
+    liberado = client.post(
+        f"{url}/messages", headers=_auth(BUYER), json={"content": "me chama no 44 99988-7766"}
+    )
+    assert liberado.status_code == 201, liberado.text
+
+    # Reservado não pode ser excluído; a reserva desfeita volta a permitir.
+    excluir = f"/api/v1/anuncios/{anuncio}"
+    assert client.delete(excluir, headers=_auth(SELLER)).status_code == 409
+    asyncio.run(app.state.listings.update(anuncio, {"status": "ATIVA", "reserved_for": None}))
+
     # Anúncio removido: o histórico fica só para leitura (STY021-RN07).
-    client.delete(f"/api/v1/anuncios/{anuncio}", headers=_auth(SELLER))
+    assert client.delete(excluir, headers=_auth(SELLER)).status_code == 200
     assert client.get(url, headers=_auth(BUYER)).json()["readOnly"] is True
     depois = client.post(f"{url}/messages", headers=_auth(BUYER), json={"content": "oi"})
     assert depois.json()["code"] == "CHAT_READ_ONLY"

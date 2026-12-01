@@ -40,6 +40,8 @@ class Listing:
     views_count: int = 0
     favorites_count: int = 0
     distancia_km: float | None = None
+    # Comprador com reserva (proposta aceita). Não sai nas respostas de anúncio.
+    reserved_for: str | None = None
 
 
 @dataclass

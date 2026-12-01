@@ -46,7 +46,7 @@ class MemoryOfferLookup:
 
 
 class ListingOfferLookup:
-    """Anúncios gravados no banco. A reserva ainda não tem coluna em `public.offers`."""
+    """Anúncios do repositório de anúncios (os gravados no banco)."""
 
     def __init__(self, listings: ListingRepository) -> None:
         self.listings = listings
@@ -63,6 +63,7 @@ class ListingOfferLookup:
             listing.titulo,
             listing.preco_centavos,
             OfferStatus(listing.status) if known else OfferStatus.REMOVIDA,
+            listing.reserved_for,
         )
 
 
