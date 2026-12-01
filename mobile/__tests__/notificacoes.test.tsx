@@ -6,7 +6,7 @@ import { resetarMock } from '../src/mock'
 import { pegarAparelhos } from '../src/mockAvisos'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
-import { rotaValida, abrirAviso, registrarAparelho, esquecerAparelho, ligarAvisos, semPushPorque } from '../src/notificacoes'
+import { rotaValida, rotaDoAviso, abrirAviso, registrarAparelho, esquecerAparelho, ligarAvisos, semPushPorque } from '../src/notificacoes'
 import { URL_API } from '../src/config'
 
 const mockPush = jest.fn()
@@ -77,12 +77,54 @@ it('tocar marca como lida e abre a proposta', async ()=>{
   await waitFor(async ()=> expect(await contar()).toBe(2))
 })
 
-it('abre o leilao e a conversa pelo destino da notificacao', async ()=>{
+it('abre o encontro e a conversa pela referencia da notificacao', async ()=>{
   await render(<Notificacoes/>)
-  await fireEvent.press(await screen.findByRole('button', {name: /Seu lance foi superado/}))
-  expect(mockPush).toHaveBeenCalledWith('/leilao/lv4')
+  await fireEvent.press(await screen.findByRole('button', {name: /Confirme o encontro/}))
+  expect(mockPush).toHaveBeenCalledWith('/encontro/mt1')
   await fireEvent.press(screen.getByRole('button', {name: /Nova mensagem/}))
   expect(mockPush).toHaveBeenCalledWith('/conversa/t1')
+})
+
+it('abre o pedido e o anuncio pela referencia da notificacao', async ()=>{
+  await render(<Notificacoes/>)
+  await fireEvent.press(await screen.findByRole('button', {name: /^Entrega confirmada/}))
+  expect(mockPush).toHaveBeenCalledWith('/pedidos/o2')
+  await fireEvent.press(screen.getByRole('button', {name: /^Anúncio publicado/}))
+  expect(mockPush).toHaveBeenCalledWith('/detalhes/a1')
+})
+
+it('notificacao sem referencia marca como lida e nao sai da tela', async ()=>{
+  await render(<Notificacoes/>)
+  await screen.findByText('Nova proposta recebida')
+  await fireEvent.press(screen.getByRole('tab', {name: 'Conta'}))
+  await fireEvent.press(await screen.findByRole('button', {name: /^Novo acesso à sua conta/}))
+  expect(screen.getByRole('button', {name: /^Novo acesso à sua conta/})).toBeTruthy()
+  expect(mockPush).not.toHaveBeenCalled()
+})
+
+it('calcula a tela pelo referenceType e pelo referenceId do backend', ()=>{
+  expect(rotaDoAviso({referenceType: 'PROPOSAL', referenceId: 'p1'})).toBe('/propostas')
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: 'o1'})).toBe('/pedidos/o1')
+  expect(rotaDoAviso({referenceType: 'MEETUP', referenceId: 'mt1'})).toBe('/encontro/mt1')
+  expect(rotaDoAviso({referenceType: 'CHAT', referenceId: 't1'})).toBe('/conversa/t1')
+  expect(rotaDoAviso({referenceType: 'OFFER', referenceId: 'v1'})).toBe('/detalhes/v1')
+  expect(rotaDoAviso({referenceType: 'AUCTION', referenceId: 'lv4'})).toBeNull()
+  expect(rotaDoAviso({referenceType: null, referenceId: null})).toBeNull()
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: null})).toBeNull()
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: '../perfil'})).toBeNull()
+  expect(rotaDoAviso({route: '/conversa/t1'})).toBeNull()
+  expect(rotaDoAviso(null)).toBeNull()
+})
+
+it('o mock devolve os campos do NotificationOut e as categorias do backend', async ()=>{
+  const res = await fetch(URL_API + '/notifications?limit=50')
+  const dados = await res.json()
+  expect(Object.keys(dados.data[0]).sort()).toEqual(['body', 'category', 'createdAt', 'id', 'readAt', 'referenceId', 'referenceType', 'title', 'type'])
+  dados.data.forEach((n: any)=> expect(['NEGOCIACOES', 'ANUNCIOS', 'CONTA']).toContain(n.category))
+  const anuncios = await (await fetch(URL_API + '/notifications?category=ANUNCIOS')).json()
+  expect(anuncios.data.map((n: any)=> n.id)).toEqual(['n4', 'n7'])
+  const velha = await fetch(URL_API + '/notifications?category=ACCOUNT')
+  expect(velha.status).toBe(422)
 })
 
 it('marca todas como lidas', async ()=>{
@@ -96,11 +138,14 @@ it('marca todas como lidas', async ()=>{
 })
 
 it('filtra por conta', async ()=>{
+  const espiao = jest.spyOn(globalThis, 'fetch')
   await render(<Notificacoes/>)
   await screen.findByText('Nova proposta recebida')
   await fireEvent.press(screen.getByRole('tab', {name: 'Conta'}))
   expect(await screen.findByText('Novo acesso à sua conta')).toBeTruthy()
   expect(screen.queryByText('Nova proposta recebida')).toBeNull()
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('category=CONTA'))).toBe(true)
+  espiao.mockRestore()
 })
 
 it('mostra erro sem internet e tenta de novo', async ()=>{

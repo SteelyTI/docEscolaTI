@@ -2,7 +2,7 @@
 
 [← Mobile](README.md)
 
-O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode mudar quando o grupo decidir. Tudo roda em cima do mock (`src/mock.ts`, `src/mockLeilao.ts` e `src/mockAvisos.ts`) enquanto as rotas do backend não existem. As propostas e a contagem de notificações já seguem o backend da EDTS-411 (`backend/app/api/proposals.py` e `notifications.py`, no `main`).
+O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode mudar quando o grupo decidir. Tudo roda em cima do mock (`src/mock.ts`, `src/mockLeilao.ts` e `src/mockAvisos.ts`) enquanto as rotas do backend não existem. As propostas e as notificações já seguem o backend da EDTS-411 (`backend/app/api/proposals.py` e `notifications.py`, no `main`).
 
 ## Onde foi pesquisado
 
@@ -29,7 +29,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 | 041 Captcha | modal dentro de `app/leilao/[id].tsx` | Desafio de marcar as peças de hardware, com opção de código convencional. Três erros cancelam o lance. |
 | 042 Criar leilão | `app/leilao/criar.tsx` | Sai de "Meus anúncios" (`/leilao/criar?anuncio=...`). Título, lance inicial, incremento, abertura, duração e prorrogação automática. |
 | 043 Leilão | `app/leilao/[id].tsx` | Cronômetro acertado pelo `serverTime`, lance atual, histórico, botões de incremento, aviso de prorrogação e resultado no fim. Escuta o Supabase Realtime e busca de novo a cada evento; sem o canal, busca a cada 5 s. |
-| 002 Notificações | `app/notificacoes.tsx` | Filtros Todas, Negociação, Anúncios e Conta, marcar uma ou todas como lidas e abrir a tela certa ao tocar. |
+| 002 Notificações | `app/notificacoes.tsx` | Filtros Todas, Negociações, Anúncios e Conta (`NEGOCIACOES`, `ANUNCIOS` e `CONTA` na API), marcar uma ou todas como lidas e abrir a tela certa ao tocar, calculada pelo `referenceType` e pelo `referenceId` (`rotaDoAviso` em `src/notificacoes.ts`). |
 | Push | `src/notificacoes.ts` | Pede permissão, pega o token da Expo, registra no backend e abre a tela do `data.url` ao tocar. Só abre rotas de uma lista fixa. Ao sair da conta, apaga o token no backend. O aviso de token novo (`addPushTokenListener`) só registra de novo quando o token do aparelho muda de verdade: o próprio pedido do token dispara esse aviso, e sem essa trava o app ficava registrando em loop (achado testando no Expo Go). A última notificação tocada só abre uma vez por execução do app, para não reabrir a de outra conta depois de trocar de usuário. |
 
 ## Rotas que o app espera x backend
@@ -55,7 +55,7 @@ Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, me
 | 043 | `GET /auctions/{id}` | — | 404 `AUCTION_NOT_FOUND` | Não existe ainda. O app usa `currentPriceCents`, `minNextBidCents`, `antiSniping: {enabled, windowSeconds, extensionSeconds}`, `extensions`, `isSeller`, `isLeading`, `winner` e `serverTime`. |
 | 043 | `GET /auctions/{id}/bids` | `limit`, `cursor` | — | Não existe ainda. |
 | 043 | `POST /auctions/{id}/bids` | `{amountCents, lastSeenBid}`, com `Idempotency-Key` e, quando pedido, `X-Turnstile-Token` | 403 `CAPTCHA_REQUIRED`, 409 `BID_OUTDATED` (com `auction` no corpo), 409 `ALREADY_LEADING`, 409 `AUCTION_ENDED`, 409 `AUCTION_NOT_STARTED`, 422 `BID_TOO_LOW`, 422 `OWN_AUCTION`, 422 `IDEMPOTENCY_KEY_REUSED` | Rota não existe ainda (só aparece como exemplo no teste da EDTS-374). A função `private.place_bid` da migration 0003 já faz o lance, mas devolve `AUCTION_CLOSED` em vez de `AUCTION_ENDED` e também `ELIGIBILITY_FAILED` e `INSUFFICIENT_COINS_OR_FROZEN`, que o app mostra só pelo `detail`. |
-| 002 | `GET /notifications` | `limit`, `category`, `cursor`; `unreadCount` fora do `meta` | — | Existe (EDTS-411, `backend/app/api/notifications.py`). O app já lê o `unreadCount` no lugar certo. Ainda não bate: o backend usa as categorias `NEGOCIACOES`, `ANUNCIOS` e `CONTA` e manda `type`, `referenceType` e `referenceId` em vez de `route`. |
+| 002 | `GET /notifications` | `limit`, `category`, `cursor`; `unreadCount` fora do `meta` | — | Existe (EDTS-411, `backend/app/api/notifications.py`). Bate com o `NotificationOut`: o app e o mock usam as categorias `NEGOCIACOES`, `ANUNCIOS` e `CONTA`, leem `type`, `referenceType` e `referenceId` (não existe mais `route`) e o `unreadCount` fora do `meta`. Categoria fora dessas três dá 422 no mock. |
 | 002 | `POST /notifications/{id}/read` e `POST /notifications/read-all` | `read-all` devolve `{updated}` | 404 `NOT_FOUND` | Existe (EDTS-411, `backend/app/api/notifications.py`). |
 | Push | `POST /notifications/devices` | `{token, platform}` | 422 `VALIDATION_ERROR` | Não existe ainda. Nenhuma tabela guarda o token. |
 | Push | `DELETE /notifications/devices/{token}` | — | — | Não existe ainda. |
@@ -79,6 +79,7 @@ Só registrado aqui, nada foi decidido pelo grupo.
 | Rota do token de push | ADR-25 não define. | `POST /notifications/devices` e `DELETE /notifications/devices/{token}`. Fugi de `/me/devices` porque no mock toda rota `/me/` exige o Bearer antes de qualquer coisa. **Proposta, precisa combinar com o backend.** |
 | Tela antes da permissão | ADR-25: mostrar uma tela explicativa antes de pedir a permissão e instalar o `expo-device`. | Não foi feito: o app pede a permissão direto e não usa o `expo-device`. |
 | Leilão ao vivo | ADR-15: Supabase Realtime na linha de `auctions`. | `src/tempoReal.ts` assina `UPDATE` em `public.auctions` (`id=eq.<leilão>`) e `INSERT` em `public.bids` (`auction_id=eq.<leilão>`). O evento só avisa; o app busca `GET /auctions/{id}` de novo para pegar o estado completo. Com o canal conectado a consulta cai para 30 s, e volta para 5 s se o canal cair ou não estiver configurado. No mock não abre conexão. |
+| Tela ao tocar na notificação | O `NotificationOut` não tem rota, só `referenceType` e `referenceId`. Hoje o backend gera `PROPOSAL`, `ORDER`, `MEETUP`, `CHAT` e `OFFER`, todas na categoria `NEGOCIACOES`. | `PROPOSAL` abre `/propostas` (não tem tela de uma proposta só), `ORDER` abre `/pedidos/{id}`, `MEETUP` abre `/encontro/{id}`, `CHAT` abre `/conversa/{id}` e `OFFER` abre `/detalhes/{id}`. Outro tipo, ou sem referência, só marca como lida. Os avisos de `ANUNCIOS` e `CONTA` do mock (`OFFER_PUBLISHED`, `OFFER_VIEWS` e `NEW_LOGIN`) são exemplo meu, o backend ainda não gera nenhum. O push continua com `data.url`. |
 | Formato da lista | ADR-13: `{data, meta}` em camelCase. EDTS-373: `{items, next_cursor, has_more, limit}` e nomes em português. | Segue a ADR-13. |
 
 ## Auditoria de 01/12
