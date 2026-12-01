@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import Topo from '../../src/Topo'
 import { useRascunho, reais, paraCentavos } from '../../src/RascunhoContext'
-import { URL_API, cabecalhos, lerResposta } from '../../src/api'
+import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 const ENTREGAS = [
@@ -28,7 +28,7 @@ export default function Preco(){
     if(!anuncio.categoria) return
     async function buscarReferencia(){
       try{
-        const res = await fetch(URL_API + '/offers/price-reference?category=' + encodeURIComponent(anuncio.categoria) + '&title=' + encodeURIComponent(anuncio.titulo), {headers: await cabecalhos()})
+        const res = await chamar('/offers/price-reference?category=' + encodeURIComponent(anuncio.categoria) + '&title=' + encodeURIComponent(anuncio.titulo))
         const dados = await lerResposta(res)
         if(ativo && res.ok) setReferencia(dados)
       }catch(e){
