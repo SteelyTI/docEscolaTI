@@ -95,12 +95,18 @@ export default function Fotos(){
     try{
       const ids = []
       for(const f of fotos){
+        if(f.mediaId){
+          ids.push(f.mediaId)
+          continue
+        }
         const form = new FormData()
         form.append('file', {uri: f.uri, name: f.id + '.webp', type: 'image/webp'} as any)
         const res = await fetch(URL_API + '/media', {method: 'POST', headers: await cabecalhos(false), body: form})
         const dados = await lerResposta(res)
         if(!res.ok) throw new Error(dados.detail)
         ids.push(dados.mediaId)
+        const mediaId = dados.mediaId
+        setAnuncio((a: any)=> ({...a, fotos: a.fotos.map((x: any)=> x.id == f.id ? {...x, mediaId: mediaId} : x)}))
       }
 
       let relogio: any

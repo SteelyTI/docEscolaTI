@@ -11,6 +11,7 @@ import { rotasDisputas, resetarDisputas } from './mockDisputas'
 let cenarioScanner = 'AUTO_L5'
 let anuncios: any[] = []
 let contador = 1
+let chavesAnuncio: any = {}
 let fetchOriginal: any = null
 
 export function mudarCenarioScanner(cenario: string){
@@ -219,6 +220,7 @@ export function mudarConta(dados: any){
 }
 
 export function resetarMock(){
+  chavesAnuncio = {}
   anuncios = anunciosIniciais()
   vitrine = vitrineInicial()
   conversas = conversasIniciais()
@@ -433,12 +435,15 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   }
 
   if(metodo == 'POST' && caminho == '/offers'){
+    const chave = cabecalho['Idempotency-Key']
+    if(chave && chavesAnuncio[chave]) return responder(201, chavesAnuncio[chave])
     if(anuncios.filter(a => a.status == 'ATIVA').length >= 20) return erro(422, 'OFFER_LIMIT_REACHED', 'Limite de anúncios atingido', 'Você já tem 20 anúncios ativos.')
     if(temDadoPessoal(body.description || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais na descrição', 'Tire telefone, e-mail ou endereço da descrição.')
     if(body.hazardousMaterial) return erro(422, 'VALIDATION_ERROR', 'Item com risco químico')
     contador++
     const novo = {id: 'novo' + contador, title: body.title, description: body.description, priceCents: body.priceCents, operationalState: body.operationalState, status: 'EM_TRIAGEM', views: 0, chats: 0, openProposals: 0, hasSchedule: false, inAuction: false, neighborhood: body.neighborhood, version: 1}
     anuncios.push(novo)
+    if(chave) chavesAnuncio[chave] = novo
     return responder(201, novo)
   }
 

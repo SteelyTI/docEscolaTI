@@ -84,3 +84,46 @@ it('nao publica item com risco quimico mesmo abrindo a revisao direto', async ()
   await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
   expect(screen.getByText('Faltam dados do anúncio. Volte e preencha as etapas.')).toBeTruthy()
 })
+
+it('tentar de novo depois de cair a rede nao sobe a foto de novo e repete a mesma chave', async ()=>{
+  const original = globalThis.fetch
+  const chaves: string[] = []
+  let fotos = 0
+  let caiu = false
+  globalThis.fetch = jest.fn(async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/media')) fotos++
+    if(String(url).endsWith('/offers')){
+      chaves.push(opcoes.headers['Idempotency-Key'])
+      if(!caiu){
+        caiu = true
+        throw new TypeError('Network request failed')
+      }
+    }
+    return original(url, opcoes)
+  }) as any
+  await render(<RascunhoProvider inicial={{...pronto, aceite: true}}><Revisao/></RascunhoProvider>)
+  await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
+  expect(await screen.findByText('Sem conexão. Seu anúncio continua salvo aqui, tente de novo.')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/anuncios'))
+  expect(fotos).toBe(1)
+  expect(chaves.length).toBe(2)
+  expect(chaves[0]).toBeTruthy()
+  expect(chaves[1]).toBe(chaves[0])
+  globalThis.fetch = original
+})
+
+it('foto que ja subiu no scanner nao sobe de novo na revisao', async ()=>{
+  const original = globalThis.fetch
+  let fotos = 0
+  globalThis.fetch = jest.fn(async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/media')) fotos++
+    return original(url, opcoes)
+  }) as any
+  const comId = {...pronto, aceite: true, fotos: [{...pronto.fotos[0], mediaId: 'm9'}]}
+  await render(<RascunhoProvider inicial={comId}><Revisao/></RascunhoProvider>)
+  await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/anuncios'))
+  expect(fotos).toBe(0)
+  globalThis.fetch = original
+})
