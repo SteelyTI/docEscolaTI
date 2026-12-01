@@ -445,7 +445,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id, pedido: 'o1'}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText(/^Aguardando Lucas M\. confirmar até/)).toBeTruthy()
+    expect(await screen.findByText(/^Aguardando o vendedor confirmar até/)).toBeTruthy()
     expect(screen.getByText('Aguardando vendedor')).toBeTruthy()
     expect(screen.queryByRole('button', {name: 'Confirmar encontro'})).toBeNull()
     expect(screen.queryByRole('button', {name: 'Cheguei'})).toBeNull()
@@ -460,7 +460,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: 'mt1', pedido: 'o5'}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText('Marina C. pediu este encontro')).toBeTruthy()
+    expect(await screen.findByText('O comprador pediu este encontro')).toBeTruthy()
     expect(screen.getByRole('button', {name: 'Recusar encontro'})).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', {name: 'Confirmar encontro'}))
     expect(await screen.findByText('Encontro confirmado. Avisamos o comprador.')).toBeTruthy()
