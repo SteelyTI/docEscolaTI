@@ -10,7 +10,7 @@ let filaRodando: any = Promise.resolve()
 
 export const LIMITE_FILA = 72 * 60 * 60 * 1000
 export const ESPERA_MAXIMA = 5 * 60 * 1000
-const FINAIS = ['QR_EXPIRED', 'QR_SIGNATURE_INVALID', 'QR_ALREADY_USED', 'QR_ORDER_MISMATCH', 'NOT_ORDER_SELLER', 'IDEMPOTENCY_KEY_REUSED']
+const FINAIS = ['QR_EXPIRED', 'QR_SIGNATURE_INVALID', 'QR_ALREADY_USED', 'QR_ORDER_MISMATCH', 'QR_REVOKED', 'QR_NOT_YET_VALID', 'FORBIDDEN', 'IDEMPOTENCY_KEY_REUSED']
 
 export function espera(tentativas: number){
   const base = Math.min(Math.pow(2, tentativas) * 2000, ESPERA_MAXIMA)

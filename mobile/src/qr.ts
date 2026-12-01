@@ -5,8 +5,9 @@ import { foiLido, lerInfo, salvarInfo } from './banco'
 
 export const FOLGA = 120
 export const META_MS = 150
-export const KID_PADRAO = 'k1'
-export const VALIDADE_MAXIMA = 600
+export const TIPO_QR = 'steely-delivery+jwt'
+export const KID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/
+export const VALIDADE_MAXIMA = 24 * 60 * 60
 export const INTERVALO_BUSCA = 60 * 1000
 
 export const MENSAGENS: any = {
@@ -14,7 +15,13 @@ export const MENSAGENS: any = {
   QR_SIGNATURE_INVALID: 'Assinatura inválida. Esse QR não foi gerado pelo Steely ou foi alterado.',
   QR_EXPIRED: 'QR Code expirado. Peça para o comprador abrir o QR de novo.',
   QR_EXPIRED_SERVIDOR: 'O QR venceu antes de a confirmação chegar ao servidor. Peça ao comprador para gerar um novo QR ou use o token presencial com internet.',
-  QR_IAT_FUTURO: 'O horário desse QR está no futuro. Confira a hora do celular e peça para o comprador abrir o QR de novo.',
+  QR_NOT_YET_VALID: 'Esse QR ainda não vale. Ele só abre na janela do encontro; confira o horário combinado e a hora do celular.',
+  QR_REVOKED: 'Esse QR foi trocado por um mais novo. Peça para o comprador abrir o QR de novo.',
+  QR_CODE_INVALID: 'Token presencial errado. Confira os 6 números com o comprador. Depois de 5 erros o token deixa de valer.',
+  MEETUP_NOT_CONFIRMED: 'O QR de entrega só aparece depois que o encontro for confirmado.',
+  MEETUP_WINDOW_CLOSED: 'A janela do encontro terminou. Reagende o encontro para gerar um QR novo.',
+  FORBIDDEN: 'Você não tem permissão para fazer isso neste pedido.',
+  CONFLICT: 'A entrega deste pedido já foi confirmada.',
   QR_VALIDADE_LONGA: 'Esse QR tem validade maior que a permitida. Peça para o comprador abrir o QR de novo.',
   QR_ORDER_MISMATCH: 'Esse QR é de outro pedido. Confira se é o comprador certo.',
   QR_ALREADY_USED: 'Esse QR já foi usado. Cada QR confirma a entrega uma vez só.',
@@ -96,15 +103,15 @@ async function buscarChaveNova(){
   const access = await lerAccess()
   let res: any = null
   try{
-    res = await fetch(URL_API + '/auth/qr-public-key', {headers: access ? {Authorization: 'Bearer ' + access} : {}})
+    res = await fetch(URL_API + '/qr/public-key', {headers: access ? {Authorization: 'Bearer ' + access} : {}})
   }catch(e){
     if(ehErroDeRede(e)) return
     throw e
   }
   const dados = await res.json().catch(()=> ({}))
   if(!res.ok || !dados.publicKey) return
-  const kid = dados.kid || KID_PADRAO
-  if(!/^k\d+$/.test(kid) || chaves[kid]) return
+  const kid = dados.keyId
+  if(!kid || !KID_VALIDO.test(kid) || chaves[kid]) return
   await salvarChavePublica(dados.publicKey, kid)
   chaves[kid] = deBase64(dados.publicKey)
 }
@@ -113,7 +120,7 @@ export async function pegarChave(kid: string){
   if(chaves[kid]) return chaves[kid]
   await carregarGuardadas()
   if(chaves[kid]) return chaves[kid]
-  if(!/^k\d+$/.test(kid)) throw erroQr('QR_KEY_UNKNOWN')
+  if(!KID_VALIDO.test(kid)) throw erroQr('QR_KEY_UNKNOWN')
   if(ultimaBusca && Date.now() - ultimaBusca < INTERVALO_BUSCA) throw erroQr('QR_KEY_UNKNOWN')
   ultimaBusca = Date.now()
   await buscarChaveNova()
@@ -134,24 +141,32 @@ export function lerPartes(token: string){
   }catch(e){
     throw erroQr('QR_FORMATO')
   }
-  if(!cabeca || cabeca.alg != 'EdDSA' || cabeca.typ != 'STY-QR') throw erroQr('QR_FORMATO')
-  if(!dados || dados.v != 1 || !dados.jti || !dados.oid) throw erroQr('QR_FORMATO')
+  if(!cabeca || cabeca.alg != 'EdDSA' || cabeca.typ != TIPO_QR || typeof cabeca.kid != 'string' || !KID_VALIDO.test(cabeca.kid)) throw erroQr('QR_FORMATO')
+  if(!dados || dados.v != 1 || !dados.jti || !dados.orderId) throw erroQr('QR_FORMATO')
   return {partes, cabeca, dados, assinatura}
+}
+
+export async function atualizarChave(){
+  try{
+    await buscarChaveNova()
+  }catch(e){
+    console.warn('chave do QR', e)
+  }
 }
 
 export async function verificarQr(token: string, pedidoId: string, usuarioId: string){
   const inicio = performance.now()
   const {partes, cabeca, dados, assinatura} = lerPartes(token)
   if(assinatura.length != 64) throw erroQr('QR_SIGNATURE_INVALID')
-  const chave = await pegarChave(cabeca.kid || KID_PADRAO)
+  const chave = await pegarChave(cabeca.kid)
   const certo = nacl.sign.detached.verify(textoParaBytes(partes[0] + '.' + partes[1]), assinatura, chave)
   if(!certo) throw erroQr('QR_SIGNATURE_INVALID')
   const agora = Math.floor(Date.now() / 1000)
   if(typeof dados.exp != 'number' || dados.exp + FOLGA < agora) throw erroQr('QR_EXPIRED')
-  if(typeof dados.iat != 'number' || dados.iat - FOLGA > agora) throw erroQr('QR_IAT_FUTURO')
-  if(dados.exp - dados.iat > VALIDADE_MAXIMA) throw erroQr('QR_VALIDADE_LONGA')
-  if(dados.oid != pedidoId) throw erroQr('QR_ORDER_MISMATCH')
-  if(!usuarioId || dados.sid != usuarioId) throw erroQr('NOT_ORDER_SELLER')
+  if(typeof dados.nbf != 'number' || dados.nbf - FOLGA > agora) throw erroQr('QR_NOT_YET_VALID')
+  if(dados.exp - dados.nbf > VALIDADE_MAXIMA) throw erroQr('QR_VALIDADE_LONGA')
+  if(dados.orderId != pedidoId) throw erroQr('QR_ORDER_MISMATCH')
+  if(!usuarioId || dados.sellerId != usuarioId) throw erroQr('NOT_ORDER_SELLER')
   if(await foiLido(dados.jti)) throw erroQr('QR_ALREADY_USED')
   return {dados: dados, ms: performance.now() - inicio}
 }

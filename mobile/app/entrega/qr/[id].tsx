@@ -9,6 +9,7 @@ import { cores, fontes } from '../../../src/cores'
 function relogio(ms: number){
   if(ms < 0) ms = 0
   const s = Math.floor(ms / 1000)
+  if(s >= 3600) return Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min'
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
 }
 
@@ -17,9 +18,15 @@ function pinBonito(pin: string){
   return pin.slice(0, 3) + ' · ' + pin.slice(3)
 }
 
-function Contagem({expiraEm, aoExpirar}: any){
+function hora(iso: string){
+  const d = new Date(iso)
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+}
+
+function Contagem({expiraEm, valeDe, aoExpirar}: any){
   const [agora, setAgora] = useState(Date.now())
   const restante = new Date(expiraEm).getTime() - agora
+  const antes = valeDe && new Date(valeDe).getTime() > agora
 
   useEffect(()=>{
     const t = setInterval(()=> setAgora(Date.now()), 1000)
@@ -34,7 +41,7 @@ function Contagem({expiraEm, aoExpirar}: any){
   return (
     <View style={styles.linha}>
       <Ionicons name="time-outline" size={16} color={cores.verde}/>
-      <Text style={styles.contagem}>Vale por {relogio(restante)}</Text>
+      <Text style={styles.contagem}>{antes ? 'Vale das ' + hora(valeDe) + ' às ' + hora(expiraEm) : 'Vale por ' + relogio(restante)}</Text>
     </View>
   )
 }
@@ -134,7 +141,7 @@ export default function MeuQr(){
           {expirou ? (
             <Text style={styles.erro} accessibilityLiveRegion="polite">QR expirado. Gere um novo para o vendedor ler.</Text>
           ) : (
-            <Contagem key={qr.jti} expiraEm={qr.expiresAt} aoExpirar={()=> setExpirou(true)}/>
+            <Contagem key={qr.jti} expiraEm={qr.expiresAt} valeDe={qr.validFrom} aoExpirar={()=> setExpirou(true)}/>
           )}
         </View>
 

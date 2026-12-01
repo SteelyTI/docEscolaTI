@@ -5,7 +5,7 @@ import MeuQr from '../app/entrega/qr/[id]'
 import Scanner from '../app/entrega/scanner/[id]'
 import ConfirmarEntrega from '../app/entrega/confirmar/[id]'
 import { resetarMock } from '../src/mock'
-import { rotasEntrega, emitirToken, chavePublica } from '../src/mockEntrega'
+import { rotasEntrega, emitirToken, chavePublica, KID_MOCK } from '../src/mockEntrega'
 import { pegarPedido } from '../src/mockPedidos'
 import { esquecerChave } from '../src/qr'
 import { enviarFila } from '../src/sincronizar'
@@ -92,7 +92,7 @@ beforeEach(async ()=>{
   esquecerChave()
   await zerarBanco()
   await salvarTokens('access-mock-1', 'refresh-mock-1')
-  await salvarChavePublica(chavePublica())
+  await salvarChavePublica(chavePublica(), KID_MOCK)
 })
 
 afterEach(()=>{
@@ -138,7 +138,7 @@ describe('Meu QR de entrega (comprador)', ()=>{
     mockParams = {id: 'o1'}
     const tela = await render(<MeuQr/>)
     expect(await screen.findByTestId('qrcode')).toBeTruthy()
-    expect(screen.getByText(/Vale por (09|10):/)).toBeTruthy()
+    expect(screen.getByText(/Vale por (59:|1 h)/)).toBeTruthy()
     expect(screen.getByText('849 · 210')).toBeTruthy()
     expect(screen.getByText(/Não mande print/)).toBeTruthy()
     expect(screen.getByText(/brilho da tela/)).toBeTruthy()
@@ -148,7 +148,7 @@ describe('Meu QR de entrega (comprador)', ()=>{
   it('vendedor nao gera QR do proprio pedido', async ()=>{
     mockParams = {id: 'o5'}
     const tela = await render(<MeuQr/>)
-    expect(await screen.findByText('Só o comprador gera o QR de entrega.')).toBeTruthy()
+    expect(await screen.findByText('Só o comprador gera o QR Code da entrega.')).toBeTruthy()
     expect(screen.getByRole('button', {name: 'Tentar de novo'})).toBeTruthy()
     await tela.unmount()
   })
@@ -322,6 +322,7 @@ describe('Confirmar entrega 026', ()=>{
   })
 
   it('token presencial digitado confirma online', async ()=>{
+    emitirToken('o5')
     mockParams = {id: 'o5'}
     const tela = await render(<ConfirmarEntrega/>)
     await fireEvent.changeText(await screen.findByLabelText('Token presencial'), '849210')

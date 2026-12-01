@@ -3,7 +3,7 @@ import { URL_API, chamar, lerResposta, renovarToken, quandoExpirar } from './api
 import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica } from './secureStorage'
 import { limparAparelho } from './limpeza'
 import { ligarSincronizacao, sincronizar } from './sincronizar'
-import { KID_PADRAO } from './qr'
+import { atualizarChave } from './qr'
 import { esquecerEnvios } from './video'
 import { esquecerTempoReal } from './tempoReal'
 
@@ -65,13 +65,14 @@ export function SessaoProvider({children}: any){
 
   async function entrar(dados: any){
     await salvarTokens(dados.accessToken, dados.refreshToken)
-    if(dados.qrPublicKey){
+    if(dados.qrPublicKey && dados.qrKeyId){
       try{
-        await salvarChavePublica(dados.qrPublicKey, dados.qrKeyId || KID_PADRAO)
+        await salvarChavePublica(dados.qrPublicKey, dados.qrKeyId)
       }catch(e: any){
         alert('Não deu para guardar a chave do QR de entrega (' + e.message + '). Para ler o QR sem internet, entre de novo com internet.')
       }
     }
+    atualizarChave()
     setUsuario(dados.user)
   }
 
