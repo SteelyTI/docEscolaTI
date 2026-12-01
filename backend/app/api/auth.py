@@ -178,6 +178,22 @@ async def login(
 
 
 @router.post(
+    "/reactivate", response_model=LoginOut, response_model_exclude_unset=True,
+    summary="Cancela a exclusão da conta dentro da carência e entra",
+    description="Mesma conferência do login (e-mail ou CPF e senha). Só vale para conta em "
+    "exclusão que ainda está nos 30 dias; o login dessa conta responde "
+    "`403 ACCOUNT_IN_GRACE_PERIOD` com `effectiveAt`.",
+)
+async def reactivate(
+    body: LoginBody, request: Request, response: Response, auth: Auth, captcha: Captcha = None
+) -> LoginOut:
+    signed = await auth.reactivate(
+        body.identifier, body.password, captcha, _client_ip(request), current_correlation_id()
+    )
+    return LoginOut(status="AUTHENTICATED", **_start_session(request, response, signed))
+
+
+@router.post(
     "/refresh", response_model=SessionOut, response_model_exclude_unset=True,
     summary="Renova a sessão (cookie no navegador, `refreshToken` no corpo no app)",
 )

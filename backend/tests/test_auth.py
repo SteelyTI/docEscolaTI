@@ -423,3 +423,85 @@ def test_navegador_nunca_recebe_o_token_de_renovacao_no_corpo(local):
     renovado = client.post(f"{AUTH}/refresh", json={"refreshToken": token})
     assert renovado.status_code == 200
     assert "refresh" not in json.dumps(renovado.json()) and "set-cookie" in renovado.headers
+
+
+# ---------- conta em exclusão: aviso no login e reativação ----------
+
+def _em_carencia(client, accounts, dias=10):
+    """Cadastra a conta e a põe na carência de exclusão, como `request_account_deletion` faz."""
+    from datetime import UTC, datetime, timedelta
+
+    _criar(client)
+    user_id = next(iter(accounts.profiles))
+    atual = accounts.profiles[user_id]
+    fim = datetime.now(UTC) + timedelta(days=dias)
+    accounts.profiles[user_id] = AccountProfile(
+        atual.display_name, atual.avatar_url, "PENDING_DELETION", fim
+    )
+    return user_id, fim
+
+
+def test_login_de_conta_em_exclusao_avisa_quando_a_exclusao_vale(local):
+    client, _, accounts = local
+    _, fim = _em_carencia(client, accounts)
+
+    resposta = _entrar(client)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (403, "ACCOUNT_IN_GRACE_PERIOD")
+    assert resposta.json()["effectiveAt"] == fim.isoformat()
+
+
+def test_reativar_cancela_a_exclusao_e_entra(local):
+    client, _, accounts = local
+    user_id, _ = _em_carencia(client, accounts)
+
+    resposta = client.post(f"{AUTH}/reactivate", json={"identifier": "pessoa@exemplo.com", "password": SENHA})
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["status"] == "AUTHENTICATED" and "set-cookie" in resposta.headers
+    assert accounts.profiles[user_id].status == "ACTIVE"
+    assert _entrar(client).status_code == 200  # o login volta a funcionar
+
+
+def test_reativar_pelo_app_devolve_o_token_de_renovacao(local):
+    client, _, accounts = local
+    _em_carencia(client, accounts)
+
+    resposta = _app_client(client).post(
+        f"{AUTH}/reactivate", json={"identifier": CPF, "password": SENHA}
+    )
+
+    assert resposta.status_code == 200 and resposta.json()["refreshToken"].startswith("refresh-")
+
+
+def test_reativar_com_senha_errada_nao_reativa(local):
+    client, _, accounts = local
+    user_id, _ = _em_carencia(client, accounts)
+
+    resposta = client.post(
+        f"{AUTH}/reactivate", json={"identifier": "pessoa@exemplo.com", "password": "errada"}
+    )
+
+    assert (resposta.status_code, resposta.json()["code"]) == (401, "INVALID_CREDENTIALS")
+    assert accounts.profiles[user_id].status == "PENDING_DELETION"
+
+
+def test_reativar_conta_ativa_so_entra(local):
+    client, _, accounts = local
+    _criar(client)
+
+    resposta = client.post(f"{AUTH}/reactivate", json={"identifier": "pessoa@exemplo.com", "password": SENHA})
+
+    assert resposta.status_code == 200 and next(iter(accounts.profiles.values())).status == "ACTIVE"
+
+
+def test_reativar_conta_suspensa_e_recusado(local):
+    client, _, accounts = local
+    _criar(client)
+    user_id = next(iter(accounts.profiles))
+    atual = accounts.profiles[user_id]
+    accounts.profiles[user_id] = AccountProfile(atual.display_name, atual.avatar_url, "SUSPENDED")
+
+    resposta = client.post(f"{AUTH}/reactivate", json={"identifier": "pessoa@exemplo.com", "password": SENHA})
+
+    assert (resposta.status_code, resposta.json()["code"]) == (403, "ACCOUNT_SUSPENDED")
