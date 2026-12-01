@@ -1,6 +1,125 @@
 {
   "components": {
     "schemas": {
+      "ArbitrationDecisionOut": {
+        "properties": {
+          "amountCents": {
+            "title": "Amountcents",
+            "type": "integer"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "title": "Decidedat",
+            "type": "string"
+          },
+          "decisionType": {
+            "$ref": "#/components/schemas/ArbitrationDecisionType"
+          },
+          "disputeId": {
+            "title": "Disputeid",
+            "type": "string"
+          },
+          "escalationLevel": {
+            "title": "Escalationlevel",
+            "type": "integer"
+          },
+          "finalized": {
+            "title": "Finalized",
+            "type": "boolean"
+          },
+          "finalizedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalizedat"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "moderator1Id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderator1Id"
+          },
+          "moderator2Id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderator2Id"
+          },
+          "orderId": {
+            "title": "Orderid",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ArbitrationOutcome"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requiresDualApproval": {
+            "title": "Requiresdualapproval",
+            "type": "boolean"
+          },
+          "rubricCriteria": {
+            "additionalProperties": true,
+            "title": "Rubriccriteria",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "disputeId",
+          "orderId",
+          "decisionType",
+          "outcome",
+          "amountCents",
+          "reason",
+          "rubricCriteria",
+          "requiresDualApproval",
+          "escalationLevel",
+          "moderator1Id",
+          "finalized",
+          "decidedAt"
+        ],
+        "title": "ArbitrationDecisionOut",
+        "type": "object"
+      },
+      "ArbitrationDecisionType": {
+        "enum": [
+          "REVELIA",
+          "MODERADOR"
+        ],
+        "title": "ArbitrationDecisionType",
+        "type": "string"
+      },
+      "ArbitrationOutcome": {
+        "enum": [
+          "REFUND_BUYER",
+          "RELEASE_SELLER"
+        ],
+        "title": "ArbitrationOutcome",
+        "type": "string"
+      },
       "ChatIn": {
         "additionalProperties": false,
         "properties": {
@@ -338,6 +457,187 @@
         "title": "CoinLots",
         "type": "object"
       },
+      "ComplaintDecisionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "procedente": {
+            "title": "Procedente",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "procedente",
+          "motivo"
+        ],
+        "title": "ComplaintDecisionIn",
+        "type": "object"
+      },
+      "ComplaintIn": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Description",
+            "type": "string"
+          },
+          "evidenceUrls": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Evidenceurls",
+            "type": "array"
+          },
+          "orderId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orderid"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ComplaintReason"
+          },
+          "reportedUserId": {
+            "title": "Reporteduserid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reportedUserId",
+          "reason",
+          "description"
+        ],
+        "title": "ComplaintIn",
+        "type": "object"
+      },
+      "ComplaintOut": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "evidenceUrls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidenceurls",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "moderatorId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderatorid"
+          },
+          "orderId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orderid"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ComplaintReason"
+          },
+          "reportedUserId": {
+            "title": "Reporteduserid",
+            "type": "string"
+          },
+          "reporterId": {
+            "title": "Reporterid",
+            "type": "string"
+          },
+          "resolutionNotes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolutionnotes"
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolvedat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ComplaintStatus"
+          }
+        },
+        "required": [
+          "id",
+          "reporterId",
+          "reportedUserId",
+          "reason",
+          "description",
+          "createdAt",
+          "evidenceUrls",
+          "status"
+        ],
+        "title": "ComplaintOut",
+        "type": "object"
+      },
+      "ComplaintReason": {
+        "enum": [
+          "ANUNCIO_FALSO",
+          "GOLPE",
+          "CONDUTA_INADEQUADA",
+          "SPAM",
+          "OUTRO"
+        ],
+        "title": "ComplaintReason",
+        "type": "string"
+      },
+      "ComplaintStatus": {
+        "enum": [
+          "ABERTA",
+          "EM_ANALISE",
+          "PROCEDENTE",
+          "IMPROCEDENTE"
+        ],
+        "title": "ComplaintStatus",
+        "type": "string"
+      },
       "CounterIn": {
         "additionalProperties": false,
         "properties": {
@@ -405,6 +705,31 @@
           "address"
         ],
         "title": "CustomPlaceIn",
+        "type": "object"
+      },
+      "DecisionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ArbitrationOutcome"
+          },
+          "rubrica": {
+            "additionalProperties": true,
+            "title": "Rubrica",
+            "type": "object"
+          }
+        },
+        "required": [
+          "outcome",
+          "motivo"
+        ],
+        "title": "DecisionIn",
         "type": "object"
       },
       "DeliveryIn": {
@@ -518,6 +843,159 @@
           "CARTAO_SANDBOX"
         ],
         "title": "DepositMethod",
+        "type": "string"
+      },
+      "DisputeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "descricao": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Descricao",
+            "type": "string"
+          },
+          "orderId": {
+            "title": "Orderid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "descricao"
+        ],
+        "title": "DisputeIn",
+        "type": "object"
+      },
+      "DisputeOut": {
+        "properties": {
+          "buyerId": {
+            "title": "Buyerid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "escalationLevel": {
+            "title": "Escalationlevel",
+            "type": "integer"
+          },
+          "escalationRequestDeadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalationrequestdeadline"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "openedBy": {
+            "title": "Openedby",
+            "type": "string"
+          },
+          "orderId": {
+            "title": "Orderid",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DisputeReason"
+          },
+          "resolutionNotes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolutionnotes"
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolvedat"
+          },
+          "responseDeadline": {
+            "format": "date-time",
+            "title": "Responsedeadline",
+            "type": "string"
+          },
+          "sellerId": {
+            "title": "Sellerid",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DisputeStatus"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "buyerId",
+          "sellerId",
+          "openedBy",
+          "reason",
+          "description",
+          "status",
+          "escalationLevel",
+          "createdAt",
+          "responseDeadline"
+        ],
+        "title": "DisputeOut",
+        "type": "object"
+      },
+      "DisputeReason": {
+        "description": "Duas portas de entrada para a mesma mesa de arbitragem (ADR-06).",
+        "enum": [
+          "DEVOLUCAO",
+          "RECLAMACAO"
+        ],
+        "title": "DisputeReason",
+        "type": "string"
+      },
+      "DisputeStatus": {
+        "enum": [
+          "ABERTA",
+          "EM_MEDIACAO",
+          "EM_ANALISE_TECNICA",
+          "AGUARDANDO_DUPLA_APROVACAO",
+          "RESOLVIDA_COMPRADOR",
+          "RESOLVIDA_VENDEDOR",
+          "ENCERRADA"
+        ],
+        "title": "DisputeStatus",
         "type": "string"
       },
       "EntryCategory": {
@@ -659,6 +1137,7 @@
           "SERVICE_DISCOUNT",
           "CASHBACK_HOLD",
           "CASHBACK_RELEASE",
+          "CASHBACK_CANCEL",
           "DEBIT_EXPIRATION"
         ],
         "title": "EntryType",
@@ -666,7 +1145,9 @@
       },
       "EscrowFinalType": {
         "enum": [
-          "LIBERACAO_AUTOMATICA"
+          "LIBERACAO_AUTOMATICA",
+          "LIBERACAO_ANTECIPADA",
+          "ESTORNO"
         ],
         "title": "EscrowFinalType",
         "type": "string"
@@ -1396,7 +1877,8 @@
         "enum": [
           "AWAITING_MEETUP",
           "IN_CUSTODY",
-          "COMPLETED"
+          "COMPLETED",
+          "REFUNDED"
         ],
         "title": "OrderStatus",
         "type": "string"
@@ -1912,6 +2394,229 @@
         "title": "SafePoints",
         "type": "object"
       },
+      "SanctionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "diasSuspensao": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diassuspensao"
+          },
+          "motivo": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/SanctionType"
+          }
+        },
+        "required": [
+          "tipo",
+          "motivo"
+        ],
+        "title": "SanctionIn",
+        "type": "object"
+      },
+      "SanctionOut": {
+        "properties": {
+          "appliedAt": {
+            "format": "date-time",
+            "title": "Appliedat",
+            "type": "string"
+          },
+          "complaintId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complaintid"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "finalized": {
+            "title": "Finalized",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "moderator1Id": {
+            "title": "Moderator1Id",
+            "type": "string"
+          },
+          "moderator2Id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderator2Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requiresDualApproval": {
+            "title": "Requiresdualapproval",
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SanctionType"
+          },
+          "userId": {
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "type",
+          "reason",
+          "moderator1Id",
+          "appliedAt",
+          "requiresDualApproval",
+          "finalized"
+        ],
+        "title": "SanctionOut",
+        "type": "object"
+      },
+      "SanctionType": {
+        "description": "Mesmos valores de `public.sanction_type` (migração 0001).",
+        "enum": [
+          "WARNING",
+          "TEMP_SUSPENSION",
+          "PERMANENT_BAN"
+        ],
+        "title": "SanctionType",
+        "type": "string"
+      },
+      "TechnicalReportIn": {
+        "additionalProperties": false,
+        "description": "Campos vazios chegam ao serviço, que devolve `422 EVIDENCE_INCOMPLETE` (STY031-RN03)\nem vez de um erro de validação genérico, para orientar o comprador a complementar.",
+        "properties": {
+          "photoUrls": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Photourls",
+            "type": "array"
+          },
+          "relato": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Relato",
+            "type": "string"
+          },
+          "serialNumberInformed": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Serialnumberinformed",
+            "type": "string"
+          },
+          "videoUrl": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Videourl",
+            "type": "string"
+          }
+        },
+        "title": "TechnicalReportIn",
+        "type": "object"
+      },
+      "TechnicalReportOut": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "disputeId": {
+            "title": "Disputeid",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "photoUrls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Photourls",
+            "type": "array"
+          },
+          "relato": {
+            "title": "Relato",
+            "type": "string"
+          },
+          "serialNumberInformed": {
+            "title": "Serialnumberinformed",
+            "type": "string"
+          },
+          "serialNumberMatches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialnumbermatches"
+          },
+          "submittedBy": {
+            "title": "Submittedby",
+            "type": "string"
+          },
+          "videoUrl": {
+            "title": "Videourl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "disputeId",
+          "submittedBy",
+          "relato",
+          "videoUrl",
+          "serialNumberInformed",
+          "serialNumberMatches",
+          "photoUrls",
+          "createdAt"
+        ],
+        "title": "TechnicalReportOut",
+        "type": "object"
+      },
       "TimelineOut": {
         "properties": {
           "at": {
@@ -2017,6 +2722,370 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/arbitragem/disputas/{dispute_id}": {
+      "get": {
+        "operationId": "get_decisao_api_v1_arbitragem_disputas__dispute_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dispute_id",
+            "required": true,
+            "schema": {
+              "title": "Dispute Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ArbitrationDecisionOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Decisao Api V1 Arbitragem Disputas  Dispute Id  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Status da decisão e das aprovações da disputa",
+        "tags": [
+          "arbitragem"
+        ]
+      }
+    },
+    "/api/v1/arbitragem/disputas/{dispute_id}/decisoes": {
+      "post": {
+        "operationId": "decidir_api_v1_arbitragem_disputas__dispute_id__decisoes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dispute_id",
+            "required": true,
+            "schema": {
+              "title": "Dispute Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArbitrationDecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registra a decisão ou a 2ª aprovação (estorno/alto valor exigem dois moderadores)",
+        "tags": [
+          "arbitragem"
+        ]
+      }
+    },
+    "/api/v1/arbitragem/fila": {
+      "get": {
+        "operationId": "fila_api_v1_arbitragem_fila_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DisputeOut"
+                  },
+                  "title": "Response Fila Api V1 Arbitragem Fila Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fila de disputas pendentes de decisão (mesa de arbitragem)",
+        "tags": [
+          "arbitragem"
+        ]
+      }
+    },
     "/api/v1/chats": {
       "get": {
         "operationId": "list_chats_api_v1_chats_get",
@@ -2892,6 +3961,1593 @@
         "summary": "Resumo do pagamento",
         "tags": [
           "pedidos"
+        ]
+      }
+    },
+    "/api/v1/denuncias": {
+      "get": {
+        "operationId": "listar_denuncias_api_v1_denuncias_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ComplaintOut"
+                  },
+                  "title": "Response Listar Denuncias Api V1 Denuncias Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Minhas denúncias enviadas",
+        "tags": [
+          "denuncias"
+        ]
+      },
+      "post": {
+        "operationId": "abrir_denuncia_api_v1_denuncias_post",
+        "parameters": [
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Denuncia outro usuário (conduta, golpe ou anúncio falso)",
+        "tags": [
+          "denuncias"
+        ]
+      }
+    },
+    "/api/v1/denuncias/fila": {
+      "get": {
+        "operationId": "fila_denuncias_api_v1_denuncias_fila_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ComplaintOut"
+                  },
+                  "title": "Response Fila Denuncias Api V1 Denuncias Fila Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fila de moderação de denúncias",
+        "tags": [
+          "denuncias"
+        ]
+      }
+    },
+    "/api/v1/denuncias/{complaint_id}": {
+      "get": {
+        "operationId": "get_denuncia_api_v1_denuncias__complaint_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "complaint_id",
+            "required": true,
+            "schema": {
+              "title": "Complaint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhe da denúncia",
+        "tags": [
+          "denuncias"
+        ]
+      }
+    },
+    "/api/v1/denuncias/{complaint_id}/decisao": {
+      "post": {
+        "operationId": "decidir_denuncia_api_v1_denuncias__complaint_id__decisao_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "complaint_id",
+            "required": true,
+            "schema": {
+              "title": "Complaint Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Julga a denúncia procedente ou improcedente",
+        "tags": [
+          "denuncias"
+        ]
+      }
+    },
+    "/api/v1/denuncias/{complaint_id}/sancao": {
+      "post": {
+        "operationId": "sancionar_api_v1_denuncias__complaint_id__sancao_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "complaint_id",
+            "required": true,
+            "schema": {
+              "title": "Complaint Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SanctionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SanctionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Aplica sanção; banimento definitivo exige dois moderadores (STY050-RN03)",
+        "tags": [
+          "denuncias"
+        ]
+      }
+    },
+    "/api/v1/disputas": {
+      "get": {
+        "operationId": "listar_disputas_api_v1_disputas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DisputeStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DisputeOut"
+                  },
+                  "title": "Response Listar Disputas Api V1 Disputas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Minhas garantias e disputas (acompanhamento)",
+        "tags": [
+          "garantia-disputas"
+        ]
+      },
+      "post": {
+        "operationId": "abrir_disputa_api_v1_disputas_post",
+        "parameters": [
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Abre reclamação formal; pausa a liberação do escrow (ADR-03, ADR-06)",
+        "tags": [
+          "garantia-disputas"
+        ]
+      }
+    },
+    "/api/v1/disputas/{dispute_id}": {
+      "get": {
+        "operationId": "get_disputa_api_v1_disputas__dispute_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dispute_id",
+            "required": true,
+            "schema": {
+              "title": "Dispute Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhe e acompanhamento da garantia/disputa",
+        "tags": [
+          "garantia-disputas"
+        ]
+      }
+    },
+    "/api/v1/disputas/{dispute_id}/escalonar": {
+      "post": {
+        "operationId": "escalonar_disputa_api_v1_disputas__dispute_id__escalonar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dispute_id",
+            "required": true,
+            "schema": {
+              "title": "Dispute Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pede escalamento ao segundo nível de atendimento (STY034, PRM-33)",
+        "tags": [
+          "garantia-disputas"
+        ]
+      }
+    },
+    "/api/v1/disputas/{dispute_id}/laudos": {
+      "get": {
+        "operationId": "listar_laudos_api_v1_disputas__dispute_id__laudos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dispute_id",
+            "required": true,
+            "schema": {
+              "title": "Dispute Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TechnicalReportOut"
+                  },
+                  "title": "Response Listar Laudos Api V1 Disputas  Dispute Id  Laudos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lista os laudos técnicos anexados à disputa",
+        "tags": [
+          "garantia-disputas"
+        ]
+      },
+      "post": {
+        "operationId": "submeter_laudo_api_v1_disputas__dispute_id__laudos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dispute_id",
+            "required": true,
+            "schema": {
+              "title": "Dispute Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TechnicalReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TechnicalReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submete laudo técnico: relato, vídeo e número de série (STY031-RN03)",
+        "tags": [
+          "garantia-disputas"
+        ]
+      }
+    },
+    "/api/v1/garantia/solicitacoes": {
+      "post": {
+        "operationId": "abrir_garantia_api_v1_garantia_solicitacoes_post",
+        "parameters": [
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Solicita garantia/devolução dentro da janela de 7 dias (ADR-03, PRM-29)",
+        "tags": [
+          "garantia-disputas"
         ]
       }
     },

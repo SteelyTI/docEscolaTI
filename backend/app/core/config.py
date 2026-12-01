@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     qr_manual_max_attempts: int = Field(default=5, ge=1)
     offline_sync_hours: int = Field(default=72, ge=0)  # ADR-23
 
+    # Garantia, disputa e arbitragem (ADR-06; PRM-29 a PRM-34)
+    dispute_response_days: int = Field(default=3, ge=1)  # PRM-30: prazo do vendedor para responder
+    dispute_mediation_days: int = Field(default=3, ge=1)  # PRM-31: mediação direta
+    dispute_defense_days: int = Field(default=5, ge=1)  # PRM-32: prazo de defesa
+    dispute_escalation_request_days: int = Field(default=10, ge=1)  # PRM-33: pedir escalamento
+    arbitration_dual_approval_threshold_cents: int = Field(default=50_000, ge=0)  # R$ 500,00
+    temp_suspension_default_days: int = Field(default=30, ge=1)  # STY050
+
     # Anúncios fictícios para testar localmente (ignorado fora de `local`)
     demo_seed: bool = False
 

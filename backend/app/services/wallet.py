@@ -160,6 +160,31 @@ class WalletService:
             available=order.amount_cents, locked=-order.amount_cents, reference=reference,
         )
 
+    def refund_purchase(self, order: Order) -> None:
+        """Estorno por decisão da mesa de arbitragem ou revelia (ADR-06): o valor retido
+        volta ao saldo disponível do comprador; o vendedor não recebe nada."""
+        reference = ("ORDER", order.id)
+        self._record(
+            order.buyer_id, Currency.BRL, EntryType.PURCHASE_RELEASE,
+            f"Compra {order.number} estornada por decisão de disputa",
+            available=order.paid_cents, locked=-order.paid_cents, reference=reference,
+        )
+        self._record(
+            order.seller_id, Currency.BRL, EntryType.SALE_RELEASE,
+            f"Venda {order.number} estornada por decisão de disputa",
+            locked=-order.amount_cents, reference=reference,
+        )
+
+    def cancel_cashback(self, order: Order) -> None:
+        """O cashback bloqueado na entrega (STY028-RN04) não é liberado em caso de estorno."""
+        if order.cashback_coins <= 0:
+            return
+        self._record(
+            order.buyer_id, Currency.COINS, EntryType.CASHBACK_CANCEL,
+            f"Cashback da compra {order.number} cancelado por estorno de disputa",
+            pending=-order.cashback_coins, reference=("ORDER", order.id),
+        )
+
     # ---------- moedas (ADR-10) ----------
 
     def _remaining_cap(self, user_id: str) -> int:

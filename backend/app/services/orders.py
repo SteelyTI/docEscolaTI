@@ -232,3 +232,53 @@ class OrderService:
                 f"A garantia do pedido {order.number} terminou.",
                 reference=("ORDER", order.id),
             )
+
+    def resolve_release_early(self, order: Order) -> None:
+        """Decisão da mesa de arbitragem favorável ao vendedor (ADR-06): libera a custódia
+        antes do fim da garantia de 7 dias. Idempotente: sem efeito se já não estiver retido."""
+        escrow = self.escrow(order)
+        if escrow.status is not EscrowStatus.RETIDO:
+            return
+        now = self.ctx.now()
+        self.gateway.release(escrow.gateway_transaction_id)
+        self.wallet.release_sale(order)
+        self.wallet.release_cashback(order)
+        escrow.status = EscrowStatus.LIBERADO
+        escrow.custody_release_status = CustodyReleaseStatus.LIBERADO_GATEWAY
+        escrow.finalized_at = now
+        escrow.final_type = EscrowFinalType.LIBERACAO_ANTECIPADA
+        order.status = OrderStatus.COMPLETED
+        order.completed_at = now
+        order.has_open_dispute = False
+        self.offers.get(order.offer_id).status = OfferStatus.FINALIZADA
+        self.add_event(order, "ESCROW_RELEASED_EARLY", "Valor liberado por decisão da mesa de arbitragem")
+        self.notifications.notify(
+            order.seller_id, "DISPUTE_RESOLVED", "Disputa decidida a seu favor",
+            f"O valor do pedido {order.number} já está no seu saldo.",
+            reference=("ORDER", order.id),
+        )
+
+    def resolve_refund(self, order: Order) -> None:
+        """Decisão da mesa de arbitragem (ou revelia do vendedor) favorável ao comprador
+        (ADR-06): estorna a custódia. Idempotente: sem efeito se já não estiver retido."""
+        escrow = self.escrow(order)
+        if escrow.status is not EscrowStatus.RETIDO:
+            return
+        now = self.ctx.now()
+        self.gateway.refund(escrow.gateway_transaction_id)
+        self.wallet.refund_purchase(order)
+        self.wallet.cancel_cashback(order)
+        escrow.status = EscrowStatus.ESTORNADO
+        escrow.custody_release_status = CustodyReleaseStatus.ESTORNADO_GATEWAY
+        escrow.finalized_at = now
+        escrow.final_type = EscrowFinalType.ESTORNO
+        order.status = OrderStatus.REFUNDED
+        order.completed_at = now
+        order.has_open_dispute = False
+        self.offers.get(order.offer_id).status = OfferStatus.FINALIZADA
+        self.add_event(order, "ESCROW_REFUNDED", "Valor estornado ao comprador por decisão de disputa")
+        self.notifications.notify(
+            order.buyer_id, "DISPUTE_RESOLVED", "Disputa decidida a seu favor",
+            f"O valor do pedido {order.number} foi estornado para o seu saldo.",
+            reference=("ORDER", order.id),
+        )

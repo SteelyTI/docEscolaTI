@@ -9,9 +9,12 @@ import itertools
 import uuid
 
 from app.domain.models import (
+    ArbitrationDecision,
     ChatMessage,
     ChatThread,
     CoinLot,
+    Complaint,
+    Dispute,
     Escrow,
     LedgerEntry,
     Meetup,
@@ -20,6 +23,8 @@ from app.domain.models import (
     Order,
     Proposal,
     QrCode,
+    Sanction,
+    TechnicalReport,
     Wallet,
 )
 
@@ -38,6 +43,11 @@ class MemoryStore:
         self.meetups: dict[str, Meetup] = {}
         self.qr_codes: dict[str, QrCode] = {}  # chave: jti
         self.notifications: list[Notification] = []
+        self.disputes: dict[str, Dispute] = {}
+        self.technical_reports: list[TechnicalReport] = []
+        self.arbitration_decisions: dict[str, ArbitrationDecision] = {}  # chave: dispute_id
+        self.complaints: dict[str, Complaint] = {}
+        self.sanctions: list[Sanction] = []
         self._seq = itertools.count(1)
         self._order_number = itertools.count(1001)
 

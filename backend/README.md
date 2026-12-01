@@ -90,6 +90,24 @@ Caminhos sob `/api/v1`. 🔑 exige `Idempotency-Key`.
 
 Fluxo: proposta aceita (ou compra direta) → checkout no gateway retém o valor → encontro confirmado → comprador gera o QR → vendedor lê → 7 dias de custódia → liberação.
 
+## Garantia, disputa, arbitragem e denúncias (EDTS-446)
+
+Subtarefa de EDTS-446. Caminhos sob `/api/v1`. 🔑 exige `Idempotency-Key`. 🛡️ exige papel `moderador` no JWT.
+
+| Telas | Rotas |
+|---|---|
+| 031 Garantia | 🔑 `POST /garantia/solicitacoes` · `GET /disputas` · `GET /disputas/{id}` |
+| 033-035 Disputa | 🔑 `POST /disputas` · 🔑 `POST /disputas/{id}/escalonar` |
+| Laudo técnico | 🔑 `POST /disputas/{id}/laudos` · `GET /disputas/{id}/laudos` |
+| Mesa de arbitragem | 🛡️ `GET /arbitragem/fila` · 🔑🛡️ `POST /arbitragem/disputas/{id}/decisoes` · 🛡️ `GET /arbitragem/disputas/{id}` |
+| Denúncias e sanções | 🔑 `POST /denuncias` · `GET /denuncias` · `GET /denuncias/{id}` · 🛡️ `GET /denuncias/fila` · 🔑🛡️ `POST /denuncias/{id}/decisao`, `/sancao` |
+
+- **Garantia (ADR-03, PRM-29):** o comprador tem 7 dias da entrega (`order.deliveredAt`) para pedir devolução; fora da janela, `422 DISPUTE_WINDOW_EXPIRED`. Abrir garantia ou disputa marca `order.hasOpenDispute`, que pausa `release_due` (a liberação automática do escrow) até a decisão.
+- **Laudo técnico (STY031-RN03):** relato, vídeo e número de série são obrigatórios; faltando algum, `422 EVIDENCE_INCOMPLETE` em vez de validação genérica, para orientar o comprador a complementar. `serialNumberMatches` compara com o número de série do anúncio (`null` se o anúncio não declarou um).
+- **Arbitragem (ADR-06):** `REFUND_BUYER` ou pedidos com valor acima de R$ 500,00 (`arbitration_dual_approval_threshold_cents`) exigem dois moderadores distintos — a 1ª chamada devolve `finalized: false` e `403 DISTINCT_SECOND_MODERATOR_REQUIRED` se o 2º aprovador repetir o 1º. Vendedor sem resposta em 3 dias (PRM-30) é decidido por revelia, automaticamente, a favor do comprador. Decisão aceita gera `200 arbitrationDecisionOut` com os campos de rastreio pela auditoria.
+- **Escalamento (STY034, PRM-33):** até 10 dias após a 1ª decisão, qualquer parte pode pedir o segundo nível; depois disso, `409 ESCALATION_WINDOW_CLOSED`. O efeito financeiro da 1ª decisão não é desfeito automaticamente ao reabrir.
+- **Denúncias e sanções (ADR-09, STY050-RN03):** uma denúncia só pode ser sancionada depois de julgada `PROCEDENTE`; banimento definitivo (`PERMANENT_BAN`) segue a mesma dupla aprovação da arbitragem. `WARNING` e `TEMP_SUSPENSION` são decididos por um único moderador.
+
 - **Pagamento:** PIX ou cartão em gateway **sandbox** (`PIX_SANDBOX`, `CARTAO_SANDBOX`). A custódia informa `gatewayProvider`, `gatewayTransactionId` e `custodyReleaseStatus` (`AGUARDANDO_QR` → `EM_GARANTIA_7D` → `LIBERADO_GATEWAY`). O gateway é simulado dentro da API (`app/services/gateway.py`): nenhum provedor é chamado.
 - **Desconto em moedas:** campo `coinsDiscount` do checkout, até 15% do valor ou 500 moedas, o que for menor (ADR-10; 1 moeda = R$ 0,01). O vendedor recebe o valor cheio e a plataforma cobre a diferença. `expectedAmountCents` é o total já com desconto.
 - **Carteira:** reais (centavos) e moedas são contabilidades separadas; moeda nunca vira dinheiro (RB-09). Todo gasto consome primeiro o lote que vence antes. Teto de 200 moedas por dia e 3.000 por mês.

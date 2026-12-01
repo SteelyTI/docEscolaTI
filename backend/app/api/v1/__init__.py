@@ -4,14 +4,27 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from app.api import chat, meetups, notifications, orders, proposals, wallet
+from app.api import (
+    arbitragem,
+    chat,
+    complaints,
+    disputes,
+    meetups,
+    notifications,
+    orders,
+    proposals,
+    wallet,
+)
 from app.core.errors import PROBLEM_RESPONSES
 from app.core.schemas import CamelModel
 from app.security.jwt import CurrentUser, get_current_user
 
 router = APIRouter(responses=PROBLEM_RESPONSES)
 
-for module in (wallet, orders, proposals, chat, meetups, notifications):
+for module in (
+    wallet, orders, proposals, chat, meetups, notifications,
+    disputes, arbitragem, complaints,
+):
     router.include_router(module.router)
 
 
