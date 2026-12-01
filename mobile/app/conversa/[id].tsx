@@ -36,7 +36,7 @@ export default function Conversa(){
   const lista = useRef<any>(null)
   const pedido = useRef(0)
   const busca = useRef(0)
-  const idConversa = useRef('')
+  const conversaAtual = useRef<any>(null)
 
   async function buscarMensagens(tid: string){
     const meu = ++pedido.current
@@ -45,13 +45,14 @@ export default function Conversa(){
     if(res.ok && meu == pedido.current) setMensagens(dados.data || [])
   }
 
-  async function buscarPedido(tid: string){
+  async function buscarPedido(c: any){
     const minha = ++busca.current
+    const comprador = c.role == 'BUYER'
     try{
-      const res = await chamar('/orders?chatId=' + tid)
+      const res = await chamar('/orders?limit=100&role=' + (comprador ? 'COMPRADOR' : 'VENDEDOR'))
       const dados = await lerResposta(res)
       if(!res.ok || minha != busca.current) return
-      const p = (dados.data || []).find((x: any)=> x.proposal && x.proposal.status == 'ACEITA')
+      const p = (dados.data || []).find((x: any)=> x.offerId == c.offer.id && x.status == 'AWAITING_MEETUP' && (comprador || x.buyerId == c.other.id))
       setPedidoAceito(p || null)
     }catch(e){
       return
@@ -59,7 +60,7 @@ export default function Conversa(){
   }
 
   useFocusEffect(useCallback(()=>{
-    if(idConversa.current) buscarPedido(idConversa.current)
+    if(conversaAtual.current) buscarPedido(conversaAtual.current)
   }, []))
 
   async function abrir(){
@@ -86,9 +87,9 @@ export default function Conversa(){
         setErro(dados.detail || 'erro ao abrir a conversa')
       }else{
         setConversa(dados)
-        idConversa.current = dados.id
+        conversaAtual.current = dados
         await buscarMensagens(dados.id)
-        buscarPedido(dados.id)
+        buscarPedido(dados)
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -138,7 +139,7 @@ export default function Conversa(){
       const dados = await lerResposta(res)
       if(!res.ok) setAviso(dados.detail || 'Não deu para responder a proposta.')
       await buscarMensagens(conversa.id)
-      if(res.ok && acao == 'accept') buscarPedido(conversa.id)
+      if(res.ok && acao == 'accept') buscarPedido(conversa)
     }catch(e){
       setAviso('Sem conexão. Tente de novo.')
     }
@@ -211,9 +212,9 @@ export default function Conversa(){
       </View>
 
       {pedidoAceito ? (
-        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetupId ? '/encontro/' + pedidoAceito.meetupId : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetupId ? 'Ver encontro' : 'Agendar encontro'}>
+        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetup ? '/encontro/' + pedidoAceito.meetup.id : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}>
           <Ionicons name="calendar-outline" size={18} color={cores.fundo}/>
-          <Text style={styles.textobotao}>{pedidoAceito.meetupId ? 'Ver encontro' : 'Agendar encontro'}</Text>
+          <Text style={styles.textobotao}>{pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}</Text>
         </TouchableOpacity>
       ) : null}
 
