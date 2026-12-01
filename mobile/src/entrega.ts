@@ -131,8 +131,9 @@ async function jaConfirmado(pedidoId: string){
   try{
     const res = await chamar('/orders/' + pedidoId)
     const pedido = await lerResposta(res)
-    if(res.ok && pedido.status == 'IN_CUSTODY') return {orderId: pedidoId, status: pedido.status, deliveredAt: pedido.deliveredAt, custodyReleasesAt: pedido.custodyReleasesAt}
-    return null
+    if(!res.ok || pedido.status != 'IN_CUSTODY') return null
+    const liberaEm = pedido.escrow && pedido.escrow.custodyReleasesAt ? pedido.escrow.custodyReleasesAt : pedido.custodyReleasesAt
+    return {orderId: pedidoId, status: pedido.status, deliveredAt: pedido.deliveredAt, custodyReleasesAt: liberaEm || null}
   }catch(e){
     if(ehErroDeRede(e)) return null
     throw e

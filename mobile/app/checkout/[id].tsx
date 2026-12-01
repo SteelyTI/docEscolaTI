@@ -50,7 +50,7 @@ export default function Checkout(){
     setCarregando(true)
     setErro('')
     try{
-      const res = await chamar('/checkout/preview?offerId=' + encodeURIComponent(id || ''))
+      const res = await chamar('/checkout/preview?offer_id=' + encodeURIComponent(id || ''))
       const resposta = await lerResposta(res)
       if(res.ok) setDados(resposta)
       else if(resposta.code == 'OFFER_NOT_AVAILABLE' || res.status == 404) setErro('Esse anúncio não está mais disponível para compra.')
@@ -64,7 +64,7 @@ export default function Checkout(){
 
   async function atualizarPrevia(){
     try{
-      const res = await chamar('/checkout/preview?offerId=' + encodeURIComponent(id || ''))
+      const res = await chamar('/checkout/preview?offer_id=' + encodeURIComponent(id || ''))
       const resposta = await lerResposta(res)
       if(res.ok) setDados(resposta)
       else if(resposta.code == 'OFFER_NOT_AVAILABLE') setIndisponivel(true)

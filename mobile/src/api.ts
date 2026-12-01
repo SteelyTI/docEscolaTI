@@ -34,7 +34,7 @@ async function pedirRefresh(){
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({refreshToken: refresh})
     })
-    if(res.status == 400 || res.status == 401 || res.status == 403) return 'invalido'
+    if(res.status == 400 || res.status == 401 || res.status == 403 || res.status == 404) return 'invalido'
     if(!res.ok) return 'erro'
     const dados = await lerResposta(res)
     await salvarTokens(dados.accessToken, dados.refreshToken)
