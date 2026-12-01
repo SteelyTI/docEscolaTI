@@ -8,7 +8,7 @@ Aplicativo Android do Steely: anunciar com o Scanner IA, negociar pelo chat, ir 
 |---|---|
 | **Tecnologia** | Expo (React Native) |
 | **Offline** | expo-sqlite, com sincronização quando a internet volta (a ADR-23 previa WatermelonDB, veja [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md)) |
-| **Mapas** | Google Routes API |
+| **Mapas** | `react-native-maps` e `expo-location` no app; a rota vem do backend (`POST /meetups/{id}/route`), que é quem chama a Google Routes API (ADR-26). O app não fala com o Google |
 
 ## Decisões que se aplicam aqui
 
