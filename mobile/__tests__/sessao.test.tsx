@@ -115,3 +115,22 @@ it('chamada que nao responde desiste depois do tempo limite', async ()=>{
   globalThis.fetch = original
   jest.useRealTimers()
 })
+
+it('envio de arquivo nao desiste no tempo limite', async ()=>{
+  jest.useFakeTimers()
+  const original = globalThis.fetch
+  let responder: any = null
+  globalThis.fetch = jest.fn((url: any, opcoes: any)=> new Promise((resolver, rejeitar)=>{
+    responder = resolver
+    if(opcoes.signal) opcoes.signal.addEventListener('abort', ()=> rejeitar(new Error('AbortError')))
+  })) as any
+  const form = new FormData()
+  form.append('purpose', 'DISPUTE_EVIDENCE')
+  const pedido = chamar('/media', {method: 'POST', body: form}, false)
+  const resultado = pedido.then(()=> 'respondeu', ()=> 'desistiu')
+  await jest.advanceTimersByTimeAsync(TEMPO_LIMITE * 4)
+  responder(new Response('{}', {status: 201}))
+  expect(await resultado).toBe('respondeu')
+  globalThis.fetch = original
+  jest.useRealTimers()
+})

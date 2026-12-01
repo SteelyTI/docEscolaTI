@@ -80,3 +80,35 @@ it('limpeza apaga o banco e as chaves (ADR-23 e ADR-24)', async ()=>{
   expect(await contar('pending_mutations')).toBe(0)
   expect(await lerAccess()).toBeNull()
 })
+
+it('pull que chega depois de sair da conta nao grava dados no aparelho', async ()=>{
+  const original = globalThis.fetch
+  let responder: any = null
+  globalThis.fetch = jest.fn((url: any, opcoes: any)=>{
+    if(String(url).includes('/sync/pull')){
+      return new Promise(r => { responder = r })
+    }
+    return original(url, opcoes)
+  }) as any
+  const pull = sincronizar()
+  await new Promise(r => setTimeout(r, 20))
+  await limparAparelho()
+  responder(new Response(JSON.stringify({
+    changes: {meeting_points: {created: [{id: 'p-antigo', nome: 'Praça', latitude: -23.4, longitude: -51.9}], updated: [], deleted: []}},
+    timestamp: 999,
+  }), {status: 200}))
+  await pull
+  globalThis.fetch = original
+  expect(await contar('meeting_points')).toBe(0)
+  expect(await lerInfo('ultimo_pull')).toBeFalsy()
+})
+
+it('409 com outro codigo sai da fila e guarda o erro', async ()=>{
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn(async ()=> new Response(JSON.stringify({code: 'ORDER_INVALID_STATUS', detail: 'Pedido fora da etapa'}), {status: 409})) as any
+  await criarMutacao()
+  await enviarFila()
+  globalThis.fetch = original
+  expect(await contar('pending_mutations')).toBe(0)
+  expect(JSON.parse(await lerInfo('erro:/orders/o1/delivery-confirmation')).code).toBe('ORDER_INVALID_STATUS')
+})

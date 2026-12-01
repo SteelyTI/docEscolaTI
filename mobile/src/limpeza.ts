@@ -2,7 +2,7 @@ import { zerarBanco, contar } from './banco'
 import { apagarChaves } from './secureStorage'
 import { esquecerAparelho } from './notificacoes'
 import { esquecerChave } from './qr'
-import { enviarFila } from './sincronizar'
+import { enviarFila, encerrarSessao } from './sincronizar'
 
 export const TEMPO_ENVIO_SAIDA = 3000
 
@@ -36,6 +36,7 @@ export async function limparAparelho(opcoes: any = {}){
       }
     }, erros)
   }
+  encerrarSessao()
   await passo('esquecer o aparelho das notificações', esquecerAparelho, erros)
   await passo('apagar as chaves', apagarChaves, erros)
   await passo('apagar o banco', zerarBanco, erros)
