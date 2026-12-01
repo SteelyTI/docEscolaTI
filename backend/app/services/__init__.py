@@ -5,6 +5,7 @@ import logging
 from app.core.config import Settings
 from app.domain.store import MemoryStore
 from app.repositories.chat import InMemoryChatRepository
+from app.repositories.deletions import DeletionRepository, InMemoryDeletionRepository
 from app.repositories.notifications import InMemoryNotificationRepository
 from app.repositories.profiles import InMemoryProfileDirectory, ProfileDirectory
 from app.repositories.proposals import InMemoryProposalRepository
@@ -65,6 +66,7 @@ class Services:
         # O que as rotas de pedido e carteira usam; com banco, `main.py` os troca.
         self.sales: Sales = MemorySales(self)
         self.profiles: ProfileDirectory = InMemoryProfileDirectory()
+        self.deletions: DeletionRepository = InMemoryDeletionRepository(ctx.now)
         self.balances: Balances = MemoryBalances(self)
         self.chat.has_order = lambda offer, buyer: self.sales.has_order(offer, buyer)
 
