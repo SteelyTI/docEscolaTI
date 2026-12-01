@@ -114,7 +114,12 @@ def _app(**over):
         transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"success": True}))
     )
     app = create_app(settings, auth_provider=provider, accounts=accounts, http_client=captcha)
-    return TestClient(app), provider, accounts
+    # O navegador sempre manda `Origin`; o cliente do app (sem `Origin`) é `_app_client`.
+    return TestClient(app, headers={"Origin": "http://localhost:5173"}), provider, accounts
+
+
+def _app_client(client: TestClient) -> TestClient:
+    return TestClient(client.app)
 
 
 def _cadastro(**over) -> dict:
@@ -355,3 +360,66 @@ def test_chave_publicavel_liga_o_jwks_do_projeto():
     assert settings.supabase_jwks_url == (
         "https://exemplo.supabase.co/auth/v1/.well-known/jwks.json"
     )
+
+
+# ---------- app: o token de renovação vai no corpo ----------
+
+def test_app_recebe_o_token_de_renovacao_no_corpo_e_nao_no_cookie(local):
+    client, _, _ = local
+    _criar(client)
+    app = _app_client(client)
+
+    resposta = _entrar(app)
+
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert corpo["refreshToken"].startswith("refresh-") and corpo["status"] == "AUTHENTICATED"
+    assert "set-cookie" not in resposta.headers
+
+
+def test_app_renova_pelo_corpo_e_o_token_antigo_deixa_de_valer(local):
+    client, _, _ = local
+    _criar(client)
+    app = _app_client(client)
+    antigo = _entrar(app).json()["refreshToken"]
+
+    renovado = app.post(f"{AUTH}/refresh", json={"refreshToken": antigo})
+
+    assert renovado.status_code == 200, renovado.text
+    novo = renovado.json()["refreshToken"]
+    assert novo != antigo and "set-cookie" not in renovado.headers
+    assert app.post(f"{AUTH}/refresh", json={"refreshToken": antigo}).status_code == 401
+    assert app.post(f"{AUTH}/refresh", json={"refreshToken": novo}).status_code == 200
+
+
+def test_app_sai_pelo_corpo_e_a_sessao_nao_renova_mais(local):
+    client, provider, _ = local
+    _criar(client)
+    app = _app_client(client)
+    sessao = _entrar(app).json()
+
+    saida = app.post(f"{AUTH}/logout", json={"refreshToken": sessao["refreshToken"]})
+
+    assert saida.status_code == 204 and "logout:local" in provider.calls
+    assert app.post(f"{AUTH}/refresh", json={"refreshToken": sessao["refreshToken"]}).status_code == 401
+
+
+def test_app_sem_token_nao_renova(local):
+    client, _, _ = local
+    app = _app_client(client)
+
+    assert app.post(f"{AUTH}/refresh").status_code == 401
+    assert app.post(f"{AUTH}/refresh", json={"refreshToken": "curto"}).status_code == 422
+
+
+def test_navegador_nunca_recebe_o_token_de_renovacao_no_corpo(local):
+    client, _, _ = local
+    _criar(client)
+
+    login = _entrar(client)
+    assert "refresh" not in json.dumps(login.json()) and "set-cookie" in login.headers
+    # Mesmo mandando o token no corpo, a resposta é a do navegador: cookie e nada no corpo.
+    token = client.cookies.get("steely_refresh")
+    renovado = client.post(f"{AUTH}/refresh", json={"refreshToken": token})
+    assert renovado.status_code == 200
+    assert "refresh" not in json.dumps(renovado.json()) and "set-cookie" in renovado.headers

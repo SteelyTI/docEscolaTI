@@ -107,6 +107,8 @@ Ainda fora do banco:
 
 ## Cadastro e login
 
+O token de renovação vai num cookie HttpOnly para o navegador. Quem não manda o cabeçalho `Origin` (o app; todo navegador manda em POST) recebe `refreshToken` no corpo e o devolve no corpo de `/auth/refresh` e `/auth/logout`.
+
 Rotas em `/api/v1/auth`: `signup`, `verify-email`, `verify-email/resend`, `login`, `refresh`, `logout`, `recover` e `reset-password`. Só a API fala com o Supabase Auth (ADR-18, ADR-21).
 
 Para ligar, no `backend/.env`:

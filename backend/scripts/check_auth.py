@@ -61,7 +61,8 @@ def main() -> int:
     password = f"Teste@{uuid.uuid4().hex}"
     cpf = random_cpf()
     user_id = None
-    with TestClient(create_app(settings)) as client:
+    origin = (settings.cors_origin_list or ["http://localhost:5173"])[0]
+    with TestClient(create_app(settings), headers={"Origin": origin}) as client:
         try:
             created = client.post(
                 f"{AUTH}/signup",
@@ -95,6 +96,27 @@ def main() -> int:
             bearer = {"Authorization": f"Bearer {session['accessToken']}"}
             expect(client.post(f"{AUTH}/logout", headers=bearer), 204, "sair")
             expect(client.post(f"{AUTH}/refresh"), 401, "sessão encerrada não renova")
+
+            # O app não manda `Origin`: o token de renovação vai e volta no corpo.
+            app = client.headers.pop("Origin")
+            client.cookies.clear()
+            session = expect(client.post(f"{AUTH}/login", json=login), 200, "app: entrar")
+            old = session["refreshToken"]
+            session = expect(
+                client.post(f"{AUTH}/refresh", json={"refreshToken": old}), 200, "app: renovar"
+            )
+            assert session["refreshToken"] != old, "o token de renovação não girou"
+            expect(
+                client.post(f"{AUTH}/logout", json={"refreshToken": session["refreshToken"]}),
+                204,
+                "app: sair",
+            )
+            expect(
+                client.post(f"{AUTH}/refresh", json={"refreshToken": session["refreshToken"]}),
+                401,
+                "app: sessão encerrada não renova",
+            )
+            client.headers["Origin"] = app
             print("Tudo certo.")
             return 0
         except AssertionError as exc:

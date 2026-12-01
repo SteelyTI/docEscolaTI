@@ -2040,6 +2040,18 @@
             "title": "Expiresin",
             "type": "integer"
           },
+          "refreshToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só para o app, que não tem cookie; o navegador não recebe",
+            "title": "Refreshtoken"
+          },
           "status": {
             "const": "AUTHENTICATED",
             "default": "AUTHENTICATED",
@@ -3097,6 +3109,27 @@
         "title": "ReadAll",
         "type": "object"
       },
+      "RefreshBody": {
+        "additionalProperties": false,
+        "description": "Só o app usa: o navegador manda o cookie.",
+        "properties": {
+          "refreshToken": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshtoken"
+          }
+        },
+        "title": "RefreshBody",
+        "type": "object"
+      },
       "ResetBody": {
         "additionalProperties": false,
         "properties": {
@@ -3292,6 +3325,18 @@
           "expiresIn": {
             "title": "Expiresin",
             "type": "integer"
+          },
+          "refreshToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só para o app, que não tem cookie; o navegador não recebe",
+            "title": "Refreshtoken"
           },
           "user": {
             "$ref": "#/components/schemas/SessionUser"
@@ -5924,6 +5969,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -6173,6 +6235,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -6262,7 +6341,7 @@
             "description": "Limite de taxa excedido (Retry-After)"
           }
         },
-        "summary": "Renova a sessão pelo cookie",
+        "summary": "Renova a sessão (cookie no navegador, `refreshToken` no corpo no app)",
         "tags": [
           "autenticação"
         ]
