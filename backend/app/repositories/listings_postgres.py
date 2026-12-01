@@ -531,6 +531,38 @@ class PostgresListingRepository:
             row["approx_neighborhood"], row["city"], row["state"], row["latitude"], row["longitude"]
         )
 
+    async def set_address(
+        self, user_id: str, email: str | None, address: SellerAddress
+    ) -> SellerAddress:
+        user = user_uuid(user_id)
+        async with self.pool.acquire() as conn, conn.transaction():
+            await ensure_account(conn, user, email)
+            # Trava a conta: dois PUTs ao mesmo tempo não deixam dois endereços padrão.
+            await conn.execute("SELECT 1 FROM public.users WHERE id = $1 FOR UPDATE", user)
+            point = "ST_SetSRID(ST_MakePoint($5, $4), 4326)"
+            updated = await conn.fetchval(
+                "UPDATE public.user_addresses SET approx_neighborhood = $2, city = $3,"
+                f" state = $6, location_geom = {point}, is_default = true, updated_at = now()"
+                " WHERE id = (SELECT id FROM public.user_addresses WHERE user_id = $1"
+                "              ORDER BY is_default DESC, created_at DESC LIMIT 1)"
+                " RETURNING id",
+                user, address.neighborhood, address.city, address.latitude, address.longitude,
+                address.state,
+            )
+            if updated is None:
+                await conn.execute(
+                    "INSERT INTO public.user_addresses (user_id, approx_neighborhood, city, state,"
+                    f" location_geom, is_default) VALUES ($1, $2, $3, $6, {point}, true)",
+                    user, address.neighborhood, address.city, address.latitude, address.longitude,
+                    address.state,
+                )
+            else:
+                await conn.execute(
+                    "UPDATE public.user_addresses SET is_default = false"
+                    " WHERE user_id = $1 AND id <> $2", user, updated,
+                )
+        return address
+
     async def publish(
         self, seller_id: str, email: str | None, draft: OfferDraft, address: SellerAddress
     ) -> Listing:

@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 
 from app.api import (
+    address,
     arbitragem,
     auth,
     chat,
@@ -28,7 +29,7 @@ router = APIRouter(responses=PROBLEM_RESPONSES)
 
 for module in (
     wallet, orders, proposals, chat, meetups, notifications,
-    disputes, arbitragem, complaints, anuncios, auth, offers,
+    disputes, arbitragem, complaints, anuncios, auth, offers, address,
 ):
     router.include_router(module.router)
 

@@ -177,6 +177,11 @@ class ListingRepository(Protocol):
     async def address_of(self, user_id: str) -> SellerAddress | None:
         """Endereço padrão do vendedor; `None` se ele ainda não cadastrou."""
 
+    async def set_address(
+        self, user_id: str, email: str | None, address: SellerAddress
+    ) -> SellerAddress:
+        """Troca o endereço padrão (um só por pessoa)."""
+
     async def publish(
         self, seller_id: str, email: str | None, draft: OfferDraft, address: SellerAddress
     ) -> Listing:
@@ -358,6 +363,10 @@ class InMemoryListingRepository:
 
     async def address_of(self, user_id: str) -> SellerAddress | None:
         return self.addresses.get(user_id)
+
+    async def set_address(self, user_id, email, address) -> SellerAddress:
+        self.addresses[user_id] = address
+        return address
 
     async def publish(self, seller_id, email, draft, address) -> Listing:
         active = sum(
