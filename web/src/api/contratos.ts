@@ -15,7 +15,7 @@ export type TipoLancamento =
 export type MetodoPagamento = 'PIX_SANDBOX' | 'CARTAO_SANDBOX'
 export type ModoEntrega = 'PONTO_SEGURO' | 'LOCAL_COMBINADO'
 export type StatusProposta = 'PENDENTE' | 'ACEITA' | 'RECUSADA' | 'CANCELADA' | 'EXPIRADA'
-export type StatusPedido = 'AWAITING_MEETUP' | 'IN_CUSTODY' | 'COMPLETED' | 'REFUNDED'
+export type StatusPedido = 'AWAITING_MEETUP' | 'IN_CUSTODY' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED'
 export type StatusEscrow = 'RETIDO' | 'LIBERADO' | 'ESTORNADO'
 export type StatusCustodia = 'AGUARDANDO_QR' | 'EM_GARANTIA_7D' | 'LIBERADO_GATEWAY' | 'ESTORNADO_GATEWAY'
 export type StatusEncontro = 'PENDENTE' | 'CONFIRMADO' | 'CONCLUIDO' | 'CANCELADO' | 'EXPIRADO'
@@ -83,6 +83,9 @@ export type Encontro = {
 }
 
 export type EventoLinha = { code: string; label: string; at: string }
+
+/** Avaliação da transação (tela 037, STY012). Contrato assumido: o backend ainda não tem a rota. */
+export type Avaliacao = { id: string; orderId: string; reviewerId: string; reviewedId: string; rating: number; tags: string[]; comment: string; createdAt: string }
 
 export type Pedido = {
   id: string

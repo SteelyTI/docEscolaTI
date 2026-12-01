@@ -95,7 +95,13 @@ export const excluirContaSchema = z.object({
   password: z.string({ error: MSG.obrigatorio }).min(1, { error: 'Informe sua senha atual.' }),
 })
 
-export const exclusaoAgendadaSchema = z.object({ effectiveAt: z.string() })
+/** Resposta do backend (lgpd.py). As datas vêm em UTC sem o "Z", então ele é acrescentado. */
+export const exclusaoAgendadaSchema = z
+  .object({ protocolo_lgpd: z.string(), data_expurgo_prevista: z.string() })
+  .transform((r) => ({
+    protocol: r.protocolo_lgpd,
+    effectiveAt: /(Z|[+-]\d{2}:\d{2})$/.test(r.data_expurgo_prevista) ? r.data_expurgo_prevista : `${r.data_expurgo_prevista}Z`,
+  }))
 
 export type Perfil = z.infer<typeof perfilSchema>
 export type EditarPerfilInput = z.input<typeof editarPerfilSchema>

@@ -23,7 +23,8 @@ npm run dev
 Abra <http://localhost:5173>. Sem `VITE_API_URL`, o site usa uma **API simulada** (MSW) com o mesmo contrato esperado do FastAPI. Contas de demonstração (dados inventados), senha `Steely@2026`, código `123456`:
 
 - `ana.pereira@exemplo.com` — com verificação em duas etapas e 340 moedas
-- `bruno.lima@exemplo.com` — sem verificação em duas etapas e sem saldo
+- `bruno.lima@exemplo.com` — sem verificação em duas etapas, sem saldo e com papel de moderador
+- `carla.souza@exemplo.com` — segunda moderadora, para a dupla aprovação
 
 Errar a senha 3 vezes mostra o captcha; 5 vezes bloqueia por 15 minutos (recarregue a página para zerar).
 
@@ -31,7 +32,7 @@ Errar a senha 3 vezes mostra o captcha; 5 vezes bloqueia por 15 minutos (recarre
 
 > **Atenção:** hoje a fundação (`EDTS-374_fundacao_fast_api`) e os anúncios (`feat/EDTS-373-endpoints-anuncios-postgis-webp`) estão em branches separados e não rodam juntos sem adaptadores: os anúncios importam `app.api.deps`, `app.schemas.auth`, `app.core.errors.ProblemException` e `app.core.security`, que não existem na fundação, e o router não está registrado em `/api/v1/anuncios`. Enquanto o backend não juntar as duas partes, é preciso aplicar esses adaptadores localmente.
 
-O web usa o que o backend já tem: `GET /api/v1/health` e `GET /api/v1/me` (fundação, EDTS-374) e as rotas de anúncios em `/api/v1/anuncios` (EDTS-373: CRUD, pausar, boost, estatísticas, busca por raio, favoritos e comparador). Para usar o web com ele:
+O web usa o que o backend já tem: `GET /api/v1/health` e `GET /api/v1/me` (fundação, EDTS-374), carteira, pedidos, propostas e chat (EDTS-411), garantia, disputas, arbitragem e denúncias (EDTS-470) e as rotas de anúncios em `/api/v1/anuncios` (EDTS-373: CRUD, pausar, boost, estatísticas, busca por raio, favoritos e comparador). Para usar o web com ele:
 
 1. Suba o FastAPI em `http://127.0.0.1:8000` (veja [backend/README.md](../backend/README.md)), com o `backend/.env` copiado do `.env.example`.
 2. Rode o web no modo híbrido:
@@ -88,8 +89,16 @@ Variáveis de ambiente: veja [.env.example](.env.example).
 | `/anuncios/:id` | Detalhe com especificações, favoritar e comparar; quem anunciou edita, pausa, reativa, impulsiona, vê estatísticas e exclui | 008 a 011, 044 · STY016, STY018, STY019 |
 | `/anunciar` | Criar anúncio em 4 etapas (fotos, detalhes, preço e local, revisão) | 003 a 006 · STY016 |
 | `/anuncios`, `/favoritos`, `/comparar` | Meus anúncios (só os ativos, por enquanto), favoritos e comparador de especificações | 007, 012, 013 |
+| `/pedidos/:id/garantia` | Solicitar garantia com relato, vídeo e número de série | 032 · STY031 |
+| `/pedidos/:id/disputa` | Abrir disputa (reclamação) | 034 · STY033 |
+| `/disputas`, `/disputas/:id` | Acompanhar garantia e disputa, evidências, segunda análise e minhas denúncias | 033, 035, 058 · STY034, STY049 |
+| `/moderacao` | Arbitragem com dupla aprovação, denúncias e sanções (papel `moderador`) | STY035, STY050 |
+| `/pedidos/:id/cancelar`, `/pedidos/:id/avaliar` | Cancelar pedido e avaliar a transação (sem rota no backend ainda) | 036, 037, 055 · STY012 |
+| `/ecopontos` | Mapa esquemático e lista de ecopontos, com rota externa | 049 · STY058 |
+| `/impacto-esg` | Painel ESG pessoal e global com Recharts | 050 · STY054, ADR-22 |
+| `/doar` | Doar moedas ou uma peça para ONG | 051 |
 
-Chat, carteira e ESG aparecem na navegação como "em breve": são de outras tarefas.
+**Garantia, disputas, ESG e pós-compra (EDTS-447):** garantia, disputas, arbitragem e denúncias usam o contrato do FastAPI (EDTS-470), que recusa POST sem `Idempotency-Key` e usa o papel `moderador`. ESG, ecopontos e doação (`/esg` e `/ong`) e a exclusão (`/lgpd/solicitar-exclusao`) seguem os módulos do backend na `main`, que ainda não rodam. Cancelar e avaliar pedido têm contrato assumido: o backend ainda não tem essas rotas.
 
 Limitações do backend de anúncios hoje: os dados ficam em memória (somem ao reiniciar), as fotos são validadas e convertidas mas não ficam guardadas (os cartões mostram o ícone da categoria), não há rota de "meus anúncios" com os pausados e os campos vêm em snake_case.
 

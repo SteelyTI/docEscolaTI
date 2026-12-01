@@ -39,15 +39,19 @@ const ConversasPage = lazy(() => carregar.chat().then((m) => ({ default: m.Conve
 const ConversaPage = lazy(() => carregar.chat().then((m) => ({ default: m.ConversaPage })))
 const NotificacoesPage = lazy(() => carregar.notificacoes().then((m) => ({ default: m.default })))
 const GarantiaPage = lazy(() => carregar.garantia().then((m) => ({ default: m.default })))
-const DisputasPage = lazy(() => carregar.garantia().then((m) => ({ default: m.DisputasPage })))
-const DisputaPage = lazy(() => carregar.garantia().then((m) => ({ default: m.DisputaPage })))
-const ModeracaoPage = lazy(() => carregar.garantia().then((m) => ({ default: m.ModeracaoPage })))
+const AbrirDisputaPage = lazy(() => carregar.garantia().then((m) => ({ default: m.AbrirDisputaPage })))
+const DisputasPage = lazy(() => carregar.disputas().then((m) => ({ default: m.default })))
+const DisputaPage = lazy(() => carregar.disputas().then((m) => ({ default: m.DisputaPage })))
+const ModeracaoPage = lazy(carregar.moderacao)
+const CancelarPedidoPage = lazy(() => carregar.posCompra().then((m) => ({ default: m.CancelarPedidoPage })))
+const AvaliarPage = lazy(() => carregar.posCompra().then((m) => ({ default: m.AvaliarPage })))
 const LeiloesPage = lazy(() => carregar.leiloes().then((m) => ({ default: m.LeiloesPage })))
 const LeilaoPage = lazy(() => carregar.leiloes().then((m) => ({ default: m.LeilaoPage })))
 const ScannerPage = lazy(() => carregar.scanner().then((m) => ({ default: m.default })))
 const HardwareCaptchaPage = lazy(() => carregar.scanner().then((m) => ({ default: m.HardwareCaptchaPage })))
-const ImpactoEsgPage = lazy(() => carregar.esg().then((m) => ({ default: m.default })))
-const EcopontosPage = lazy(() => carregar.esg().then((m) => ({ default: m.EcopontosPage })))
+const ImpactoEsgPage = lazy(carregar.esg)
+const EcopontosPage = lazy(carregar.ecopontos)
+const DoarPage = lazy(carregar.doar)
 
 export default function App() {
   return (
@@ -91,6 +95,9 @@ export default function App() {
               <Route path="chat/:id" element={<ConversaPage />} />
               <Route path="notificacoes" element={<NotificacoesPage />} />
               <Route path="pedidos/:id/garantia" element={<GarantiaPage />} />
+              <Route path="pedidos/:id/disputa" element={<AbrirDisputaPage />} />
+              <Route path="pedidos/:id/cancelar" element={<CancelarPedidoPage />} />
+              <Route path="pedidos/:id/avaliar" element={<AvaliarPage />} />
               <Route path="disputas" element={<DisputasPage />} />
               <Route path="disputas/:id" element={<DisputaPage />} />
               <Route path="moderacao" element={<ModeracaoPage />} />
@@ -99,6 +106,7 @@ export default function App() {
               <Route path="scanner" element={<ScannerPage />} />
               <Route path="scanner/desafios/:id" element={<HardwareCaptchaPage />} />
               <Route path="impacto-esg" element={<ImpactoEsgPage />} />
+              <Route path="doar" element={<DoarPage />} />
             </Route>
 
             <Route path="*" element={<NaoEncontradaPage />} />

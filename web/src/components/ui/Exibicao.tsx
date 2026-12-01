@@ -38,7 +38,7 @@ const tonsEtiqueta: Record<Tom, string> = {
 
 export function Etiqueta({ tom = 'brand', icon, children, className }: { tom?: Tom; icon?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex min-h-7 items-center gap-1.5 rounded-full px-2.5 text-11 font-medium', tonsEtiqueta[tom], className)}>
+    <span className={cn('inline-flex min-h-7 w-fit items-center gap-1.5 rounded-full px-2.5 text-11 font-medium', tonsEtiqueta[tom], className)}>
       {icon && <span aria-hidden="true">{icon}</span>}
       {children}
     </span>

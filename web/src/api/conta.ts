@@ -110,15 +110,15 @@ export function useSairDeTodos() {
 }
 
 /**
- * Pedido de exclusão (STY010, ADR-07, LGPD art. 18 VI): o backend (lgpd.py) registra a carência
- * de 30 dias. Rota corrigida para POST /solicitar-exclusao. Corpo e resposta ainda seguem o
- * schema do front; o contrato do backend (LgpdSolicitacaoRequest/Response) precisa ser confirmado.
+ * Pedido de exclusão (STY010, ADR-07, LGPD art. 18 VI): o backend (lgpd.py, prefixo /lgpd) registra
+ * a carência de 30 dias. `confirmacao_irreversivel` é o campo que o backend recebe; a senha segue
+ * junto para a reautenticação, que o schema do backend (ainda fora do repositório) precisa confirmar.
  * Depois do sucesso, quem chama navega e então chama `encerrarSessaoLocal`.
  */
 export function useSolicitarExclusao() {
   return useMutation({
     mutationFn: (dados: { password: string; confirmation: string }) =>
-      api('/solicitar-exclusao', exclusaoAgendadaSchema, { method: 'POST', body: dados }),
+      api('/lgpd/solicitar-exclusao', exclusaoAgendadaSchema, { method: 'POST', body: { ...dados, confirmacao_irreversivel: true } }),
   })
 }
 

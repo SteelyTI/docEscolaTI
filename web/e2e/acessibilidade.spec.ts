@@ -27,6 +27,7 @@ const publicas = [
   ['/termos', 'Termos de Uso'],
   ['/privacidade', 'Política de Privacidade'],
   ['/ajuda', 'Central de Ajuda'],
+  ['/ecopontos', 'Ecopontos'],
 ] as const
 
 for (const [rota, titulo] of publicas) {
@@ -42,6 +43,10 @@ for (const [rota, titulo] of [
   ['/perfil/editar', 'Editar perfil'],
   ['/seguranca', 'Segurança'],
   ['/conta/excluir', 'Excluir conta'],
+  ['/disputas', 'Disputas e denúncias'],
+  ['/impacto-esg', 'Meu impacto ESG'],
+  ['/doar', 'Doar para ONG'],
+  ['/moderacao', 'Moderação'],
 ] as const) {
   test(`${rota} (logado) é acessível e cabe na tela`, async ({ page }) => {
     await entrar(page, BRUNO)

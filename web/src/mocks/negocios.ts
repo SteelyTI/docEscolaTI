@@ -37,6 +37,8 @@ const propostas = new Map<string, Proposta>()
 const chats = new Map<string, Chat>()
 const notificacoes = new Map<string, Notif[]>()
 const qrs = new Map<string, { jti: string }>()
+type Avaliacao = { id: string; orderId: string; reviewerId: string; reviewedId: string; rating: number; tags: string[]; comment: string; createdAt: string }
+const avaliacoes = new Map<string, Avaliacao>()
 
 function carteiraDe(id: string): Carteira {
   let c = carteiras.get(id)
@@ -259,6 +261,64 @@ export function handlersNegocios(autenticar: Autenticar) {
       return HttpResponse.json(p)
     }),
 
+    // ---------------- Cancelar e avaliar (contrato assumido: o backend ainda não tem estas rotas) ----------------
+    http.post(`${BASE}/orders/:id/cancel`, async ({ request, params }) => {
+      await delay(LATENCIA)
+      const id = quem(request)
+      if (!id) return semLogin()
+      const p = pedidoDe(String(params.id))
+      if (!p || (p.buyerId !== id && p.sellerId !== id)) return problema(404, 'NOT_FOUND', 'Pedido não encontrado.')
+      if (p.buyerId !== id) return problema(403, 'FORBIDDEN', 'Só o comprador cancela o pedido.')
+      if (p.status !== 'AWAITING_MEETUP') return problema(409, 'ORDER_NOT_CANCELLABLE', 'Depois da entrega o pedido não pode ser cancelado. Use a garantia.')
+      const { reason } = (await request.json()) as { reason?: string; message?: string }
+      if (!reason) return problema(422, 'VALIDATION_ERROR', 'Escolha o motivo do cancelamento.')
+      const c = carteiraDe(id)
+      c.moedas += Number(p.coinsDiscountUsed ?? 0)
+      c.comprasEmCustodia = Math.max(0, c.comprasEmCustodia - Number(p.paidCents ?? 0))
+      p.status = 'CANCELLED'
+      p.escrow = { ...(p.escrow as object), status: 'ESTORNADO', custodyReleaseStatus: 'ESTORNADO_GATEWAY' }
+      if (p.meetup) p.meetup = { ...(p.meetup as object), status: 'CANCELADO' }
+      qrs.delete(p.id)
+      p.timeline = [...(p.timeline as object[]), ...eventos(['CANCELADO', 'Pedido cancelado pelo comprador'])]
+      notificar(p.sellerId, 'Pedido cancelado', `${String(p.offerTitle)}: o comprador cancelou o pedido.`)
+      return HttpResponse.json(p)
+    }),
+
+    http.get(`${BASE}/orders/:id/review`, async ({ request, params }) => {
+      await delay(LATENCIA)
+      const id = quem(request)
+      if (!id) return semLogin()
+      return HttpResponse.json(avaliacoes.get(`${String(params.id)}:${id}`) ?? null)
+    }),
+
+    http.post(`${BASE}/orders/:id/review`, async ({ request, params }) => {
+      await delay(LATENCIA)
+      const id = quem(request)
+      if (!id) return semLogin()
+      const p = pedidoDe(String(params.id))
+      if (!p || (p.buyerId !== id && p.sellerId !== id)) return problema(404, 'NOT_FOUND', 'Pedido não encontrado.')
+      if (!p.deliveredAt) return problema(409, 'REVIEW_NOT_ALLOWED', 'A avaliação abre depois da entrega confirmada.')
+      const chave = `${p.id}:${id}`
+      if (avaliacoes.has(chave)) return problema(409, 'REVIEW_ALREADY_EXISTS', 'Você já avaliou este pedido.')
+      const d = (await request.json()) as { rating: number; tags?: string[]; comment?: string }
+      if (!Number.isInteger(d.rating) || d.rating < 1 || d.rating > 5) return problema(422, 'VALIDATION_ERROR', 'A nota vai de 1 a 5.')
+      if (/\b\d{2}[\s-]?9?\d{4}[\s-]?\d{4}\b|@[a-z0-9.-]+\.[a-z]{2,}/i.test(d.comment ?? '')) {
+        return problema(422, 'PII_OR_CONTACT_DETECTED', 'Não escreva telefone, e-mail ou endereço no comentário.')
+      }
+      const avaliacao: Avaliacao = {
+        id: `ava-${crypto.randomUUID().slice(0, 8)}`,
+        orderId: p.id,
+        reviewerId: id,
+        reviewedId: id === p.buyerId ? p.sellerId : p.buyerId,
+        rating: d.rating,
+        tags: d.tags ?? [],
+        comment: d.comment ?? '',
+        createdAt: agora(),
+      }
+      avaliacoes.set(chave, avaliacao)
+      return HttpResponse.json(avaliacao, { status: 201 })
+    }),
+
     http.post(`${BASE}/orders/:id/meetups`, async ({ request, params }) => {
       await delay(LATENCIA)
       const id = quem(request)
@@ -343,6 +403,7 @@ export function handlersNegocios(autenticar: Autenticar) {
       if (manualCode !== CODIGO_DEMO) return problema(422, 'QR_SIGNATURE_INVALID', 'Código de entrega incorreto.')
       p.status = 'IN_CUSTODY'
       p.deliveredAt = agora()
+      if (p.meetup) p.meetup = { ...(p.meetup as object), status: 'CONCLUIDO' }
       p.escrow = { ...(p.escrow as object), custodyReleaseStatus: 'EM_GARANTIA_7D', custodyReleasesAt: emHoras(7 * 24) } as typeof p.escrow
       p.timeline = [...(p.timeline as object[]), ...eventos(['ENTREGUE', 'Entrega confirmada: garantia de 7 dias'])]
       return HttpResponse.json({ orderId: p.id, status: p.status, deliveredAt: p.deliveredAt, custodyReleasesAt: emHoras(7 * 24), cashbackCoins: p.cashbackCoins })
@@ -444,7 +505,7 @@ export function handlersNegocios(autenticar: Autenticar) {
     }),
 
     // ---------------- Chat ----------------
-    http.post(`${BASE}/chat`, async ({ request }) => {
+    http.post(`${BASE}/chats`, async ({ request }) => {
       await delay(LATENCIA)
       const id = quem(request)
       if (!id) return semLogin()
@@ -469,7 +530,7 @@ export function handlersNegocios(autenticar: Autenticar) {
       return HttpResponse.json(chatJson(chat, id), { status: 201 })
     }),
 
-    http.get(`${BASE}/chat`, async ({ request }) => {
+    http.get(`${BASE}/chats`, async ({ request }) => {
       await delay(LATENCIA)
       const id = quem(request)
       if (!id) return semLogin()
@@ -477,7 +538,7 @@ export function handlersNegocios(autenticar: Autenticar) {
       return HttpResponse.json(pagina(lista.map((c) => chatJson(c, id))))
     }),
 
-    http.get(`${BASE}/chat/:id`, async ({ request, params }) => {
+    http.get(`${BASE}/chats/:id`, async ({ request, params }) => {
       await delay(LATENCIA)
       const id = quem(request)
       if (!id) return semLogin()
@@ -486,7 +547,7 @@ export function handlersNegocios(autenticar: Autenticar) {
       return HttpResponse.json(chatJson(c, id))
     }),
 
-    http.get(`${BASE}/chat/:id/messages`, async ({ request, params }) => {
+    http.get(`${BASE}/chats/:id/messages`, async ({ request, params }) => {
       await delay(LATENCIA)
       const id = quem(request)
       if (!id) return semLogin()
@@ -495,7 +556,7 @@ export function handlersNegocios(autenticar: Autenticar) {
       return HttpResponse.json(pagina([...c.mensagens].reverse(), 100))
     }),
 
-    http.post(`${BASE}/chat/:id/messages`, async ({ request, params }) => {
+    http.post(`${BASE}/chats/:id/messages`, async ({ request, params }) => {
       await delay(LATENCIA)
       const id = quem(request)
       if (!id) return semLogin()
@@ -558,6 +619,7 @@ export function reiniciarNegocios() {
   chats.clear()
   notificacoes.clear()
   qrs.clear()
+  avaliacoes.clear()
   for (const id of ['usr_ana', 'usr_bruno']) {
     notificar(id, 'Bem-vindo ao Steely', 'Veja anúncios perto de você e faça sua primeira proposta.', 'CONTA')
   }
@@ -571,16 +633,33 @@ export function obterPedido(id: string) {
   return pedidos.get(id)
 }
 
-/** Marca o pedido com disputa aberta (a garantia só pode ser aberta uma vez). */
-export function marcarDisputaNoPedido(id: string, status: string) {
+/** Disputa aberta: o pedido segue entregue, com a liberação do valor pausada (ADR-03). */
+export function abrirDisputaNoPedido(id: string, rotulo: string) {
   const p = pedidos.get(id)
-  if (p) {
-    p.status = status
-    p.timeline = [...(p.timeline as object[]), ...eventos([status === 'REFUNDED' ? 'ESTORNADO' : 'EM_DISPUTA', status === 'REFUNDED' ? 'Estornado após decisão da arbitragem' : 'Disputa aberta'])]
-  }
+  if (p) p.timeline = [...(p.timeline as object[]), ...eventos(['DISPUTE_OPENED', rotulo])]
 }
 
-/** Papel do usuário (o /me devolve MODERATOR para quem modera). Simulação: só o Bruno modera. */
-export function papelDe(id: string): 'MODERATOR' | 'authenticated' {
-  return id === 'usr_bruno' ? 'MODERATOR' : 'authenticated'
+/** Decisão da mesa: estorna ao comprador ou libera o valor ao vendedor. */
+export function encerrarDisputaNoPedido(id: string, reembolso: boolean) {
+  const p = pedidos.get(id)
+  if (!p) return
+  p.status = reembolso ? 'REFUNDED' : 'COMPLETED'
+  p.completedAt = agora()
+  p.escrow = {
+    ...(p.escrow as object),
+    status: reembolso ? 'ESTORNADO' : 'LIBERADO',
+    custodyReleaseStatus: reembolso ? 'ESTORNADO_GATEWAY' : 'LIBERADO_GATEWAY',
+    custodyReleasesAt: null,
+  }
+  p.timeline = [...(p.timeline as object[]), ...eventos([reembolso ? 'ESTORNADO' : 'LIBERADO', reembolso ? 'Estornado após decisão da arbitragem' : 'Valor liberado após decisão da arbitragem'])]
+}
+
+/** Pedido em andamento bloqueia a exclusão da conta (STY010-RN01, ADR-07). */
+export function temPedidoEmAndamento(usuarioId: string) {
+  return [...pedidos.values()].some((p) => (p.buyerId === usuarioId || p.sellerId === usuarioId) && (p.status === 'AWAITING_MEETUP' || p.status === 'IN_CUSTODY'))
+}
+
+/** Papel do usuário, como no JWT do backend (`moderador` decide disputas e denúncias). */
+export function papelDe(id: string): 'moderador' | 'authenticated' {
+  return id === 'usr_bruno' || id === 'usr_carla' ? 'moderador' : 'authenticated'
 }

@@ -1,30 +1,43 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Check, Clock, Copy, Handshake, MapPin, MessageCircle, QrCode, ShieldCheck, Truck } from 'lucide-react'
+import { Check, Clock, Copy, Handshake, MapPin, MessageCircle, QrCode, ShieldAlert, ShieldCheck, Truck } from 'lucide-react'
 import {
   useAgendarEncontro, useCancelarEncontro, useConfirmarEncontro, useConfirmarEntrega, useGerarQr, useLocaisSeguros, usePedido, usePedidos,
 } from '@/api/negocios'
 import { useSessao } from '@/api/auth'
+import { useDisputas } from '@/api/garantia'
 import { mensagemDeErro } from '@/api/erros'
 import type { Encontro as EncontroTipo, Pedido, StatusPedido } from '@/api/contratos'
 import { preco } from '@/lib/anuncios'
 import { dataCurta } from '@/lib/formatar'
+import { useAgora } from '@/lib/useAgora'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
 import { CampoTexto, RotuloCampo, classeEntrada } from '@/components/ui/Campo'
 import { CaixaInfo, Cartao, Etiqueta } from '@/components/ui/Exibicao'
 import { Carregando } from '@/components/ui/Spinner'
+import { fimDaGarantia } from '@/features/garantia/AbrirCasoPages'
+import { DenunciarDialog, disputaResolvida } from '@/features/garantia/comum'
 
 const ROTULO_STATUS: Record<StatusPedido, string> = {
   AWAITING_MEETUP: 'Aguardando encontro',
   IN_CUSTODY: 'Entregue · em garantia',
   COMPLETED: 'Concluído',
+  CANCELLED: 'Cancelado',
   REFUNDED: 'Estornado',
 }
 
+const ROTULO_ENCONTRO: Record<EncontroTipo['status'], string> = {
+  PENDENTE: 'aguardando confirmação',
+  CONFIRMADO: 'confirmado',
+  CONCLUIDO: 'concluído',
+  CANCELADO: 'cancelado',
+  EXPIRADO: 'expirado',
+}
+
 function tomStatus(s: StatusPedido) {
-  return s === 'COMPLETED' ? 'brand' : s === 'REFUNDED' ? 'danger' : 'muted'
+  return s === 'COMPLETED' ? 'brand' : s === 'REFUNDED' || s === 'CANCELLED' ? 'danger' : 'muted'
 }
 
 /** Lista de pedidos de compra e venda (EDTS-411). */
@@ -158,7 +171,7 @@ function Encontro({ pedido }: { pedido: Pedido }) {
           <p className="font-semibold">{e.placeName}</p>
           <p className="text-13 text-muted">{e.placeAddress}</p>
           <p className="text-13 text-muted">
-            {dataCurta(e.scheduledAt)} · status: {e.status === 'PENDENTE' ? 'aguardando confirmação' : e.status === 'CONFIRMADO' ? 'confirmado' : e.status.toLowerCase()}
+            {dataCurta(e.scheduledAt)} · status: {ROTULO_ENCONTRO[e.status]}
           </p>
         </div>
       </div>
@@ -195,10 +208,10 @@ function QrComprador({ pedido }: { pedido: Pedido }) {
       ) : (
         <>
           <p className="text-13 text-muted">Código manual (se a câmera falhar):</p>
-          <p className="font-title text-32 font-bold tracking-widest" aria-label={`Código de entrega ${qr.manualCode.split('').join(' ')}`}>
+          <p className="font-title text-24 font-bold tracking-widest" aria-label={`Código de entrega ${qr.manualCode.split('').join(' ')}`}>
             {qr.manualCode}
           </p>
-          <details className="text-12 text-muted">
+          <details className="text-13 text-muted">
             <summary className="cursor-pointer font-medium text-fg">Conteúdo do QR</summary>
             <code className="mt-2 block break-all rounded bg-app p-2">{qr.payload}</code>
           </details>
@@ -255,6 +268,9 @@ export function PedidoPage() {
   const { data: usuario } = useSessao()
   const pedido = usePedido(id)
   const [agendando, setAgendando] = useState(false)
+  const [denunciando, setDenunciando] = useState(false)
+  const disputas = useDisputas()
+  const agora = useAgora()
 
   if (pedido.isPending) return <Carregando texto="Carregando pedido…" />
   if (pedido.isError) {
@@ -274,6 +290,10 @@ export function PedidoPage() {
   const p = pedido.data
   const compra = p.buyerId === usuario?.id
   const custodia = p.escrow
+  const doPedido = disputas.data?.filter((d) => d.orderId === p.id) ?? []
+  const disputa = doPedido.find((d) => !disputaResolvida(d.status)) ?? doPedido.at(-1)
+  const emDisputa = Boolean(disputa && !disputaResolvida(disputa.status))
+  const naGarantia = p.status === 'IN_CUSTODY' && p.deliveredAt !== null && fimDaGarantia(p.deliveredAt).getTime() > agora
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -328,16 +348,27 @@ export function PedidoPage() {
         ) : null}
       </section>
 
-      {p.status === 'IN_CUSTODY' && (
+      {disputa && (
+        <CaixaInfo tom={emDisputa ? 'danger' : 'brand'} icon={<ShieldAlert className="size-4" />} role="status">
+          <span className="text-fg">{emDisputa ? 'Há uma disputa em aberto: a liberação do valor está pausada.' : 'Este pedido teve uma disputa, já encerrada.'}</span>{' '}
+          <Link to={`/disputas/${disputa.id}`} className="font-semibold text-brand underline underline-offset-2">
+            Acompanhar
+          </Link>
+        </CaixaInfo>
+      )}
+
+      {naGarantia && !emDisputa && !disputas.isPending && (
         <CaixaInfo icon={<Truck className="size-4" />}>
-          A entrega foi confirmada. Durante a garantia de 7 dias, o comprador pode abrir uma disputa.
+          A entrega foi confirmada. A garantia de 7 dias vai até {dataCurta(fimDaGarantia(p.deliveredAt!).toISOString())}.
           {compra && (
-            <>
-              {' '}
-              <Link to={`/pedidos/${p.id}/garantia`} className="font-semibold text-brand underline underline-offset-2">
-                Pedir garantia
-              </Link>
-            </>
+            <span className="mt-3 flex flex-wrap gap-2">
+              <Button asChild size="sm">
+                <Link to={`/pedidos/${p.id}/garantia`}>Pedir garantia</Link>
+              </Button>
+              <Button asChild size="sm" variant="secondary">
+                <Link to={`/pedidos/${p.id}/disputa`}>Abrir disputa</Link>
+              </Button>
+            </span>
           )}
         </CaixaInfo>
       )}
@@ -357,11 +388,28 @@ export function PedidoPage() {
         </ol>
       </section>
 
-      <div className="flex flex-col-reverse gap-3 md:flex-row md:justify-end">
-        <Button asChild variant="secondary" icon={<MessageCircle aria-hidden="true" className="size-4" />}>
-          <Link to={`/chat?oferta=${p.offerId}`}>Conversar</Link>
+      <div className="flex flex-col-reverse gap-3 md:flex-row md:flex-wrap md:justify-end">
+        <Button variant="ghost" className="text-danger" onClick={() => setDenunciando(true)}>
+          Denunciar
+        </Button>
+        {compra && p.status === 'AWAITING_MEETUP' && (
+          <Button asChild variant="danger">
+            <Link to={`/pedidos/${p.id}/cancelar`}>Cancelar pedido</Link>
+          </Button>
+        )}
+        {p.deliveredAt && p.status !== 'CANCELLED' && (
+          <Button asChild variant="secondary">
+            <Link to={`/pedidos/${p.id}/avaliar`}>Avaliar transação</Link>
+          </Button>
+        )}
+        <Button asChild variant="secondary">
+          <Link to={compra ? `/chat?oferta=${p.offerId}` : '/chat'}>
+            <MessageCircle aria-hidden="true" className="size-4" />
+            Conversar
+          </Link>
         </Button>
       </div>
+      <DenunciarDialog usuarioId={compra ? p.sellerId : p.buyerId} pedidoId={p.id} aberto={denunciando} aoMudar={setDenunciando} />
     </div>
   )
 }

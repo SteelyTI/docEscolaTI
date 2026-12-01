@@ -42,10 +42,10 @@ export default function ExcluirContaPage() {
     excluir.mutate(
       { password: dados.password, confirmation: dados.confirmation },
       {
-        onSuccess: ({ effectiveAt }) => {
+        onSuccess: ({ effectiveAt, protocol }) => {
           navigate('/', { replace: true })
           encerrarLocal()
-          avisar(`Pedido registrado. Sua conta será excluída em ${dataCurta(effectiveAt)}. Até lá, entre de novo para cancelar.`)
+          avisar(`Pedido ${protocol} registrado. Sua conta será excluída em ${dataCurta(effectiveAt)}. Até lá, entre de novo para cancelar.`)
         },
         onError: (e) => {
           if (e instanceof ApiError && e.errosPorCampo.password) setError('password', { message: e.errosPorCampo.password })

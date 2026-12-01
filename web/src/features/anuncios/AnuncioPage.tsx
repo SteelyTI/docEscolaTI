@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { MessageCircle } from 'lucide-react'
 import { EnviarPropostaDialog } from '@/features/negocios/PropostasPage'
-import { DenunciarDialog } from '@/features/garantia/GarantiaPages'
+import { DenunciarDialog } from '@/features/garantia/comum'
 import { BarChart3, Eye, Heart, MapPin, Pause, Pencil, Play, Scale, ShieldCheck, Trash2, Zap } from 'lucide-react'
 import {
   useAlternarPausa,

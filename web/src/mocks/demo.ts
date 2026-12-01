@@ -6,7 +6,8 @@ export const DEMO = {
   senha: 'Steely@2026',
   contas: [
     { email: 'ana.pereira@exemplo.com', descricao: 'com verificação em duas etapas e 340 moedas' },
-    { email: 'bruno.lima@exemplo.com', descricao: 'sem verificação em duas etapas e sem saldo' },
+    { email: 'bruno.lima@exemplo.com', descricao: 'sem verificação em duas etapas, sem saldo, modera disputas' },
+    { email: 'carla.souza@exemplo.com', descricao: 'segunda moderadora, para a dupla aprovação' },
   ],
   tokenRedefinicao: 'demo',
 } as const

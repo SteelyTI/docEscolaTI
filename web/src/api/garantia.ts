@@ -3,9 +3,12 @@ import { api } from './http'
 
 /**
  * Garantia, disputas, laudos, arbitragem e denúncias (EDTS-470). Contratos copiados dos
- * schemas do branch; corpos em camelCase. Moderação exige papel MODERATOR (dependência
- * Moderator do backend) e aparece só para quem tem esse papel em /me.
+ * schemas do branch; corpos em camelCase. Todo POST daqui exige Idempotency-Key (ADR-14).
+ * Moderação exige o papel `moderador` (MODERATOR_ROLE em app/api/deps.py) e aparece só para
+ * quem tem esse papel em /me.
  */
+
+export const PAPEL_MODERADOR = 'moderador'
 
 export type MotivoDisputa = 'DEVOLUCAO' | 'RECLAMACAO'
 export type StatusDisputa = 'ABERTA' | 'EM_MEDIACAO' | 'EM_ANALISE_TECNICA' | 'AGUARDANDO_DUPLA_APROVACAO' | 'RESOLVIDA_COMPRADOR' | 'RESOLVIDA_VENDEDOR' | 'ENCERRADA'
@@ -92,6 +95,7 @@ export type Sancao = {
 }
 
 const passa = <T>(): { parse: (d: unknown) => T } => ({ parse: (d) => d as T })
+const chaveNova = () => crypto.randomUUID()
 const chaves = {
   disputas: ['garantia', 'disputas'] as const,
   disputa: (id: string) => ['garantia', 'disputa', id] as const,
@@ -103,14 +107,39 @@ const chaves = {
   denuncia: (id: string) => ['garantia', 'denuncia', id] as const,
 }
 
-export function useAbrirGarantia() {
+export type Evidencias = { relato: string; videoUrl: string; serialNumberInformed: string; photoUrls: string[] }
+
+/**
+ * Abre a garantia (DEVOLUCAO) ou a reclamação (RECLAMACAO) e, em seguida, anexa o laudo com as
+ * evidências: o backend recebe os dois em rotas separadas. Se só o laudo falhar, a disputa já
+ * existe: `erroLaudo` avisa a tela para pedir o reenvio no detalhe, sem abrir outra.
+ */
+function useAbrir(rota: '/garantia/solicitacoes' | '/disputas') {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { orderId: string; descricao: string }) =>
-      api<Disputa>('/garantia/solicitacoes', passa<Disputa>(), { method: 'POST', body: dados }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: chaves.disputas }),
+    mutationFn: async ({ evidencias, ...dados }: { orderId: string; descricao: string; evidencias?: Evidencias }) => {
+      const disputa = await api<Disputa>(rota, passa<Disputa>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() })
+      let erroLaudo: unknown = null
+      if (evidencias) {
+        try {
+          await api<Laudo>(`/disputas/${disputa.id}/laudos`, passa<Laudo>(), { method: 'POST', body: evidencias, idempotencyKey: chaveNova() })
+        } catch (erro) {
+          erroLaudo = erro
+        }
+      }
+      return { disputa, erroLaudo }
+    },
+    // Sem devolver a promessa: esperar a recarga desmonta o formulário (passa a existir disputa)
+    // e o react-query deixa de chamar o aviso e a navegação passados ao mutate.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: chaves.disputas })
+      void qc.invalidateQueries({ queryKey: ['negocios'] })
+    },
   })
 }
+
+export const useAbrirGarantia = () => useAbrir('/garantia/solicitacoes')
+export const useAbrirReclamacao = () => useAbrir('/disputas')
 
 export function useDisputas() {
   return useQuery({ queryKey: chaves.disputas, queryFn: () => api<Disputa[]>('/disputas', passa<Disputa[]>()) })
@@ -127,34 +156,44 @@ export function useLaudos(id: string) {
 export function useEnviarLaudo(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { relato: string; videoUrl: string; serialNumberInformed: string; photoUrls: string[] }) =>
-      api<Laudo>(`/disputas/${id}/laudos`, passa<Laudo>(), { method: 'POST', body: dados }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: chaves.laudos(id) }),
+    mutationFn: (dados: Evidencias) =>
+      api<Laudo>(`/disputas/${id}/laudos`, passa<Laudo>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: chaves.laudos(id) }), qc.invalidateQueries({ queryKey: chaves.disputa(id) })]),
   })
 }
 
 export function useEscalonar(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<Disputa>(`/disputas/${id}/escalonar`, passa<Disputa>(), { method: 'POST' }),
+    mutationFn: () => api<Disputa>(`/disputas/${id}/escalonar`, passa<Disputa>(), { method: 'POST', idempotencyKey: chaveNova() }),
     onSuccess: () => qc.invalidateQueries({ queryKey: chaves.disputa(id) }),
   })
 }
 
-export function useFilaArbitragem() {
-  return useQuery({ queryKey: chaves.filaArbitragem, queryFn: () => api<Disputa[]>('/arbitragem/fila', passa<Disputa[]>()) })
+export function useFilaArbitragem(ativo = true) {
+  return useQuery({ enabled: ativo, queryKey: chaves.filaArbitragem, queryFn: () => api<Disputa[]>('/arbitragem/fila', passa<Disputa[]>()) })
 }
 
+/** Decisão e aprovações de uma disputa. Rota só da moderação. */
 export function useDecisaoArbitragem(id: string) {
-  return useQuery({ queryKey: chaves.decisao(id), queryFn: () => api<DecisaoArbitragem | null>(`/arbitragem/disputas/${id}`, passa()) })
+  return useQuery({
+    queryKey: chaves.decisao(id),
+    queryFn: () => api<DecisaoArbitragem | null>(`/arbitragem/disputas/${id}`, passa<DecisaoArbitragem | null>()),
+  })
 }
 
 export function useDecidirArbitragem(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (dados: { outcome: ResultadoArbitragem; motivo: string; rubrica: Record<string, unknown> }) =>
-      api<DecisaoArbitragem>(`/arbitragem/disputas/${id}/decisoes`, passa<DecisaoArbitragem>(), { method: 'POST', body: dados }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: chaves.decisao(id) }), qc.invalidateQueries({ queryKey: chaves.filaArbitragem })]),
+      api<DecisaoArbitragem>(`/arbitragem/disputas/${id}/decisoes`, passa<DecisaoArbitragem>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    // Sem devolver a promessa: o caso sai da fila na recarga e o aviso do mutate se perderia.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: chaves.decisao(id) })
+      void qc.invalidateQueries({ queryKey: chaves.filaArbitragem })
+      void qc.invalidateQueries({ queryKey: chaves.disputa(id) })
+      void qc.invalidateQueries({ queryKey: chaves.disputas })
+    },
   })
 }
 
@@ -162,7 +201,7 @@ export function useAbrirDenuncia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (dados: { reportedUserId: string; reason: MotivoDenuncia; description: string; evidenceUrls: string[]; orderId?: string }) =>
-      api<Denuncia>('/denuncias', passa<Denuncia>(), { method: 'POST', body: dados }),
+      api<Denuncia>('/denuncias', passa<Denuncia>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
     onSuccess: () => qc.invalidateQueries({ queryKey: chaves.denuncias }),
   })
 }
@@ -171,25 +210,49 @@ export function useMinhasDenuncias() {
   return useQuery({ queryKey: chaves.denuncias, queryFn: () => api<Denuncia[]>('/denuncias', passa<Denuncia[]>()) })
 }
 
-export function useFilaDenuncias() {
-  return useQuery({ queryKey: chaves.filaDenuncias, queryFn: () => api<Denuncia[]>('/denuncias/fila', passa<Denuncia[]>()) })
+export function useFilaDenuncias(ativo = true) {
+  return useQuery({ enabled: ativo, queryKey: chaves.filaDenuncias, queryFn: () => api<Denuncia[]>('/denuncias/fila', passa<Denuncia[]>()) })
 }
 
-export function useDecidirDenuncia(id: string) {
+export type PedidoSancao = { tipo: TipoSancao; motivo: string; diasSuspensao?: number }
+
+function sancionar(denunciaId: string, dados: PedidoSancao) {
+  return api<Sancao>(`/denuncias/${encodeURIComponent(denunciaId)}/sancao`, passa<Sancao>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() })
+}
+
+/**
+ * Julga a denúncia e, se procedente, já aplica a sanção escolhida. Precisa ser uma ação só:
+ * depois de julgada, a denúncia sai da fila (`/denuncias/fila` só traz as pendentes). Se só a
+ * sanção falhar, `erroSancao` devolve o motivo (a decisão já está registrada).
+ */
+export function useJulgarDenuncia(id: string, aoJulgar: (r: { denuncia: Denuncia; sancao: Sancao | null; erroSancao: unknown }) => void) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { procedente: boolean; motivo: string }) =>
-      api<Denuncia>(`/denuncias/${id}/decisao`, passa<Denuncia>(), { method: 'POST', body: dados }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: chaves.filaDenuncias }), qc.invalidateQueries({ queryKey: chaves.denuncia(id) })]),
+    mutationFn: async ({ procedente, motivo, sancao }: { procedente: boolean; motivo: string; sancao?: PedidoSancao }) => {
+      const denuncia = await api<Denuncia>(`/denuncias/${id}/decisao`, passa<Denuncia>(), { method: 'POST', body: { procedente, motivo }, idempotencyKey: chaveNova() })
+      let aplicada: Sancao | null = null
+      let erroSancao: unknown = null
+      if (procedente && sancao) {
+        try {
+          aplicada = await sancionar(id, sancao)
+        } catch (erro) {
+          erroSancao = erro
+        }
+      }
+      return { denuncia, sancao: aplicada, erroSancao }
+    },
+    // O aviso fica no hook: o cartão da denúncia some da fila assim que ela é recarregada.
+    onSuccess: (resultado) => {
+      aoJulgar(resultado)
+      return qc.invalidateQueries({ queryKey: chaves.filaDenuncias })
+    },
   })
 }
 
-export function useSancionar(id: string) {
-  const qc = useQueryClient()
+/** Segunda aprovação de um banimento definitivo (STY050-RN03), pelo protocolo da denúncia. */
+export function useAprovarBanimento() {
   return useMutation({
-    mutationFn: (dados: { tipo: TipoSancao; motivo: string; diasSuspensao?: number }) =>
-      api<Sancao>(`/denuncias/${id}/sancao`, passa<Sancao>(), { method: 'POST', body: dados }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: chaves.filaDenuncias }),
+    mutationFn: ({ denunciaId, motivo }: { denunciaId: string; motivo: string }) => sancionar(denunciaId, { tipo: 'PERMANENT_BAN', motivo }),
   })
 }
 

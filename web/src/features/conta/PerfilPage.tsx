@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { BadgeCheck, Coins, Handshake, Heart, Leaf, MapPin, Pencil, Recycle, ShieldCheck, Star, Tag } from 'lucide-react'
+import { BadgeCheck, Coins, Handshake, Heart, Leaf, MapPin, Package, Pencil, Recycle, Scale, ShieldCheck, Star, Tag } from 'lucide-react'
 import type { Perfil } from '@steely/schemas'
 import { usePerfil } from '@/api/conta'
 import { mensagemDeErro } from '@/api/erros'
@@ -203,6 +203,15 @@ export default function PerfilPage() {
             </li>
             <li>
               <LinhaMenu to="/impacto-esg" tom="esg" icon={<Leaf className="size-4" />} titulo="Meu impacto ESG" subtitulo="Ver dashboard e certificado" />
+            </li>
+            <li>
+              <LinhaMenu to="/ecopontos" tom="esg" icon={<Recycle className="size-4" />} titulo="Ecopontos" subtitulo="Descarte certificado perto de você" />
+            </li>
+            <li>
+              <LinhaMenu to="/pedidos" icon={<Package className="size-4" />} titulo="Meus pedidos" subtitulo="Garantia, cancelamento e avaliação" />
+            </li>
+            <li>
+              <LinhaMenu to="/disputas" icon={<Scale className="size-4" />} titulo="Disputas e denúncias" subtitulo="Acompanhe seus casos" />
             </li>
             <li>
               <LinhaMenu to="/seguranca" icon={<ShieldCheck className="size-4" />} titulo="Segurança da conta" subtitulo="Senha, 2FA e sessões" />

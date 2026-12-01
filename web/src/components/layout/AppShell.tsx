@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { DropdownMenu } from 'radix-ui'
-import { Bell, ChevronDown, CircleHelp, Handshake, Heart, House, LogOut, MessageCircle, Package, Plus, Search, ShieldCheck, Tag, User, Wallet } from 'lucide-react'
+import { Bell, ChevronDown, CircleHelp, Handshake, Heart, House, Leaf, LogOut, MessageCircle, Package, Plus, Recycle, Scale, Search, ShieldCheck, Tag, User, Wallet } from 'lucide-react'
 import { useSair, useSessao } from '@/api/auth'
 import { useEncerrarSessaoLocal } from '@/api/conta'
 import { avisar } from '@/stores/avisos'
@@ -61,7 +61,7 @@ function MenuUsuario() {
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={8} className="z-40 min-w-56 rounded-md border border-line bg-surface p-1.5">
+          <DropdownMenu.Content align="end" sideOffset={8} className="z-40 max-h-(--radix-dropdown-menu-content-available-height) min-w-56 overflow-y-auto rounded-md border border-line bg-surface p-1.5">
             <DropdownMenu.Item className={item} onSelect={() => navigate('/perfil')}>
               <User aria-hidden="true" className="size-4 text-icon" /> Meu perfil
             </DropdownMenu.Item>
@@ -82,6 +82,15 @@ function MenuUsuario() {
             </DropdownMenu.Item>
             <DropdownMenu.Item className={item} onSelect={() => navigate('/favoritos')}>
               <Heart aria-hidden="true" className="size-4 text-icon" /> Favoritos
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/disputas')}>
+              <Scale aria-hidden="true" className="size-4 text-icon" /> Disputas e denúncias
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/impacto-esg')}>
+              <Leaf aria-hidden="true" className="size-4 text-icon" /> Impacto ESG
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => navigate('/ecopontos')}>
+              <Recycle aria-hidden="true" className="size-4 text-icon" /> Ecopontos
             </DropdownMenu.Item>
             <DropdownMenu.Item className={item} onSelect={() => navigate('/seguranca')}>
               <ShieldCheck aria-hidden="true" className="size-4 text-icon" /> Segurança

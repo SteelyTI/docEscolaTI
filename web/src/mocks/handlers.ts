@@ -4,8 +4,8 @@ import { codigos, db, desafios2fa, salvar, segredos2fa, tentativasLogin, usuario
 import { DEMO, SEGREDO_JWT_DEV } from './demo'
 import { assinarJwt, lerSessaoDoToken } from './jwt'
 import { handlersAnuncios } from './anuncios'
-import { handlersNegocios, papelDe } from './negocios'
-import { handlersGarantia } from './garantia'
+import { handlersNegocios, papelDe, temPedidoEmAndamento } from './negocios'
+import { handlersGarantia, temDisputaAberta } from './garantia'
 import { handlersLeiloes } from './leiloes'
 import { handlersScanner } from './scanner'
 import { handlersEsg } from './esg'
@@ -54,7 +54,7 @@ async function emitirToken(usuario: UsuarioMock, sessaoId: string) {
   const agora = Math.floor(Date.now() / 1000)
   const accessToken = SEGREDO_JWT_DEV
     ? await assinarJwt(
-        { sub: usuario.id, email: usuario.email, role: 'authenticated', aud: 'authenticated', sid: sessaoId, iat: agora, exp: agora + 900 },
+        { sub: usuario.id, email: usuario.email, role: papelDe(usuario.id), aud: 'authenticated', sid: sessaoId, iat: agora, exp: agora + 900 },
         SEGREDO_JWT_DEV,
       )
     : `mock.${sessaoId}`
@@ -472,7 +472,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
-  http.post(`${BASE}/solicitar-exclusao`, async ({ request }) => {
+  http.post(`${BASE}/lgpd/solicitar-exclusao`, async ({ request }) => {
     await delay(LATENCIA)
     const atual = sessaoDoToken(request)
     if (!atual) return naoAutenticado()
@@ -492,12 +492,26 @@ export const handlers = [
         { pending: [{ kind: 'COINS', amount: u.coins }] },
       )
     }
+    // Negociação ou reclamação em andamento também impede (STY010-RN01).
+    if (temPedidoEmAndamento(u.id) || temDisputaAberta(u.id)) {
+      return problema(409, CODIGOS_ERRO.exclusaoBloqueada, 'Conclua os pedidos e as disputas em andamento antes de pedir a exclusão.')
+    }
     const effectiveAt = new Date(Date.now() + 30 * 86_400_000).toISOString()
     u.status = 'GRACE_PERIOD'
     u.deletionEffectiveAt = effectiveAt
     u.sessions = []
     db.cookieRenovacao = null
     salvar()
-    return HttpResponse.json({ effectiveAt }, { status: 202 })
+    // Mesmo formato do backend (LgpdSolicitacaoResponse em lgpd.py).
+    const hoje = new Date().toISOString()
+    return HttpResponse.json({
+      protocolo_lgpd: `LGPD-${hoje.slice(0, 10).replace(/-/g, '')}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+      user_id: u.id,
+      status: 'CARENCIA_30_DIAS',
+      carencia_dias: 30,
+      data_solicitacao: hoje,
+      data_expurgo_prevista: effectiveAt,
+      mensagem: 'Seus dados serão anonimizados em 30 dias, caso você não cancele o pedido.',
+    })
   }),
 ]

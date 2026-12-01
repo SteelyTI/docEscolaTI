@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './http'
 import type {
-  Carteira, Chat, Encontro, LocalSeguro, LoteMoeda, Lancamento, Mensagem, MetodoPagamento, Notificacao, Pagina, Pedido,
+  Avaliacao, Carteira, Chat, Encontro, LocalSeguro, LoteMoeda, Lancamento, Mensagem, MetodoPagamento, Notificacao, Pagina, Pedido,
   PreviaCheckout, Proposta, QrCode, Categoria,
 } from './contratos'
 
@@ -106,8 +106,35 @@ export function usePedidos() {
   return useQuery({ queryKey: k.pedidos, queryFn: () => api<Pagina<Pedido>>('/orders', passa<Pagina<Pedido>>()) })
 }
 
-export function usePedido(id: string) {
-  return useQuery({ queryKey: k.pedido(id), queryFn: () => api<Pedido>(`/orders/${id}`, passa<Pedido>()) })
+export function usePedido(id: string, ativo = true) {
+  return useQuery({ enabled: ativo, queryKey: k.pedido(id), queryFn: () => api<Pedido>(`/orders/${id}`, passa<Pedido>()) })
+}
+
+/**
+ * Cancelar (036) e avaliar (037). Contrato assumido a partir dos protótipos, de STY012 e da tabela
+ * user_reputation_reviews: o backend ainda não publica estas rotas; confirme ao criá-las.
+ */
+export function useCancelarPedido(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (dados: { reason: string; message?: string }) =>
+      api<Pedido>(`/orders/${id}/cancel`, passa<Pedido>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    // Sem devolver a promessa: o formulário some quando o pedido volta cancelado.
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['negocios'] }),
+  })
+}
+
+export function useAvaliacao(id: string) {
+  return useQuery({ queryKey: ['negocios', 'avaliacao', id], queryFn: () => api<Avaliacao | null>(`/orders/${id}/review`, passa<Avaliacao | null>()), retry: false })
+}
+
+export function useAvaliar(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (dados: { rating: number; tags: string[]; comment: string }) =>
+      api<Avaliacao>(`/orders/${id}/review`, passa<Avaliacao>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['negocios', 'avaliacao', id] }),
+  })
 }
 
 export function useAgendarEncontro(pedidoId: string) {
@@ -216,17 +243,17 @@ export function useContraproposta(id: string) {
 // ---------------- Chat ----------------
 
 export function useConversas() {
-  return useQuery({ queryKey: k.chats, queryFn: () => api<Pagina<Chat>>('/chat?limit=50', passa<Pagina<Chat>>()) })
+  return useQuery({ queryKey: k.chats, queryFn: () => api<Pagina<Chat>>('/chats?limit=50', passa<Pagina<Chat>>()) })
 }
 
 export function useConversa(id: string) {
-  return useQuery({ queryKey: k.chat(id), queryFn: () => api<Chat>(`/chat/${id}`, passa<Chat>()) })
+  return useQuery({ queryKey: k.chat(id), queryFn: () => api<Chat>(`/chats/${id}`, passa<Chat>()) })
 }
 
 export function useMensagens(id: string) {
   return useQuery({
     queryKey: k.mensagens(id),
-    queryFn: () => api<Pagina<Mensagem>>(`/chat/${id}/messages?limit=100`, passa<Pagina<Mensagem>>()),
+    queryFn: () => api<Pagina<Mensagem>>(`/chats/${id}/messages?limit=100`, passa<Pagina<Mensagem>>()),
     refetchInterval: 15_000,
   })
 }
@@ -234,7 +261,7 @@ export function useMensagens(id: string) {
 export function useAbrirConversa() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (ofertaId: string) => api<Chat>('/chat', passa<Chat>(), { method: 'POST', body: { offerId: ofertaId } }),
+    mutationFn: (ofertaId: string) => api<Chat>('/chats', passa<Chat>(), { method: 'POST', body: { offerId: ofertaId } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.chats }),
   })
 }
@@ -242,7 +269,7 @@ export function useAbrirConversa() {
 export function useEnviarMensagem(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (conteudo: string) => api<Mensagem>(`/chat/${id}/messages`, passa<Mensagem>(), { method: 'POST', body: { content: conteudo } }),
+    mutationFn: (conteudo: string) => api<Mensagem>(`/chats/${id}/messages`, passa<Mensagem>(), { method: 'POST', body: { content: conteudo } }),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: k.mensagens(id) }), qc.invalidateQueries({ queryKey: k.chats })]),
   })
 }

@@ -30,10 +30,15 @@ export const carregar = {
   propostas: () => import('@/features/negocios/PropostasPage'),
   chat: () => import('@/features/negocios/ChatPage'),
   notificacoes: () => import('@/features/negocios/NotificacoesPage'),
-  garantia: () => import('@/features/garantia/GarantiaPages'),
+  garantia: () => import('@/features/garantia/AbrirCasoPages'),
+  disputas: () => import('@/features/garantia/DisputaPages'),
+  moderacao: () => import('@/features/garantia/ModeracaoPage'),
+  posCompra: () => import('@/features/negocios/PosCompraPages'),
   leiloes: () => import('@/features/leiloes/LeiloesPages'),
   scanner: () => import('@/features/scanner/ScannerPages'),
-  esg: () => import('@/features/esg/EsgPages'),
+  esg: () => import('@/features/esg/ImpactoEsgPage'),
+  ecopontos: () => import('@/features/esg/EcopontosPage'),
+  doar: () => import('@/features/esg/DoarPage'),
 }
 
 const telasAuth: Record<string, keyof typeof carregar> = {
@@ -65,12 +70,13 @@ const telasApp: Record<string, keyof typeof carregar> = {
   '/propostas': 'propostas',
   '/chat': 'chat',
   '/notificacoes': 'notificacoes',
-  '/disputas': 'garantia',
-  '/moderacao': 'garantia',
+  '/disputas': 'disputas',
+  '/moderacao': 'moderacao',
   '/leiloes': 'leiloes',
   '/scanner': 'scanner',
   '/impacto-esg': 'esg',
-  '/ecopontos': 'esg',
+  '/ecopontos': 'ecopontos',
+  '/doar': 'doar',
 }
 
 export function preCarregar(caminho: string) {

@@ -138,7 +138,7 @@ describe('Excluir conta (tela 056, STY010, ADR-07)', () => {
     await usuario.type(screen.getByLabelText(/Digite EXCLUIR/), 'EXCLUIR')
     await usuario.type(screen.getByLabelText(/^Senha atual/), DEMO.senha)
     await usuario.click(screen.getByRole('button', { name: 'Solicitar exclusão' }))
-    expect(await screen.findByText(/Pedido registrado. Sua conta será excluída em/)).toBeInTheDocument()
+    expect(await screen.findByText(/Pedido LGPD-\d{8}-\w{6} registrado. Sua conta será excluída em/)).toBeInTheDocument()
     // Volta para a página inicial pública, já sem sessão.
     expect(await screen.findByRole('heading', { level: 1, name: 'Conectando hardware com propósito.' })).toBeInTheDocument()
   })
