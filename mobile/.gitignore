@@ -1,0 +1,6 @@
+coverage/
+.expo/
+dist/
+google-services.json
+GoogleService-Info.plist
+*.keystore

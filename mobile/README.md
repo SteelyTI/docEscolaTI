@@ -7,7 +7,7 @@ Aplicativo Android do Steely: anunciar com o Scanner IA, negociar pelo chat, ir 
 | | |
 |---|---|
 | **Tecnologia** | Expo (React Native) |
-| **Offline** | WatermelonDB, com sincronização em segundo plano |
+| **Offline** | expo-sqlite, com sincronização quando a internet volta (a ADR-23 previa WatermelonDB, veja [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md)) |
 | **Mapas** | Google Routes API |
 
 ## Decisões que se aplicam aqui
@@ -21,8 +21,35 @@ Aplicativo Android do Steely: anunciar com o Scanner IA, negociar pelo chat, ir 
 | [ADR-27](../02-adrs/md/ADR-27_Captura_e_Compressao_de_Imagem.md) | Captura e compressão de imagem (WebP) |
 | [ADR-19](../02-adrs/md/ADR-19_Validacao_e_Schemas_Compartilhados.md) | Design system compartilhado com a web |
 
+A [ADR-18](../02-adrs/md/ADR-18_Gerenciamento_de_Estado_e_Dados_no_Cliente.md) (TanStack Query e Zustand) é do web. O app chama a API pelo `src/api.ts` e guarda o estado em Context, sem TanStack Query nem Zod. Apesar do nome do arquivo, a ADR-19 trata dos tokens de design compartilhados, não de validação.
+
 Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/).
 
 ## Código
 
-*Ainda não adicionado a este repositório.*
+| Pasta | O que tem |
+|---|---|
+| `app/anunciar` | Criar anúncio em 4 etapas (protótipos 002 a 006): fotos, câmera, detalhes, preço e revisão. |
+| `app/anuncios` | Meus anúncios, pausar, reabrir, excluir e editar (007 a 010). |
+| `src` | Cores, chamada à API, fotos (validação e compressão WebP), rascunho do anúncio e mock da API. |
+| `__tests__` | Testes com Jest e Testing Library. |
+
+### Como rodar
+
+```bash
+cd mobile
+npm install
+cp .env.example .env
+npx expo start
+```
+
+Testes:
+
+```bash
+npm test
+npx tsc --noEmit
+```
+
+Sem backend, o app usa o mock (`EXPO_PUBLIC_USAR_MOCK=sim`). As decisões e o que ainda falta combinar estão em [DECISOES-EDTS-381.md](DECISOES-EDTS-381.md) e [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md).
+
+O app roda no Expo Go: depois do `npx expo start`, é só ler o QR code com o celular.

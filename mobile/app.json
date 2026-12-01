@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Steely",
+    "slug": "steely",
+    "scheme": "steely",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "br.edu.steely",
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#1DDB6A"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "O Steely usa a câmera para fotografar a peça do anúncio e ler o QR Code da entrega"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Steely precisa das suas fotos para montar o anúncio"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O Steely usa sua localização para mostrar ecopontos e traçar a rota até o ponto de encontro."
+        }
+      ]
+    ],
+    "ios": {
+      "bundleIdentifier": "br.edu.steely"
+    }
+  }
+}
