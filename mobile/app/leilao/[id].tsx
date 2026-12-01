@@ -296,7 +296,8 @@ export default function Leilao(){
         setAviso(dados.extended ? 'Lance aceito! Ele entrou no fim e o leilão foi prorrogado.' : 'Lance aceito! Você está na frente.')
         await buscar()
       }else if(dados.code == 'CAPTCHA_REQUIRED'){
-        setCaptcha(true)
+        if(__DEV__) setCaptcha(true)
+        else setErroLance('Depois de 3 lances seguidos precisamos confirmar que você é humano. Dê esse lance pelo site por enquanto.')
       }else if(dados.code == 'BID_OUTDATED'){
         chave.current = ''
         if(dados.auction) setLeilao(dados.auction)
