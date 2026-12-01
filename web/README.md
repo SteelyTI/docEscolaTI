@@ -41,6 +41,8 @@ O web usa o que o backend já tem: `GET /api/v1/health` e `GET /api/v1/me` (fund
 npm run dev:hibrido
 ```
 
+Nesse modo, o **cadastro e o login são reais** (Supabase Auth, pela API): o backend precisa de `SUPABASE_PUBLISHABLE_KEY` e `CPF_HASH_PEPPER`, e as contas de demonstração não entram. Veja "Cadastro e login" em [backend/README.md](../backend/README.md). 2FA, login por código e reativação ainda não funcionam nesse modo.
+
 Nesse modo, `/api` vai para o FastAPI pelo proxy do Vite. As rotas que ele já tem (lista em [src/api/rotas-backend.json](src/api/rotas-backend.json)) são atendidas de verdade, e o resto (login, cadastro, perfil, segurança) continua simulado. Como o backend ainda guarda os anúncios só em memória, rode `npm run semear` depois de subir o FastAPI para criar anúncios de exemplo. O login simulado assina um JWT HS256 com o segredo de **teste** do backend, então o `GET /me` real aceita a sessão. O status do servidor aparece no rodapé e no aviso de demonstração.
 
 Quando o backend ganhar rotas novas, atualize os tipos e a lista:

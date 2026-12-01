@@ -81,6 +81,8 @@ export const codigoEnviadoSchema = z.object({
   email: z.string(),
   expiresAt: z.string(),
   resendAvailableAt: z.string(),
+  /** A API local pode criar a conta já confirmada, sem enviar código. */
+  emailConfirmed: z.boolean().optional(),
 })
 
 export type LoginInput = z.input<typeof loginSchema>

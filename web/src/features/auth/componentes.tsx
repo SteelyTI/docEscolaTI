@@ -129,17 +129,23 @@ export function AvisoDemonstracao() {
         <FlaskConical aria-hidden="true" className="size-4" />
         {mocksParciais ? 'Modo de demonstração (backend parcial)' : 'Modo de demonstração (sem backend)'}
       </summary>
-      <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted">
-        {DEMO.contas.map((c) => (
-          <li key={c.email}>
-            <span className="text-fg">{c.email}</span> — {c.descricao}
+      {mocksParciais ? (
+        <p className="mt-2 text-muted">
+          O cadastro e o login são reais: crie uma conta com dados inventados. As contas de demonstração não funcionam aqui, e as telas sem rota no servidor continuam simuladas.
+        </p>
+      ) : (
+        <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted">
+          {DEMO.contas.map((c) => (
+            <li key={c.email}>
+              <span className="text-fg">{c.email}</span> — {c.descricao}
+            </li>
+          ))}
+          <li>
+            Senha: <span className="text-fg">{DEMO.senha}</span> · códigos (e-mail e 2FA): <span className="text-fg">{DEMO.codigo}</span>
           </li>
-        ))}
-        <li>
-          Senha: <span className="text-fg">{DEMO.senha}</span> · códigos (e-mail e 2FA): <span className="text-fg">{DEMO.codigo}</span>
-        </li>
-        <li>Errar a senha 3 vezes mostra o captcha; 5 vezes bloqueia por 15 minutos (recarregue para zerar).</li>
-      </ul>
+          <li>Errar a senha 3 vezes mostra o captcha; 5 vezes bloqueia por 15 minutos (recarregue para zerar).</li>
+        </ul>
+      )}
       <StatusServidor className="mt-3" />
     </details>
   )

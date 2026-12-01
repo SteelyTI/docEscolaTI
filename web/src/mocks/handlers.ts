@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { CODIGOS_ERRO, FOTO_MAX_BYTES, FOTO_TIPOS } from '@steely/schemas'
-import { codigos, db, desafios2fa, salvar, segredos2fa, tentativasLogin, usuarioPorSessao, type UsuarioMock } from './db'
-import { DEMO, SEGREDO_JWT_DEV } from './demo'
+import { codigos, contaEspelho, db, desafios2fa, salvar, segredos2fa, tentativasLogin, usuarioPorSessao, type UsuarioMock } from './db'
+import { DEMO, SEGREDO_JWT_DEV, mocksParciais } from './demo'
 import { idDoEmail } from './ids'
 import { assinarJwt, lerSessaoDoToken } from './jwt'
 import { handlersAnuncios } from './anuncios'
@@ -67,9 +67,10 @@ async function emitirToken(usuario: UsuarioMock, sessaoId: string) {
 }
 
 function sessaoDoToken(request: Request) {
-  const token = lerSessaoDoToken(request.headers.get('Authorization')?.replace(/^Bearer /, ''))
+  const bruto = request.headers.get('Authorization')?.replace(/^Bearer /, '')
+  const token = lerSessaoDoToken(bruto)
   const usuario = usuarioPorSessao(token)
-  if (!usuario || !token) return null
+  if (!usuario || !token) return mocksParciais && bruto ? contaEspelho(bruto) : null
   const sessao = usuario.sessions.find((s) => s.id === token)
   if (sessao) sessao.lastActiveAt = new Date().toISOString()
   return { usuario, sessaoId: token }

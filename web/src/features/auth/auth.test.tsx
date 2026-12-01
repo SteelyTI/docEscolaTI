@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
 import { DEMO } from '@/mocks/demo'
+import { server } from '@/mocks/server'
 import { esperarSemViolacoes, renderizarApp } from '@/test/utilidades'
 
 const ANA = DEMO.contas[0].email
@@ -130,6 +132,28 @@ describe('Criar conta e verificar e-mail (telas 02 e 03, STY001)', () => {
     // Na suíte completa, a primeira carga do layout e do perfil pode passar de 5 s.
     expect(await screen.findByRole('heading', { name: 'Perfil' }, { timeout: 15_000 })).toBeInTheDocument()
     expect(screen.getByText('Conta criada! Você ganhou moedas de boas-vindas.')).toBeInTheDocument()
+  })
+
+  it('conta já confirmada pela API local vai direto para o login', { timeout: 30_000 }, async () => {
+    server.use(
+      http.post('*/api/v1/auth/signup', () => {
+        const agora = new Date().toISOString()
+        return HttpResponse.json({ email: 'dani.rocha@exemplo.com', expiresAt: agora, resendAvailableAt: agora, emailConfirmed: true }, { status: 201 })
+      }),
+    )
+    const { usuario } = renderizarApp('/criar-conta')
+    await usuario.type(await screen.findByLabelText(/Nome completo/), 'Dani Rocha')
+    await usuario.type(screen.getByLabelText(/^E-mail/), 'dani.rocha@exemplo.com')
+    await usuario.type(screen.getByLabelText(/^CPF/), gerarCpf('123123123'))
+    await usuario.type(screen.getByLabelText(/Nascimento/), '12051994')
+    await usuario.type(screen.getByLabelText(/^Senha/), 'Senha@Forte1')
+    await usuario.type(screen.getByLabelText(/Confirmar senha/), 'Senha@Forte1')
+    await usuario.click(screen.getByRole('button', { name: 'Simular verificação' }))
+    await usuario.click(screen.getByRole('checkbox', { name: /Li e aceito/ }))
+    await usuario.click(screen.getByRole('button', { name: 'Criar conta' }))
+
+    expect(await screen.findByRole('heading', { name: 'Acesse sua conta' }, { timeout: 15_000 })).toBeInTheDocument()
+    expect(screen.getByText('Conta criada. Entre com seu e-mail e senha.')).toBeInTheDocument()
   })
 
   it('avisa quando o e-mail ou CPF já tem conta', async () => {

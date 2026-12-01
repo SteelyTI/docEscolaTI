@@ -6,6 +6,7 @@ import { CODIGOS_ERRO, cadastroSchema, formatarCpf, formatarData, type CadastroP
 import { useCadastrar } from '@/api/auth'
 import { mensagemDeErro } from '@/api/erros'
 import { ApiError } from '@/api/http'
+import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
 import { CampoSenha, CampoTexto } from '@/components/ui/Campo'
@@ -39,7 +40,11 @@ export default function CriarContaPage() {
     cadastrar.mutate(
       { ...dados, captchaToken },
       {
-        onSuccess: (envio) => navigate('/verificar-email', { state: envio }),
+        onSuccess: (envio) => {
+          if (!envio.emailConfirmed) return navigate('/verificar-email', { state: envio })
+          avisar('Conta criada. Entre com seu e-mail e senha.')
+          navigate('/entrar')
+        },
         onError: (e) => {
           if (e instanceof ApiError) {
             for (const [campo, mensagem] of Object.entries(e.errosPorCampo)) {

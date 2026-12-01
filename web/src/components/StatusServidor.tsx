@@ -33,7 +33,7 @@ export function StatusServidor({ className }: { className?: string }) {
         className={cn('size-2 shrink-0 rounded-full', tom === 'ok' ? 'bg-brand' : tom === 'erro' ? 'bg-danger-line' : 'bg-esg-line')}
       />
       {texto}
-      {mocksParciais && <span className="text-11 font-medium">(login e perfil ainda simulados)</span>}
+      {mocksParciais && <span className="text-11 font-medium">(perfil e segurança ainda simulados)</span>}
     </p>
   )
 }
