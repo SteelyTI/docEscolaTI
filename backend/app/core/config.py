@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     environment: str = "local"
     cors_origins: str = ""
 
+    # Banco Core no Supabase. Vazio = anúncios em memória (somem ao reiniciar).
+    database_url: str = Field(default="", repr=False)
+    database_pool_max_size: int = Field(default=5, ge=1)
+
+    # Supabase Storage (ADR-11): fotos dos anúncios. A chave secreta fica só no servidor.
+    supabase_url: str = ""
+    supabase_service_role_key: str = Field(default="", repr=False)
+
     # Supabase Auth (JWKS tem prioridade sobre o segredo HS256)
     supabase_jwks_url: str = ""
     supabase_jwt_secret: str = ""
@@ -43,6 +51,10 @@ class Settings(BaseSettings):
     coin_daily_cap: int = Field(default=200, ge=0)  # ADR-10, PRM-38
     coin_monthly_cap: int = Field(default=3000, ge=0)  # ADR-10, adendo EDTS-455
     coin_lot_days: int = Field(default=365, ge=1)  # ADR-10
+
+    # Boost (STY018): plano em horas -> preço em moedas. O servidor define o preço; os valores
+    # são os que a tela do web oferece (não há tabela nos documentos).
+    boost_prices: dict[int, int] = {24: 20, 72: 50, 168: 100}
 
     # Pagamento em gateway sandbox (ADR-03) e desconto em moedas no checkout (ADR-10)
     payment_gateway_provider: Literal[

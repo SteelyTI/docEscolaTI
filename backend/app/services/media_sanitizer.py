@@ -5,15 +5,14 @@ Conforms to: ADR-11, STY016-RN02, RB-06
 
 import hashlib
 import io
-from typing import Tuple
-from PIL import Image, ImageOps
 
+from PIL import Image, ImageOps
 
 MAX_WEBP_BYTES = 300 * 1024  # 300 KB limit (EDTS-373 / ADR-11)
 MAX_PHOTOS_PER_LISTING = 6
 
 
-def sanitize_to_webp_no_exif(raw_bytes: bytes, max_bytes: int = MAX_WEBP_BYTES) -> Tuple[bytes, int, int, str]:
+def sanitize_to_webp_no_exif(raw_bytes: bytes, max_bytes: int = MAX_WEBP_BYTES) -> tuple[bytes, int, int, str]:
     """
     Validates image bytes, strips all EXIF/GPS/XMP metadata by re-encoding clean pixels,
     and compresses to WebP <= max_bytes (300 KB).
@@ -27,7 +26,7 @@ def sanitize_to_webp_no_exif(raw_bytes: bytes, max_bytes: int = MAX_WEBP_BYTES) 
 
         # Create a brand-new Image from raw pixel data so zero metadata/EXIF survives
         clean_img = Image.new(mode, img.size)
-        clean_img.putdata(list(img.getdata()))
+        clean_img.paste(img)
 
         # Downscale if oversized while preserving aspect ratio
         max_dim = 1600

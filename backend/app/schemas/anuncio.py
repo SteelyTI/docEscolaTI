@@ -5,32 +5,43 @@ Conforms to: ADR-11, ADR-13, RB-06 (EDTS-373 / SPRINT13_006)
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _check_specs(specs: dict[str, str]) -> dict[str, str]:
+    # `offer_specs.spec_key` tem 80 caracteres; o prefixo `__` é de uso interno da API.
+    if any(not key.strip() or len(key) > 80 or key.startswith("__") for key in specs):
+        raise ValueError("Cada especificação precisa de um nome de 1 a 80 caracteres, sem '__'.")
+    return specs
+
+
+Specs = Annotated[dict[str, str], AfterValidator(_check_specs)]
 
 
 class AnuncioCreateRequest(BaseModel):
     titulo: str = Field(..., min_length=3, max_length=150)
-    descricao: Optional[str] = Field(default=None, max_length=4000)
+    descricao: str | None = Field(default=None, max_length=4000)
     categoria: str = Field(..., description="gpu, cpu, motherboard, ram, psu, storage, etc.")
-    marca: Optional[str] = Field(default=None, max_length=80)
-    modelo_ou_sku: Optional[str] = Field(default=None, max_length=120)
+    marca: str | None = Field(default=None, max_length=80)
+    modelo_ou_sku: str | None = Field(default=None, max_length=120)
     condicao: str = Field(default="USADO", pattern="^(NOVO|SEMINOVO|USADO|DEFEITO_SUCATA)$")
     preco_centavos: int = Field(..., ge=0)
-    bairro_aproximado: Optional[str] = Field(default=None, max_length=120)
+    bairro_aproximado: str | None = Field(default=None, max_length=120)
     cidade: str = Field(..., min_length=2, max_length=100)
     estado: str = Field(..., min_length=2, max_length=2)
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
-    specs: Dict[str, str] = Field(default_factory=dict)
+    specs: Specs = Field(default_factory=dict)
 
 
 class AnuncioUpdateRequest(BaseModel):
-    titulo: Optional[str] = Field(default=None, min_length=3, max_length=150)
-    descricao: Optional[str] = Field(default=None, max_length=4000)
-    condicao: Optional[str] = Field(default=None, pattern="^(NOVO|SEMINOVO|USADO|DEFEITO_SUCATA)$")
-    preco_centavos: Optional[int] = Field(default=None, ge=0)
-    specs: Optional[Dict[str, str]] = None
+    titulo: str | None = Field(default=None, min_length=3, max_length=150)
+    descricao: str | None = Field(default=None, max_length=4000)
+    condicao: str | None = Field(default=None, pattern="^(NOVO|SEMINOVO|USADO|DEFEITO_SUCATA)$")
+    preco_centavos: int | None = Field(default=None, ge=0)
+    specs: Specs | None = None
 
 
 class AnuncioPhotoItem(BaseModel):
@@ -43,28 +54,29 @@ class AnuncioPhotoItem(BaseModel):
     exif_stripped: bool = True
     sha256_hash: str
     is_cover: bool = False
+    url: str | None = Field(default=None, description="Link público para exibir a foto")
 
 
 class AnuncioResponse(BaseModel):
     id: str
     seller_id: str
     titulo: str
-    descricao: Optional[str] = None
+    descricao: str | None = None
     categoria: str
-    marca: Optional[str] = None
-    modelo_ou_sku: Optional[str] = None
+    marca: str | None = None
+    modelo_ou_sku: str | None = None
     condicao: str
     preco_centavos: int
     status: str
-    bairro_aproximado: Optional[str] = None
+    bairro_aproximado: str | None = None
     cidade: str
     estado: str
     fuzzy_latitude: float
     fuzzy_longitude: float
-    distancia_km: Optional[float] = None
-    specs: Dict[str, str] = Field(default_factory=dict)
-    fotos: List[AnuncioPhotoItem] = Field(default_factory=list)
-    boost_active_until: Optional[datetime] = None
+    distancia_km: float | None = None
+    specs: dict[str, str] = Field(default_factory=dict)
+    fotos: list[AnuncioPhotoItem] = Field(default_factory=list)
+    boost_active_until: datetime | None = None
     views_count: int = 0
     favorites_count: int = 0
     created_at: datetime
@@ -72,8 +84,8 @@ class AnuncioResponse(BaseModel):
 
 
 class AnuncioCursorPageResponse(BaseModel):
-    items: List[AnuncioResponse]
-    next_cursor: Optional[str] = None
+    items: list[AnuncioResponse]
+    next_cursor: str | None = None
     has_more: bool = False
     limit: int
 
@@ -97,7 +109,7 @@ class AnuncioStatsResponse(BaseModel):
     favorites_count: int
     fotos_count: int
     boost_ativo: bool
-    boost_active_until: Optional[datetime] = None
+    boost_active_until: datetime | None = None
 
 
 class AnuncioFavoriteResponse(BaseModel):
@@ -109,6 +121,6 @@ class AnuncioFavoriteResponse(BaseModel):
 
 class AnuncioComparadorResponse(BaseModel):
     total_comparados: int
-    anuncios: List[AnuncioResponse]
-    spec_keys: List[str]
-    specs_matrix: Dict[str, Dict[str, Optional[str]]]
+    anuncios: list[AnuncioResponse]
+    spec_keys: list[str]
+    specs_matrix: dict[str, dict[str, str | None]]

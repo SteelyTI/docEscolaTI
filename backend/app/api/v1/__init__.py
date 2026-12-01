@@ -15,6 +15,7 @@ from app.api import (
     proposals,
     wallet,
 )
+from app.api.v1.endpoints import anuncios
 from app.core.errors import PROBLEM_RESPONSES
 from app.core.schemas import CamelModel
 from app.security.jwt import CurrentUser, get_current_user
@@ -23,7 +24,7 @@ router = APIRouter(responses=PROBLEM_RESPONSES)
 
 for module in (
     wallet, orders, proposals, chat, meetups, notifications,
-    disputes, arbitragem, complaints,
+    disputes, arbitragem, complaints, anuncios,
 ):
     router.include_router(module.router)
 

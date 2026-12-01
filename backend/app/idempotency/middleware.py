@@ -36,6 +36,7 @@ PROTECTED_POST_PATTERNS = [
     re.compile(rf"^{API_PREFIX}/checkout/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/delivery-confirmation/?$"),
     re.compile(rf"^{API_PREFIX}/offers/[^/]+/boost/?$"),
+    re.compile(rf"^{API_PREFIX}/anuncios/[^/]+/boost/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/returns/?$"),
     # Garantia, disputa, arbitragem e denúncias (ADR-03, ADR-06, EDTS-446)
     re.compile(rf"^{API_PREFIX}/garantia/solicitacoes/?$"),

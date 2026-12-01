@@ -1,15 +1,22 @@
 """Ponto de entrada: `uvicorn app.main:app`."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from functools import partial
+
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import router as v1_router
+from app.core import database
 from app.core.config import API_PREFIX, Settings, get_settings
 from app.core.correlation import CorrelationIdMiddleware
 from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
+from app.repositories.listings import InMemoryListingRepository, ListingRepository
+from app.repositories.listings_postgres import PostgresListingRepository
 from app.security.turnstile import (
     CaptchaGate,
     InMemoryLoginAttemptStore,
@@ -18,6 +25,7 @@ from app.security.turnstile import (
 )
 from app.services import Services, demo_seed
 from app.services.base import Clock, utc_now
+from app.services.storage import SupabaseStorage
 
 
 def create_app(
@@ -27,9 +35,38 @@ def create_app(
     login_attempts: LoginAttemptStore | None = None,
     http_client: httpx.AsyncClient | None = None,
     clock: Clock = utc_now,
+    listings: ListingRepository | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    use_database = listings is None and bool(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if not use_database:
+            yield
+            return
+        # Se o banco não responder, a API não sobe: melhor que gravar em memória sem avisar.
+        pool = await database.create_pool(
+            settings.database_url, max_size=settings.database_pool_max_size
+        )
+        storage_http = httpx.AsyncClient(timeout=15)
+        storage = None
+        if settings.supabase_url and settings.supabase_service_role_key:
+            storage = SupabaseStorage(
+                settings.supabase_url, settings.supabase_service_role_key, storage_http
+            )
+        app.state.listings = PostgresListingRepository(
+            pool, storage, supabase_url=settings.supabase_url
+        )
+        app.state.health_checks = {"core_db": partial(database.check, pool)}
+        try:
+            yield
+        finally:
+            await storage_http.aclose()
+            await pool.close()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Steely API",
         version="1.0.0",
         summary="Marketplace de hardware de TI reaproveitável com laudo por IA",
@@ -39,6 +76,8 @@ def create_app(
     )
 
     app.state.settings = settings
+    # Com `DATABASE_URL`, o repositório só existe depois que o lifespan abre a conexão.
+    app.state.listings = None if use_database else listings or InMemoryListingRepository(clock)
     app.state.idempotency_store = idempotency_store or InMemoryIdempotencyStore(
         ttl_seconds=settings.idempotency_ttl_hours * 3600
     )

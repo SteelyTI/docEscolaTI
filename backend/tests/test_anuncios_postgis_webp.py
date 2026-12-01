@@ -1,192 +1,216 @@
-"""
-E2E & Unit Tests for EDTS-373 (SPRINT13_006):
-- CRUD Anuncios (Criar, Editar, Pausar, Reativar, Excluir)
-- Upload & Sanitizacao Pillow WebP <= 300 KB sem EXIF (max 6 fotos)
-- Paginacao por Cursor + Prioridade Boost
-- Busca Avancada + Filtro de Raio PostGIS
-- Favoritos, Estatisticas e Comparador de Especificacoes
+"""Anúncios (EDTS-373) com o repositório em memória: CRUD, pausar, boost, fotos, cursor,
+busca por raio, favoritos e comparador. O SQL é conferido por `scripts/check_database.py`.
 """
 
+import asyncio
 import io
-from fastapi.testclient import TestClient
+import uuid
+
+import pytest
 from PIL import Image
 
-from app.core.security import create_access_token
-from app.main import app
+from app.core.config import Settings
+from app.main import create_app
+from tests.conftest import make_token
 
-client = TestClient(app)
-
-
-def _auth(user_id: str) -> dict:
-    token = create_access_token(
-        user_id=user_id,
-        email=f"{user_id}@steely.local",
-        role="USER",
-        kyc_verified=True,
-        trust_score=95.0,
-    )
-    return {"Authorization": f"Bearer {token}"}
+BASE = "/api/v1/anuncios"
 
 
-def _make_jpeg_with_exif() -> bytes:
-    img = Image.new("RGB", (800, 600), color=(29, 219, 106))
+def _auth(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {make_token(sub=user_id)}"}
+
+
+def _novo(titulo: str, **over) -> dict:
+    return {
+        "titulo": titulo,
+        "categoria": "gpu",
+        "condicao": "USADO",
+        "preco_centavos": 65000,
+        "cidade": "Maringá",
+        "estado": "PR",
+        "latitude": -23.4271,
+        "longitude": -51.9376,
+        **over,
+    }
+
+
+def _criar(client, seller: str, titulo: str, **over) -> dict:
+    response = client.post(f"{BASE}/", headers=_auth(seller), json=_novo(titulo, **over))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _jpeg_with_exif() -> bytes:
+    image = Image.new("RGB", (800, 600), color=(29, 219, 106))
     exif = Image.Exif()
     exif[271] = "CameraTeste"  # Make
-    exif[34853] = {2: (23.0, 25.0, 0.0)}  # GPSInfo tag
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", exif=exif)
-    return buf.getvalue()
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=exif)
+    return buffer.getvalue()
 
 
-def test_crud_pausar_boost_e_estatisticas():
-    # 1. Create listing (Maringa PR)
-    r_create = client.post(
-        "/api/v1/anuncios/",
-        headers=_auth("seller-edts373"),
-        json={
-            "titulo": "RTX 3060 Ti ASUS Dual 8GB",
-            "descricao": "Placa em otimo estado",
-            "categoria": "gpu",
-            "marca": "ASUS",
-            "modelo_ou_sku": "DUAL-RTX3060TI-O8G",
-            "condicao": "SEMINOVO",
-            "preco_centavos": 175000,
-            "bairro_aproximado": "Zona 7",
-            "cidade": "Maringa",
-            "estado": "PR",
-            "latitude": -23.4075,
-            "longitude": -51.9389,
-            "specs": {"VRAM": "8GB GDDR6", "TDP": "200W"},
-        },
+def test_crud_pausar_boost_e_estatisticas(client):
+    anuncio = _criar(
+        client,
+        "vendedor",
+        "RTX 3060 Ti ASUS Dual 8GB",
+        marca="ASUS",
+        modelo_ou_sku="DUAL-RTX3060TI-O8G",
+        specs={"VRAM": "8GB GDDR6"},
     )
-    assert r_create.status_code == 201
-    aid = r_create.json()["id"]
+    url = f"{BASE}/{anuncio['id']}"
+    dono = _auth("vendedor")
 
-    # 2. Edit price
-    r_edit = client.patch(
-        f"/api/v1/anuncios/{aid}",
-        headers=_auth("seller-edts373"),
-        json={"preco_centavos": 169000},
+    assert client.patch(url, headers=dono, json={"preco_centavos": 169000}).json()[
+        "preco_centavos"
+    ] == 169000
+    assert client.post(f"{url}/pausar", headers=dono).json()["status"] == "PAUSADA"
+    assert client.post(f"{url}/reativar", headers=dono).json()["status"] == "ATIVA"
+    assert client.get(url).status_code == 200
+    assert client.post(f"{url}/favorito", headers=_auth("comprador")).json()["is_favorited"]
+    assert [a["id"] for a in client.get(f"{BASE}/favoritos/meus", headers=_auth("comprador"))
+            .json()] == [anuncio["id"]]
+
+    boost = client.post(
+        f"{url}/boost",
+        headers={**dono, "Idempotency-Key": str(uuid.uuid4())},
+        json={"duracao_horas": 72, "moedas_custo": 50},
     )
-    assert r_edit.status_code == 200
-    assert r_edit.json()["preco_centavos"] == 169000
+    assert boost.status_code == 200, boost.text
+    assert boost.json()["status"] == "BOOST_ATIVO"
 
-    # 3. Pause & Reactivate
-    assert client.post(f"/api/v1/anuncios/{aid}/pausar", headers=_auth("seller-edts373")).json()["status"] == "PAUSADA"
-    assert client.post(f"/api/v1/anuncios/{aid}/reativar", headers=_auth("seller-edts373")).json()["status"] == "ATIVA"
+    stats = client.get(f"{url}/estatisticas", headers=dono).json()
+    assert (stats["views_count"], stats["favorites_count"], stats["boost_ativo"]) == (1, 1, True)
 
-    # 4. View + Favorite + Boost + Stats
-    assert client.get(f"/api/v1/anuncios/{aid}").status_code == 200
-    r_fav = client.post(f"/api/v1/anuncios/{aid}/favorito", headers=_auth("buyer-fav-1"))
-    assert r_fav.status_code == 200
-    assert r_fav.json()["is_favorited"] is True
+    assert client.delete(url, headers=dono).json()["status"] == "REMOVIDA"
+    assert client.get(url).status_code == 404
 
-    r_boost = client.post(
-        f"/api/v1/anuncios/{aid}/boost",
-        headers=_auth("seller-edts373"),
-        json={"duracao_horas": 48, "moedas_custo": 30},
+
+def test_localizacao_publica_e_aproximada(client):
+    anuncio = _criar(client, "vendedor", "Placa de vídeo")
+    assert (anuncio["fuzzy_latitude"], anuncio["fuzzy_longitude"]) == (-23.43, -51.94)
+
+
+def test_erros_no_formato_problem(client):
+    anuncio = _criar(client, "vendedor", "Placa de vídeo")
+    url = f"{BASE}/{anuncio['id']}"
+
+    alheio = client.patch(url, headers=_auth("outra-pessoa"), json={"preco_centavos": 1})
+    assert (alheio.status_code, alheio.json()["code"]) == (403, "FORBIDDEN")
+    inexistente = client.get(f"{BASE}/nao-existe")
+    assert (inexistente.status_code, inexistente.json()["code"]) == (404, "NOT_FOUND")
+    sem_token = client.post(f"{BASE}/", json=_novo("Sem token"))
+    assert sem_token.status_code == 401
+    reservada = client.post(
+        f"{BASE}/", headers=_auth("vendedor"), json=_novo("Placa", specs={"__x": "1"})
     )
-    assert r_boost.status_code == 200
-    assert r_boost.json()["status"] == "BOOST_ATIVO"
-
-    r_stats = client.get(f"/api/v1/anuncios/{aid}/estatisticas", headers=_auth("seller-edts373"))
-    assert r_stats.status_code == 200
-    stats = r_stats.json()
-    assert stats["views_count"] == 1
-    assert stats["favorites_count"] == 1
-    assert stats["boost_ativo"] is True
+    assert reservada.status_code == 422
+    sem_chave = client.post(f"{url}/boost", headers=_auth("vendedor"), json={})
+    assert sem_chave.json()["code"] == "IDEMPOTENCY_KEY_REQUIRED"
 
 
-def test_upload_fotos_webp_sem_exif_limite_6():
-    r_create = client.post(
-        "/api/v1/anuncios/",
-        headers=_auth("seller-photo"),
-        json={
-            "titulo": "Ryzen 5 5600X AM4",
-            "categoria": "cpu",
-            "condicao": "USADO",
-            "preco_centavos": 65000,
-            "cidade": "Maringa",
-            "estado": "PR",
-            "latitude": -23.42,
-            "longitude": -51.93,
-        },
+def test_anuncio_excluido_nao_volta(client):
+    url = f"{BASE}/{_criar(client, 'vendedor', 'Placa de vídeo')['id']}"
+    dono = _auth("vendedor")
+    assert client.delete(url, headers=dono).status_code == 200
+
+    for method, path in [
+        ("post", "/reativar"),
+        ("post", "/pausar"),
+        ("post", "/favorito"),
+        ("get", "/estatisticas"),
+        ("delete", ""),
+    ]:
+        response = getattr(client, method)(f"{url}{path}", headers=dono)
+        assert response.status_code == 404, (method, path)
+    assert client.patch(url, headers=dono, json={"preco_centavos": 1}).status_code == 404
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("situacao", ["RESERVADA", "VENDIDA", "FINALIZADA"])
+def test_anuncio_em_negociacao_nao_muda(app, client, situacao):
+    anuncio_id = _criar(client, "vendedor", "Placa de vídeo")["id"]
+    asyncio.run(app.state.listings.update(anuncio_id, {"status": situacao}))
+
+    for path in ["/reativar", "/pausar"]:
+        response = client.post(f"{BASE}/{anuncio_id}{path}", headers=_auth("vendedor"))
+        assert (response.status_code, response.json()["code"]) == (409, "OFFER_NOT_AVAILABLE")
+    assert client.delete(f"{BASE}/{anuncio_id}", headers=_auth("vendedor")).status_code == 409
+
+
+def test_preco_do_boost_e_do_servidor(client):
+    url = f"{BASE}/{_criar(client, 'vendedor', 'Placa de vídeo')['id']}"
+
+    def boost(hours: int, coins: int):
+        return client.post(
+            f"{url}/boost",
+            headers={**_auth("vendedor"), "Idempotency-Key": str(uuid.uuid4())},
+            json={"duracao_horas": hours, "moedas_custo": coins},
+        )
+
+    assert boost(168, 5).json()["code"] == "PRICE_CHANGED"
+    assert boost(48, 30).status_code == 422
+    assert boost(24, 20).json()["moedas_debitadas"] == 20
+    client.post(f"{url}/pausar", headers=_auth("vendedor"))
+    assert boost(24, 20).json()["code"] == "OFFER_NOT_AVAILABLE"
+
+
+def test_upload_fotos_webp_sem_exif_limite_6(client):
+    anuncio = _criar(client, "vendedor", "Ryzen 5 5600X", categoria="cpu")
+    url = f"{BASE}/{anuncio['id']}/fotos"
+    jpeg = _jpeg_with_exif()
+
+    envio = client.post(
+        url,
+        headers=_auth("vendedor"),
+        files=[("files", (f"f{i}.jpg", jpeg, "image/jpeg")) for i in range(2)],
     )
-    aid = r_create.json()["id"]
-    jpeg_with_exif = _make_jpeg_with_exif()
+    assert envio.status_code == 200, envio.text
+    fotos = envio.json()
+    assert len(fotos) == 2
+    assert all(p["format"] == "WEBP" and p["size_bytes"] <= 300 * 1024 for p in fotos)
 
-    # Upload 2 photos -> converted to WebP <= 300 KB with EXIF stripped
-    files = [
-        ("files", ("foto1.jpg", jpeg_with_exif, "image/jpeg")),
-        ("files", ("foto2.jpg", jpeg_with_exif, "image/jpeg")),
-    ]
-    r_up = client.post(f"/api/v1/anuncios/{aid}/fotos", headers=_auth("seller-photo"), files=files)
-    assert r_up.status_code == 200
-    photos = r_up.json()
-    assert len(photos) == 2
-    assert all(p["format"] == "WEBP" and p["exif_stripped"] is True and p["size_bytes"] <= 300 * 1024 for p in photos)
-
-    # Attempt 5 more photos (2 + 5 = 7 > 6) -> rejected 422
-    files_5 = [("files", (f"f{i}.jpg", jpeg_with_exif, "image/jpeg")) for i in range(5)]
-    r_over = client.post(f"/api/v1/anuncios/{aid}/fotos", headers=_auth("seller-photo"), files=files_5)
-    assert r_over.status_code == 422
-
-
-def test_cursor_pagination_busca_postgis_e_comparador():
-    # Create 2 listings in different cities: Maringa (-23.42, -51.93) and Curitiba (-25.42, -49.27)
-    r1 = client.post(
-        "/api/v1/anuncios/",
-        headers=_auth("seller-geo"),
-        json={
-            "titulo": "Placa Mae B550M Maringa",
-            "categoria": "motherboard",
-            "condicao": "SEMINOVO",
-            "preco_centavos": 55000,
-            "cidade": "Maringa",
-            "estado": "PR",
-            "latitude": -23.42,
-            "longitude": -51.93,
-            "specs": {"Socket": "AM4", "Chipset": "B550"},
-        },
+    demais = client.post(
+        url,
+        headers=_auth("vendedor"),
+        files=[("files", (f"f{i}.jpg", jpeg, "image/jpeg")) for i in range(5)],
     )
-    r2 = client.post(
-        "/api/v1/anuncios/",
-        headers=_auth("seller-geo"),
-        json={
-            "titulo": "Placa Mae X570 Curitiba",
-            "categoria": "motherboard",
-            "condicao": "USADO",
-            "preco_centavos": 89000,
-            "cidade": "Curitiba",
-            "estado": "PR",
-            "latitude": -25.42,
-            "longitude": -49.27,
-            "specs": {"Socket": "AM4", "Chipset": "X570"},
-        },
+    assert demais.status_code == 422
+
+    invalida = client.post(
+        url, headers=_auth("vendedor"), files=[("files", ("x.jpg", b"texto", "image/jpeg"))]
     )
-    id1, id2 = r1.json()["id"], r2.json()["id"]
+    assert invalida.status_code == 422
 
-    # Cursor pagination with limit=1
-    p1 = client.get("/api/v1/anuncios/?limit=1").json()
-    assert len(p1["items"]) == 1
-    assert p1["has_more"] is True
-    assert p1["next_cursor"] is not None
 
-    p2 = client.get(f"/api/v1/anuncios/?limit=1&cursor={p1['next_cursor']}").json()
-    assert len(p2["items"]) == 1
-    assert p2["items"][0]["id"] != p1["items"][0]["id"]
+def test_cursor_busca_por_raio_e_comparador(client):
+    maringa = _criar(
+        client, "vendedor", "B550M", categoria="motherboard", specs={"Chipset": "B550"}
+    )["id"]
+    curitiba = _criar(
+        client,
+        "vendedor",
+        "X570",
+        categoria="motherboard",
+        cidade="Curitiba",
+        latitude=-25.42,
+        longitude=-49.27,
+        specs={"Chipset": "X570"},
+    )["id"]
 
-    # Geo-radius search around Maringa (25 km) -> must include id1 and exclude Curitiba (id2)
-    r_geo = client.get("/api/v1/anuncios/busca?lat=-23.42&lon=-51.93&raio_km=25&categoria=motherboard")
-    assert r_geo.status_code == 200
-    geo_ids = [item["id"] for item in r_geo.json()]
-    assert id1 in geo_ids
-    assert id2 not in geo_ids
+    primeira = client.get(f"{BASE}/?limit=1").json()
+    assert primeira["has_more"] is True
+    segunda = client.get(f"{BASE}/?limit=1&cursor={primeira['next_cursor']}").json()
+    assert segunda["has_more"] is False
+    assert {primeira["items"][0]["id"], segunda["items"][0]["id"]} == {maringa, curitiba}
 
-    # Comparator side-by-side
-    r_comp = client.get(f"/api/v1/anuncios/comparador?ids={id1},{id2}")
-    assert r_comp.status_code == 200
-    comp = r_comp.json()
-    assert comp["total_comparados"] == 2
-    assert comp["specs_matrix"]["Chipset"][id1] == "B550"
-    assert comp["specs_matrix"]["Chipset"][id2] == "X570"
+    perto = client.get(f"{BASE}/busca?lat=-23.42&lon=-51.93&raio_km=25").json()
+    assert [a["id"] for a in perto] == [maringa]
+
+    comparacao = client.get(f"{BASE}/comparador?ids={maringa},{curitiba}").json()
+    assert comparacao["specs_matrix"]["Chipset"] == {maringa: "B550", curitiba: "X570"}
+
+
+def test_com_database_url_nunca_cai_na_memoria():
+    app = create_app(Settings(_env_file=None, database_url="postgresql://u:p@localhost:1/db"))
+    assert app.state.listings is None

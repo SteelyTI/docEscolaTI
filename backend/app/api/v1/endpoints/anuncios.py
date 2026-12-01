@@ -1,19 +1,26 @@
-"""
-FastAPI Router: Endpoints de Anuncios (CRUD, Pausar, Boost, Estatisticas),
-Upload WebP sem EXIF (Pillow <= 300KB), Paginacao por Cursor, Busca PostGIS,
-Favoritos e Comparador de Especificacoes.
-Conforms to: ADR-11, ADR-13, RB-06 (EDTS-373 / SPRINT13_006)
-Telas atendidas: PROTOTIPAGEM_001, 003 a 019, 021, 044
+"""Anúncios (telas 001, 003 a 019, 021 e 044): CRUD, pausar, boost, estatísticas, fotos em
+WebP sem EXIF, paginação por cursor, busca por raio, favoritos e comparador.
+
+ADR-11, ADR-13, RB-06 (EDTS-373). Os dados vêm do `ListingRepository`: PostgreSQL quando há
+`DATABASE_URL`, memória quando não há. Os campos saem em snake_case, como o web consome hoje.
 """
 
-from datetime import datetime, timedelta, timezone
-import math
-from typing import Dict, List, Optional, Set
 import uuid
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from typing import Annotated
 
-from app.api.deps import get_current_user
-from app.core.errors import ProblemException
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
+from PIL import Image
+
+from app.api.deps import Idempotent, User
+from app.core.errors import ProblemError
+from app.repositories.listings import (
+    Listing,
+    ListingRepository,
+    NewListing,
+    PhotoUpload,
+    SearchFilters,
+    utc_now,
+)
 from app.schemas.anuncio import (
     AnuncioBoostRequest,
     AnuncioBoostResponse,
@@ -26,152 +33,116 @@ from app.schemas.anuncio import (
     AnuncioStatsResponse,
     AnuncioUpdateRequest,
 )
-from app.schemas.auth import AuthenticatedUserPayload
 from app.services.media_sanitizer import MAX_PHOTOS_PER_LISTING, sanitize_to_webp_no_exif
+from app.services.storage import OFFERS_BUCKET
 
-router = APIRouter()
-
-ANUNCIOS_STORE: Dict[str, Dict] = {}
-FAVORITOS_STORE: Dict[str, Set[str]] = {}  # anuncio_id -> set(user_id)
+router = APIRouter(prefix="/anuncios", tags=["anúncios"])
 
 
-def _now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+def _repository(request: Request) -> ListingRepository:
+    return request.app.state.listings
 
 
-def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 6371.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return round(2 * r * math.asin(math.sqrt(a)), 2)
+Listings = Annotated[ListingRepository, Depends(_repository)]
 
 
-def _to_response(rec: Dict, distancia_km: Optional[float] = None) -> AnuncioResponse:
-    favs = len(FAVORITOS_STORE.get(rec["id"], set()))
+def _category(value: str | None) -> str | None:
+    return value.lower().strip() if value else None
+
+
+def _to_response(item: Listing) -> AnuncioResponse:
     return AnuncioResponse(
-        id=rec["id"],
-        seller_id=rec["seller_id"],
-        titulo=rec["titulo"],
-        descricao=rec["descricao"],
-        categoria=rec["categoria"],
-        marca=rec["marca"],
-        modelo_ou_sku=rec["modelo_ou_sku"],
-        condicao=rec["condicao"],
-        preco_centavos=rec["preco_centavos"],
-        status=rec["status"],
-        bairro_aproximado=rec["bairro_aproximado"],
-        cidade=rec["cidade"],
-        estado=rec["estado"],
-        fuzzy_latitude=round(rec["latitude"], 2),
-        fuzzy_longitude=round(rec["longitude"], 2),
-        distancia_km=distancia_km,
-        specs=rec["specs"],
-        fotos=rec["fotos"],
-        boost_active_until=rec["boost_active_until"],
-        views_count=rec["views_count"],
-        favorites_count=favs,
-        created_at=rec["created_at"],
-        updated_at=rec["updated_at"],
+        id=item.id,
+        seller_id=item.seller_id,
+        titulo=item.titulo,
+        descricao=item.descricao,
+        categoria=item.categoria,
+        marca=item.marca,
+        modelo_ou_sku=item.modelo_ou_sku,
+        condicao=item.condicao,
+        preco_centavos=item.preco_centavos,
+        status=item.status,
+        bairro_aproximado=item.bairro_aproximado,
+        cidade=item.cidade,
+        estado=item.estado,
+        fuzzy_latitude=round(item.latitude, 2),
+        fuzzy_longitude=round(item.longitude, 2),
+        distancia_km=item.distancia_km,
+        specs=item.specs,
+        fotos=item.fotos,
+        boost_active_until=item.boost_active_until,
+        views_count=item.views_count,
+        favorites_count=item.favorites_count,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
     )
 
 
-def _require_owner(anuncio_id: str, user_id: str) -> Dict:
-    if anuncio_id not in ANUNCIOS_STORE:
-        raise ProblemException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            title="Listing Not Found",
-            detail=f"Anuncio {anuncio_id} nao encontrado.",
+def _not_found(anuncio_id: str) -> ProblemError:
+    return ProblemError(404, "NOT_FOUND", f"Anúncio {anuncio_id} não encontrado.")
+
+
+# Situações em que o vendedor ainda mexe no anúncio. Reservada, vendida e finalizada
+# pertencem a uma negociação; removida não existe mais.
+EDITABLE = ("ATIVA", "PAUSADA")
+
+
+def _require_status(item: Listing, allowed: tuple[str, ...], action: str) -> None:
+    if item.status not in allowed:
+        raise ProblemError(
+            409,
+            "OFFER_NOT_AVAILABLE",
+            f"Não é possível {action} um anúncio com a situação {item.status}.",
         )
-    rec = ANUNCIOS_STORE[anuncio_id]
-    if rec["seller_id"] != user_id:
-        raise ProblemException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            title="Forbidden Listing Operation",
-            detail="Somente o proprietario do anuncio pode realizar esta operacao (STYG-RN01).",
+
+
+async def _require(repo: ListingRepository, anuncio_id: str) -> Listing:
+    item = await repo.get(anuncio_id)
+    if item is None or item.status == "REMOVIDA":
+        raise _not_found(anuncio_id)
+    return item
+
+
+async def _require_owner(repo: ListingRepository, anuncio_id: str, user_id: str) -> Listing:
+    item = await _require(repo, anuncio_id)
+    if item.seller_id != user_id:
+        raise ProblemError(
+            403, "FORBIDDEN", "Somente o proprietário do anúncio pode fazer isso (STYG-RN01)."
         )
-    return rec
+    return item
 
 
 @router.post(
     "/",
     response_model=AnuncioResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Cria anuncio de hardware com localizacao fuzzy (RB-06)",
+    summary="Cria anúncio de hardware com localização aproximada (RB-06)",
 )
 async def criar_anuncio(
-    payload: AnuncioCreateRequest,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
+    payload: AnuncioCreateRequest, current_user: User, repo: Listings
 ) -> AnuncioResponse:
-    now = _now_utc()
-    anuncio_id = f"an-{uuid.uuid4().hex[:10]}"
-    rec = {
-        "id": anuncio_id,
-        "seller_id": current_user.user_id,
-        "titulo": payload.titulo,
-        "descricao": payload.descricao,
-        "categoria": payload.categoria.lower().strip(),
-        "marca": payload.marca,
-        "modelo_ou_sku": payload.modelo_ou_sku,
-        "condicao": payload.condicao,
-        "preco_centavos": payload.preco_centavos,
-        "status": "ATIVA",
-        "bairro_aproximado": payload.bairro_aproximado,
-        "cidade": payload.cidade,
-        "estado": payload.estado.upper(),
-        "latitude": payload.latitude,
-        "longitude": payload.longitude,
-        "specs": payload.specs,
-        "fotos": [],
-        "boost_active_until": None,
-        "views_count": 0,
-        "created_at": now,
-        "updated_at": now,
-    }
-    ANUNCIOS_STORE[anuncio_id] = rec
-    FAVORITOS_STORE[anuncio_id] = set()
-    return _to_response(rec)
+    data = payload.model_dump()
+    data["categoria"] = _category(payload.categoria)
+    data["estado"] = payload.estado.upper()
+    item = await repo.create(current_user.id, current_user.email, NewListing(**data))
+    return _to_response(item)
 
 
 @router.get(
     "/",
     response_model=AnuncioCursorPageResponse,
-    summary="Feed de anuncios ativos com paginacao por cursor e prioridade de Boost",
+    summary="Feed de anúncios ativos com paginação por cursor e prioridade de boost",
 )
 async def listar_feed_cursor(
-    cursor: Optional[str] = Query(default=None, description="ID do ultimo anuncio recebido"),
-    limit: int = Query(default=10, ge=1, le=50),
-    categoria: Optional[str] = None,
+    repo: Listings,
+    cursor: Annotated[str | None, Query(description="ID do último anúncio recebido")] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    categoria: str | None = None,
 ) -> AnuncioCursorPageResponse:
-    now = _now_utc()
-    ativos = [
-        r for r in ANUNCIOS_STORE.values()
-        if r["status"] == "ATIVA" and (not categoria or r["categoria"] == categoria.lower().strip())
-    ]
-    ativos.sort(
-        key=lambda r: (
-            1 if (r["boost_active_until"] and r["boost_active_until"] > now) else 0,
-            r["created_at"],
-            r["id"],
-        ),
-        reverse=True,
-    )
-
-    start_idx = 0
-    if cursor:
-        for idx, item in enumerate(ativos):
-            if item["id"] == cursor:
-                start_idx = idx + 1
-                break
-
-    page_slice = ativos[start_idx : start_idx + limit]
-    has_more = (start_idx + limit) < len(ativos)
-    next_cursor = page_slice[-1]["id"] if has_more and page_slice else None
-
+    items, has_more = await repo.feed(cursor, limit, _category(categoria))
     return AnuncioCursorPageResponse(
-        items=[_to_response(r) for r in page_slice],
-        next_cursor=next_cursor,
+        items=[_to_response(i) for i in items],
+        next_cursor=items[-1].id if has_more and items else None,
         has_more=has_more,
         limit=limit,
     )
@@ -179,289 +150,236 @@ async def listar_feed_cursor(
 
 @router.get(
     "/busca",
-    response_model=List[AnuncioResponse],
-    summary="Busca avancada com filtro de raio PostGIS (ST_DWithin) e atributos",
+    response_model=list[AnuncioResponse],
+    summary="Busca com filtro de raio PostGIS (ST_DWithin) e atributos",
 )
 async def buscar_anuncios_postgis(
-    q: Optional[str] = Query(default=None, description="Texto livre em titulo/modelo"),
-    categoria: Optional[str] = None,
-    condicao: Optional[str] = None,
-    preco_min_centavos: Optional[int] = Query(default=None, ge=0),
-    preco_max_centavos: Optional[int] = Query(default=None, ge=0),
-    lat: Optional[float] = Query(default=None, ge=-90.0, le=90.0),
-    lon: Optional[float] = Query(default=None, ge=-180.0, le=180.0),
-    raio_km: float = Query(default=25.0, ge=1.0, le=250.0),
-) -> List[AnuncioResponse]:
-    results: List[AnuncioResponse] = []
-    q_low = q.lower().strip() if q else None
-
-    for rec in ANUNCIOS_STORE.values():
-        if rec["status"] != "ATIVA":
-            continue
-        if categoria and rec["categoria"] != categoria.lower().strip():
-            continue
-        if condicao and rec["condicao"] != condicao:
-            continue
-        if preco_min_centavos is not None and rec["preco_centavos"] < preco_min_centavos:
-            continue
-        if preco_max_centavos is not None and rec["preco_centavos"] > preco_max_centavos:
-            continue
-        if q_low and q_low not in rec["titulo"].lower() and q_low not in (rec["modelo_ou_sku"] or "").lower():
-            continue
-
-        dist: Optional[float] = None
-        if lat is not None and lon is not None:
-            dist = _haversine_km(lat, lon, rec["latitude"], rec["longitude"])
-            if dist > raio_km:
-                continue
-
-        results.append(_to_response(rec, distancia_km=dist))
-
-    if lat is not None and lon is not None:
-        results.sort(key=lambda r: r.distancia_km if r.distancia_km is not None else 999999.0)
-    else:
-        results.sort(key=lambda r: r.created_at, reverse=True)
-
-    return results
+    repo: Listings,
+    q: Annotated[str | None, Query(description="Texto livre em título/modelo")] = None,
+    categoria: str | None = None,
+    condicao: str | None = None,
+    preco_min_centavos: Annotated[int | None, Query(ge=0)] = None,
+    preco_max_centavos: Annotated[int | None, Query(ge=0)] = None,
+    lat: Annotated[float | None, Query(ge=-90.0, le=90.0)] = None,
+    lon: Annotated[float | None, Query(ge=-180.0, le=180.0)] = None,
+    raio_km: Annotated[float, Query(ge=1.0, le=250.0)] = 25.0,
+) -> list[AnuncioResponse]:
+    filters = SearchFilters(
+        q=q.strip() if q else None,
+        categoria=_category(categoria),
+        condicao=condicao,
+        preco_min_centavos=preco_min_centavos,
+        preco_max_centavos=preco_max_centavos,
+        lat=lat,
+        lon=lon,
+        raio_km=raio_km,
+    )
+    return [_to_response(i) for i in await repo.search(filters)]
 
 
 @router.get(
     "/favoritos/meus",
-    response_model=List[AnuncioResponse],
-    summary="Lista anuncios favoritados pelo usuario autenticado",
+    response_model=list[AnuncioResponse],
+    summary="Lista os anúncios favoritados pelo usuário autenticado",
 )
-async def listar_meus_favoritos(
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
-) -> List[AnuncioResponse]:
-    items = []
-    for aid, users_set in FAVORITOS_STORE.items():
-        if current_user.user_id in users_set and aid in ANUNCIOS_STORE:
-            items.append(_to_response(ANUNCIOS_STORE[aid]))
-    return items
+async def listar_meus_favoritos(current_user: User, repo: Listings) -> list[AnuncioResponse]:
+    return [_to_response(i) for i in await repo.favorites_of(current_user.id)]
 
 
 @router.get(
     "/comparador",
     response_model=AnuncioComparadorResponse,
-    summary="Compara de 2 a 4 anuncios lado a lado (matriz de especificacoes)",
+    summary="Compara de 2 a 4 anúncios lado a lado (matriz de especificações)",
 )
 async def comparar_anuncios(
-    ids: str = Query(..., description="Lista de 2 a 4 IDs separados por virgula"),
+    repo: Listings,
+    ids: Annotated[str, Query(description="Lista de 2 a 4 IDs separados por vírgula")],
 ) -> AnuncioComparadorResponse:
     id_list = [i.strip() for i in ids.split(",") if i.strip()]
     if len(id_list) < 2 or len(id_list) > 4:
-        raise ProblemException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            title="Invalid Comparator Selection",
-            detail="Informe entre 2 e 4 IDs de anuncios para comparar.",
+        raise ProblemError(
+            422, "VALIDATION_ERROR", "Informe entre 2 e 4 IDs de anúncios para comparar."
         )
-
-    selected: List[AnuncioResponse] = []
-    all_keys: Set[str] = set()
-    for aid in id_list:
-        if aid not in ANUNCIOS_STORE:
-            raise ProblemException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                title="Listing Not Found",
-                detail=f"Anuncio {aid} nao encontrado para comparacao.",
-            )
-        rec = ANUNCIOS_STORE[aid]
-        selected.append(_to_response(rec))
-        all_keys.update(rec["specs"].keys())
-
-    sorted_keys = sorted(all_keys)
-    matrix: Dict[str, Dict[str, Optional[str]]] = {
-        k: {item.id: item.specs.get(k) for item in selected} for k in sorted_keys
-    }
-
+    selected = [_to_response(await _require(repo, i)) for i in id_list]
+    keys = sorted({key for item in selected for key in item.specs})
     return AnuncioComparadorResponse(
         total_comparados=len(selected),
         anuncios=selected,
-        spec_keys=sorted_keys,
-        specs_matrix=matrix,
+        spec_keys=keys,
+        specs_matrix={k: {item.id: item.specs.get(k) for item in selected} for k in keys},
     )
 
 
-@router.get("/{anuncio_id}", response_model=AnuncioResponse, summary="Detalhe do anuncio (incrementa views)")
-async def obter_anuncio(anuncio_id: str) -> AnuncioResponse:
-    if anuncio_id not in ANUNCIOS_STORE or ANUNCIOS_STORE[anuncio_id]["status"] == "REMOVIDA":
-        raise ProblemException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            title="Listing Not Found",
-            detail=f"Anuncio {anuncio_id} nao encontrado.",
-        )
-    rec = ANUNCIOS_STORE[anuncio_id]
-    rec["views_count"] += 1
-    return _to_response(rec)
+@router.get(
+    "/{anuncio_id}",
+    response_model=AnuncioResponse,
+    summary="Detalhe do anúncio (soma uma visualização)",
+)
+async def obter_anuncio(anuncio_id: str, repo: Listings) -> AnuncioResponse:
+    item = await repo.add_view(anuncio_id)
+    if item is None:
+        raise _not_found(anuncio_id)
+    return _to_response(item)
 
 
-@router.patch("/{anuncio_id}", response_model=AnuncioResponse, summary="Edita anuncio do proprietario")
+@router.patch(
+    "/{anuncio_id}", response_model=AnuncioResponse, summary="Edita anúncio do proprietário"
+)
 async def editar_anuncio(
-    anuncio_id: str,
-    payload: AnuncioUpdateRequest,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
+    anuncio_id: str, payload: AnuncioUpdateRequest, current_user: User, repo: Listings
 ) -> AnuncioResponse:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-    if payload.titulo is not None:
-        rec["titulo"] = payload.titulo
-    if payload.descricao is not None:
-        rec["descricao"] = payload.descricao
-    if payload.condicao is not None:
-        rec["condicao"] = payload.condicao
-    if payload.preco_centavos is not None:
-        rec["preco_centavos"] = payload.preco_centavos
-    if payload.specs is not None:
-        rec["specs"] = payload.specs
-    rec["updated_at"] = _now_utc()
-    return _to_response(rec)
+    item = await _require_owner(repo, anuncio_id, current_user.id)
+    _require_status(item, EDITABLE, "editar")
+    return _to_response(await repo.update(anuncio_id, payload.model_dump(exclude_none=True)))
 
 
-@router.post("/{anuncio_id}/pausar", response_model=AnuncioResponse, summary="Pausa anuncio ativo")
-async def pausar_anuncio(
-    anuncio_id: str,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
-) -> AnuncioResponse:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-    rec["status"] = "PAUSADA"
-    rec["updated_at"] = _now_utc()
-    return _to_response(rec)
+@router.post(
+    "/{anuncio_id}/pausar", response_model=AnuncioResponse, summary="Pausa anúncio ativo"
+)
+async def pausar_anuncio(anuncio_id: str, current_user: User, repo: Listings) -> AnuncioResponse:
+    item = await _require_owner(repo, anuncio_id, current_user.id)
+    _require_status(item, EDITABLE, "pausar")
+    return _to_response(await repo.update(anuncio_id, {"status": "PAUSADA"}))
 
 
-@router.post("/{anuncio_id}/reativar", response_model=AnuncioResponse, summary="Reativa anuncio pausado")
-async def reativar_anuncio(
-    anuncio_id: str,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
-) -> AnuncioResponse:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-    rec["status"] = "ATIVA"
-    rec["updated_at"] = _now_utc()
-    return _to_response(rec)
+@router.post(
+    "/{anuncio_id}/reativar", response_model=AnuncioResponse, summary="Reativa anúncio pausado"
+)
+async def reativar_anuncio(anuncio_id: str, current_user: User, repo: Listings) -> AnuncioResponse:
+    item = await _require_owner(repo, anuncio_id, current_user.id)
+    _require_status(item, EDITABLE, "reativar")
+    return _to_response(await repo.update(anuncio_id, {"status": "ATIVA"}))
 
 
-@router.delete("/{anuncio_id}", status_code=status.HTTP_200_OK, summary="Exclui logicamente anuncio do proprietario")
-async def excluir_anuncio(
-    anuncio_id: str,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
-) -> Dict[str, str]:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-    rec["status"] = "REMOVIDA"
-    rec["updated_at"] = _now_utc()
+@router.delete(
+    "/{anuncio_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Exclui logicamente anúncio do proprietário",
+)
+async def excluir_anuncio(anuncio_id: str, current_user: User, repo: Listings) -> dict[str, str]:
+    item = await _require_owner(repo, anuncio_id, current_user.id)
+    _require_status(item, EDITABLE, "excluir")
+    await repo.update(anuncio_id, {"status": "REMOVIDA"})
     return {"id": anuncio_id, "status": "REMOVIDA"}
 
 
 @router.post(
     "/{anuncio_id}/fotos",
-    response_model=List[AnuncioPhotoItem],
-    summary="Upload e sanitizacao de ate 6 fotos em WebP <= 300 KB sem EXIF (Pillow / ADR-11)",
+    response_model=list[AnuncioPhotoItem],
+    summary="Envia até 6 fotos, convertidas em WebP <= 300 KB sem EXIF (ADR-11)",
 )
 async def upload_fotos_anuncio(
     anuncio_id: str,
-    files: List[UploadFile] = File(...),
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
-) -> List[AnuncioPhotoItem]:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-
-    if len(rec["fotos"]) + len(files) > MAX_PHOTOS_PER_LISTING:
-        raise ProblemException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            title="Photo Limit Exceeded",
-            detail=f"Maximo de {MAX_PHOTOS_PER_LISTING} fotos por anuncio (ADR-11).",
+    files: Annotated[list[UploadFile], File()],
+    current_user: User,
+    repo: Listings,
+) -> list[AnuncioPhotoItem]:
+    item = await _require_owner(repo, anuncio_id, current_user.id)
+    _require_status(item, EDITABLE, "enviar fotos para")
+    if len(item.fotos) + len(files) > MAX_PHOTOS_PER_LISTING:
+        raise ProblemError(
+            422,
+            "VALIDATION_ERROR",
+            f"Máximo de {MAX_PHOTOS_PER_LISTING} fotos por anúncio (ADR-11).",
         )
 
-    uploaded: List[AnuncioPhotoItem] = []
-    for idx, f in enumerate(files):
-        raw = await f.read()
-        webp_bytes, w, h, sha256_hex = sanitize_to_webp_no_exif(raw)
-        photo_id = f"img-{uuid.uuid4().hex[:8]}"
-        item = AnuncioPhotoItem(
+    uploads: list[PhotoUpload] = []
+    for index, upload in enumerate(files):
+        raw = await upload.read()
+        try:
+            webp, width, height, sha256_hex = sanitize_to_webp_no_exif(raw)
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise ProblemError(
+                422, "VALIDATION_ERROR", "Um dos arquivos não é uma imagem válida."
+            ) from exc
+        photo_id = str(uuid.uuid4())
+        name = f"{photo_id}_{width}x{height}_{len(webp)}.webp"
+        photo = AnuncioPhotoItem(
             id=photo_id,
-            storage_path=f"offers-media/{current_user.user_id}/{anuncio_id}/{photo_id}.webp",
-            size_bytes=len(webp_bytes),
-            width=w,
-            height=h,
+            storage_path=f"{OFFERS_BUCKET}/{current_user.id}/{anuncio_id}/{name}",
+            size_bytes=len(webp),
+            width=width,
+            height=height,
             format="WEBP",
             exif_stripped=True,
             sha256_hash=sha256_hex,
-            is_cover=(len(rec["fotos"]) == 0 and idx == 0),
+            is_cover=not item.fotos and index == 0,
         )
-        rec["fotos"].append(item)
-        uploaded.append(item)
-
-    rec["updated_at"] = _now_utc()
-    return uploaded
+        uploads.append(PhotoUpload(photo, webp))
+    return await repo.add_photos(anuncio_id, uploads)
 
 
 @router.post(
     "/{anuncio_id}/boost",
     response_model=AnuncioBoostResponse,
-    summary="Ativa impulsionamento (Boost) do anuncio (Tela 044)",
+    summary="Ativa o impulsionamento (boost) do anúncio, pago em moedas (tela 044)",
 )
 async def impulsionar_anuncio(
     anuncio_id: str,
     payload: AnuncioBoostRequest,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
+    request: Request,
+    current_user: User,
+    repo: Listings,
+    idempotency_key: Annotated[str, Idempotent],
 ) -> AnuncioBoostResponse:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-    now = _now_utc()
-    base = rec["boost_active_until"] if (rec["boost_active_until"] and rec["boost_active_until"] > now) else now
-    rec["boost_active_until"] = base + timedelta(hours=payload.duracao_horas)
-    rec["updated_at"] = now
+    item = await _require_owner(repo, anuncio_id, current_user.id)
+    prices = request.app.state.settings.boost_prices
+    price = prices.get(payload.duracao_horas)
+    if price is None:
+        plans = ", ".join(f"{hours} h ({coins} moedas)" for hours, coins in sorted(prices.items()))
+        raise ProblemError(422, "VALIDATION_ERROR", f"Planos de boost disponíveis: {plans}.")
+    # O valor enviado serve só para confirmar o que a pessoa viu: quem define o preço é a API.
+    if payload.moedas_custo != price:
+        raise ProblemError(
+            409, "PRICE_CHANGED", f"Este plano custa {price} moedas. Confira e confirme de novo."
+        )
+    _require_status(item, ("ATIVA",), "impulsionar")  # STY018-RN01
+    until = await repo.boost(
+        anuncio_id,
+        current_user.id,
+        current_user.email,
+        payload.duracao_horas,
+        price,
+        idempotency_key,
+    )
     return AnuncioBoostResponse(
-        anuncio_id=anuncio_id,
-        boost_active_until=rec["boost_active_until"],
-        moedas_debitadas=payload.moedas_custo,
+        anuncio_id=anuncio_id, boost_active_until=until, moedas_debitadas=price
     )
 
 
 @router.get(
     "/{anuncio_id}/estatisticas",
     response_model=AnuncioStatsResponse,
-    summary="Estatisticas do anuncio para o vendedor (visualizacoes, favoritos e boost)",
+    summary="Estatísticas para o vendedor (visualizações, favoritos e boost)",
 )
 async def estatisticas_anuncio(
-    anuncio_id: str,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
+    anuncio_id: str, current_user: User, repo: Listings
 ) -> AnuncioStatsResponse:
-    rec = _require_owner(anuncio_id, current_user.user_id)
-    now = _now_utc()
-    boost_ativo = bool(rec["boost_active_until"] and rec["boost_active_until"] > now)
+    item = await _require_owner(repo, anuncio_id, current_user.id)
     return AnuncioStatsResponse(
         anuncio_id=anuncio_id,
-        status=rec["status"],
-        views_count=rec["views_count"],
-        favorites_count=len(FAVORITOS_STORE.get(anuncio_id, set())),
-        fotos_count=len(rec["fotos"]),
-        boost_ativo=boost_ativo,
-        boost_active_until=rec["boost_active_until"],
+        status=item.status,
+        views_count=item.views_count,
+        favorites_count=item.favorites_count,
+        fotos_count=len(item.fotos),
+        boost_ativo=bool(item.boost_active_until and item.boost_active_until > utc_now()),
+        boost_active_until=item.boost_active_until,
     )
 
 
 @router.post(
     "/{anuncio_id}/favorito",
     response_model=AnuncioFavoriteResponse,
-    summary="Alterna favorito (adicionar/remover) para o usuario autenticado",
+    summary="Alterna favorito (adicionar/remover) do usuário autenticado",
 )
 async def toggle_favorito(
-    anuncio_id: str,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
+    anuncio_id: str, current_user: User, repo: Listings
 ) -> AnuncioFavoriteResponse:
-    if anuncio_id not in ANUNCIOS_STORE:
-        raise ProblemException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            title="Listing Not Found",
-            detail=f"Anuncio {anuncio_id} nao encontrado.",
-        )
-    fav_set = FAVORITOS_STORE.setdefault(anuncio_id, set())
-    if current_user.user_id in fav_set:
-        fav_set.remove(current_user.user_id)
-        is_fav = False
-    else:
-        fav_set.add(current_user.user_id)
-        is_fav = True
-
+    await _require(repo, anuncio_id)
+    favorited, total = await repo.toggle_favorite(anuncio_id, current_user.id, current_user.email)
     return AnuncioFavoriteResponse(
         anuncio_id=anuncio_id,
-        user_id=current_user.user_id,
-        is_favorited=is_fav,
-        favorites_count=len(fav_set),
+        user_id=current_user.id,
+        is_favorited=favorited,
+        favorites_count=total,
     )
