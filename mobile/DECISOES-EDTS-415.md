@@ -2,7 +2,7 @@
 
 [← Mobile](README.md)
 
-O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode mudar quando o grupo decidir. Tudo roda em cima do mock (`src/mock.ts`, `src/mockLeilao.ts` e `src/mockAvisos.ts`) enquanto as rotas do backend não existem.
+O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode mudar quando o grupo decidir. Tudo roda em cima do mock (`src/mock.ts`, `src/mockLeilao.ts` e `src/mockAvisos.ts`) enquanto as rotas do backend não existem. As propostas e a contagem de notificações já seguem o backend da EDTS-411 (`backend/app/api/proposals.py` e `notifications.py`, no `main`).
 
 ## Onde foi pesquisado
 
@@ -24,8 +24,8 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 | 017 Vendedor | `app/vendedor/[id].tsx` | Perfil público do vendedor e os anúncios ativos dele. |
 | 018 Categorias | feed e busca | Virou os chips de categoria do feed e o filtro da busca, não uma tela separada. |
 | 022 Chat | `app/(abas)/chat.tsx` e `app/conversa/[id].tsx` | Lista de conversas e conversa com o card da proposta. A conversa atualiza a cada 5 s; a lista recarrega quando a tela volta ao foco. |
-| 023 Enviar proposta | `app/proposta/[id].tsx` | Valor até o preço anunciado, entrega em ponto seguro e mensagem opcional. A proposta vale 24 h. |
-| 024 Propostas recebidas | `app/propostas.tsx` | Abas Pendentes, Aceitas e Recusadas. Aceitar, recusar e contrapropor. |
+| 023 Enviar proposta | `app/proposta/[id].tsx` | Valor até o preço anunciado, entrega em ponto seguro e mensagem opcional. A proposta vale 24 h. Depois de enviar, abre a conversa do anúncio (`/conversa/nova?anuncio=`). |
+| 024 Propostas recebidas | `app/propostas.tsx` | Abas Pendentes, Aceitas e Encerradas (recusada, cancelada ou expirada). Aceitar, recusar e contrapropor só quando é a vez do vendedor (`awaiting`). O título e o preço vêm do `GET /offers/{id}`; o nome do comprador não vem do backend e aparece só "Comprador". |
 | 041 Captcha | modal dentro de `app/leilao/[id].tsx` | Desafio de marcar as peças de hardware, com opção de código convencional. Três erros cancelam o lance. |
 | 042 Criar leilão | `app/leilao/criar.tsx` | Sai de "Meus anúncios" (`/leilao/criar?anuncio=...`). Título, lance inicial, incremento, abertura, duração e prorrogação automática. |
 | 043 Leilão | `app/leilao/[id].tsx` | Cronômetro acertado pelo `serverTime`, lance atual, histórico, botões de incremento, aviso de prorrogação e resultado no fim. Escuta o Supabase Realtime e busca de novo a cada evento; sem o canal, busca a cada 5 s. |
@@ -39,7 +39,7 @@ Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, me
 | Tela | Rota que o app chama | Corpo ou query | Erros que o app trata | Backend hoje |
 |---|---|---|---|---|
 | 001 | `GET /offers/feed` | `limit`, `category`, `cursor` | — | `GET /anuncios/` na EDTS-373, com `cursor`, `limit` e `categoria`, mas devolve `{items, next_cursor, has_more, limit}` em snake_case. |
-| 001 | `GET /notifications/unread-count` | — | — | Não existe ainda. |
+| 001 | `GET /notifications?limit=1` | lê só o `unreadCount` | — | Existe (EDTS-411, `backend/app/api/notifications.py`). Não tem rota só para a contagem. |
 | 014 e 015 | `GET /offers/search` | `q`, `category`, `condition`, `minPriceCents`, `maxPriceCents`, `radiusKm` (1 a 100), `sort` (`distance`, `price_asc`, `price_desc`), `cursor`, `limit` | 422 `VALIDATION_ERROR` | `GET /anuncios/busca` na EDTS-373, com `q`, `categoria`, `condicao`, `preco_min_centavos`, `preco_max_centavos`, `lat`, `lon` e `raio_km` (1 a 250). Devolve lista simples, sem cursor e sem `sort`. |
 | 016 | `GET /offers/{id}` | — | 404 `NOT_FOUND` | `GET /anuncios/{id}` na EDTS-373 (soma uma visualização). |
 | 017 | `GET /users/{id}/profile` e `GET /users/{id}/offers` | — | 404 `NOT_FOUND` | Não existe ainda. |
@@ -47,16 +47,16 @@ Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, me
 | 022 | `POST /chats` | `{offerId}` | 404 `NOT_FOUND`, 422 `OWN_OFFER`, 409 `OFFER_INVALID_STATUS` | Não existe ainda. |
 | 022 | `GET /chats/{id}` e `GET /chats/{id}/messages` | — | 404 `NOT_FOUND` | Não existe ainda. |
 | 022 | `POST /chats/{id}/messages` | `{content}` (até 1000) | 422 `VALIDATION_ERROR`, 422 `PII_OR_CONTACT_DETECTED`, 409 `CHAT_CLOSED` | Não existe ainda. |
-| 023 | `POST /offers/{id}/proposals` | `{amountCents, delivery: "PONTO_SEGURO", message}` | 422 `VALIDATION_ERROR`, 422 `PROPOSAL_ABOVE_PRICE`, 422 `OWN_OFFER`, 422 `PII_OR_CONTACT_DETECTED`, 409 `OFFER_INVALID_STATUS`, 409 `PROPOSAL_ALREADY_OPEN` | Não existe ainda. Nenhuma migration tem tabela de propostas. |
-| 024 e 022 | `GET /proposals/received` | `status` (opcional); `meta.pending` com o total pendente | — | Não existe ainda. |
-| 024 e 022 | `POST /proposals/{id}/accept`, `/reject` e `/counter` | `counter` manda `{amountCents}` | 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `PROPOSAL_INVALID_STATUS`, 409 `PROPOSAL_EXPIRED`, 422 `VALIDATION_ERROR`, 422 `PROPOSAL_ABOVE_PRICE` | Não existe ainda. |
+| 023 | `POST /offers/{id}/proposals` | `{amountCents, deliveryMode: "PONTO_SEGURO", message}`; o backend também aceita `safePointId` e `tradeItem`, e campo a mais dá 422 | 404 `NOT_FOUND`, 409 `OFFER_NOT_AVAILABLE`, 409 `PROPOSAL_ALREADY_PENDING`, 422 `VALIDATION_ERROR`, 422 `OWN_OFFER`, 422 `PROPOSALS_NOT_ALLOWED`, 422 `TRADE_NOT_ALLOWED`, 422 `PROPOSAL_BELOW_MINIMUM`, 422 `PII_OR_CONTACT_DETECTED` | Existe (EDTS-411, `backend/app/api/proposals.py`). Devolve o `ProposalOut`, sem o id da conversa. |
+| 024 e 022 | `GET /proposals?role=VENDEDOR` | `status` (`PENDENTE`, `ACEITA`, `RECUSADA`, `CANCELADA` ou `EXPIRADA`), `offerId`, `cursor`, `limit`. `ProposalOut`: `offerId`, `buyerId`, `sellerId`, `amountCents`, `cashAmountCents`, `tradeDescription`, `tradeValueCents`, `deliveryMode`, `safePointId`, `message`, `status`, `awaiting`, `counterRounds`, `expiresAt`, `createdAt` e `updatedAt` | 422 `VALIDATION_ERROR` | Existe (EDTS-411, `backend/app/api/proposals.py`). Sem `meta.pending`: o 022 conta as pendentes com `awaiting: "VENDEDOR"`. Sem título do anúncio e sem nome do comprador. |
+| 024 e 022 | `POST /proposals/{id}/accept`, `/reject` e `/counter` | `counter` manda `{amountCents, message}`. A contraproposta continua `PENDENTE`, troca o `awaiting` e soma `counterRounds` (até 3). `reject` de quem fez a última oferta vira `CANCELADA`. Aceitar cancela as outras pendentes do anúncio | 404 `NOT_FOUND`, 409 `PROPOSAL_NOT_PENDING`, 409 `PROPOSAL_NOT_YOUR_TURN`, 409 `COUNTER_LIMIT_REACHED`, 409 `OFFER_NOT_AVAILABLE`, 422 `VALIDATION_ERROR` | Existe (EDTS-411, `backend/app/api/proposals.py`). |
 | 042 | `GET /offers/{id}` (anúncio do próprio vendedor) | — | 404 `NOT_FOUND` | `GET /anuncios/{id}` na EDTS-373. |
 | 042 | `POST /auctions` | `{offerId, title, startingPriceCents, minIncrementCents, startsAt, endsAt, antiSniping}` | 422 `VALIDATION_ERROR` com `errors: [{field, message}]`, 422 `PII_OR_CONTACT_DETECTED`, 409 `OFFER_NOT_AVAILABLE`, 409 `AUCTION_ALREADY_EXISTS` | Não existe ainda. A tabela `auctions` não tem coluna de título nem de ligar ou desligar a prorrogação. |
 | 043 | `GET /auctions/{id}` | — | 404 `AUCTION_NOT_FOUND` | Não existe ainda. O app usa `currentPriceCents`, `minNextBidCents`, `antiSniping: {enabled, windowSeconds, extensionSeconds}`, `extensions`, `isSeller`, `isLeading`, `winner` e `serverTime`. |
 | 043 | `GET /auctions/{id}/bids` | `limit`, `cursor` | — | Não existe ainda. |
 | 043 | `POST /auctions/{id}/bids` | `{amountCents, lastSeenBid}`, com `Idempotency-Key` e, quando pedido, `X-Turnstile-Token` | 403 `CAPTCHA_REQUIRED`, 409 `BID_OUTDATED` (com `auction` no corpo), 409 `ALREADY_LEADING`, 409 `AUCTION_ENDED`, 409 `AUCTION_NOT_STARTED`, 422 `BID_TOO_LOW`, 422 `OWN_AUCTION`, 422 `IDEMPOTENCY_KEY_REUSED` | Rota não existe ainda (só aparece como exemplo no teste da EDTS-374). A função `private.place_bid` da migration 0003 já faz o lance, mas devolve `AUCTION_CLOSED` em vez de `AUCTION_ENDED` e também `ELIGIBILITY_FAILED` e `INSUFFICIENT_COINS_OR_FROZEN`, que o app mostra só pelo `detail`. |
-| 002 | `GET /notifications` | `limit`, `category` (`NEGOTIATION`, `LISTING`, `ACCOUNT`), `cursor`; `meta.unreadCount` | — | Não existe ainda. Nenhuma migration tem tabela de notificações, só a `outbox_events` da 0005. |
-| 002 | `POST /notifications/{id}/read` e `POST /notifications/read-all` | — | 404 `NOT_FOUND` | Não existe ainda. |
+| 002 | `GET /notifications` | `limit`, `category`, `cursor`; `unreadCount` fora do `meta` | — | Existe (EDTS-411, `backend/app/api/notifications.py`). O app já lê o `unreadCount` no lugar certo. Ainda não bate: o backend usa as categorias `NEGOCIACOES`, `ANUNCIOS` e `CONTA` e manda `type`, `referenceType` e `referenceId` em vez de `route`. |
+| 002 | `POST /notifications/{id}/read` e `POST /notifications/read-all` | `read-all` devolve `{updated}` | 404 `NOT_FOUND` | Existe (EDTS-411, `backend/app/api/notifications.py`). |
 | Push | `POST /notifications/devices` | `{token, platform}` | 422 `VALIDATION_ERROR` | Não existe ainda. Nenhuma tabela guarda o token. |
 | Push | `DELETE /notifications/devices/{token}` | — | — | Não existe ainda. |
 
