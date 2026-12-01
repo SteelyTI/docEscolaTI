@@ -218,6 +218,14 @@ async def check_cycle(
     )
     expect((await repo.update(created.id, {"status": "PAUSADA"})).status == "PAUSADA", "pausar")
     await repo.update(created.id, {"status": "ATIVA"})
+    try:
+        await repo.update(created.id, {"status": "PAUSADA"}, allowed_status=("RASCUNHO",))
+        expect(False, "atualizar só na situação esperada")
+    except ProblemError as exc:
+        expect(exc.code == "OFFER_NOT_AVAILABLE", "atualizar só na situação esperada")
+    expect((await repo.get(created.id)).status == "ATIVA", "UPDATE recusado não altera nada")
+    page = await repo.search(SearchFilters(q=marker, limit=1, offset=1))
+    expect(page == [], "busca respeita limite e deslocamento")
 
     await check_boost(conn, repo, seller, f"{marker}-vendedor@example.com", created.id)
 

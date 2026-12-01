@@ -175,6 +175,62 @@ class WalletService:
             locked=-order.amount_cents, reference=reference,
         )
 
+    def return_discount_coins(self, order: Order) -> None:
+        """Estorno: as moedas usadas como desconto voltam, num lote novo."""
+        if order.coins_discount_used <= 0:
+            return
+        entry = self._record(
+            order.buyer_id, Currency.COINS, EntryType.ADMIN_ADJUSTMENT,
+            f"Moedas devolvidas: compra {order.number} estornada",
+            available=order.coins_discount_used, reference=("ORDER", order.id),
+        )
+        self._open_lot(entry, order.coins_discount_used)
+
+    def ensure_reversible_release(self, order: Order) -> None:
+        if self.get(order.seller_id).brl_available_cents < order.amount_cents:
+            raise ProblemError(
+                409, "INSUFFICIENT_FUNDS_FOR_REVERSAL",
+                "O vendedor não tem saldo disponível para a reversão.",
+            )
+
+    def ensure_reversible_refund(self, order: Order) -> None:
+        if self.get(order.buyer_id).brl_available_cents < order.paid_cents:
+            raise ProblemError(
+                409, "INSUFFICIENT_FUNDS_FOR_REVERSAL",
+                "O comprador não tem saldo disponível para a reversão.",
+            )
+
+    def reverse_release(self, order: Order) -> None:
+        """Nível 2 estorna o que o nível 1 liberou: o valor sai do vendedor e volta ao
+        comprador. Sem saldo disponível no vendedor, nada muda."""
+        self.ensure_reversible_release(order)
+        reference = ("ORDER", order.id)
+        self._record(
+            order.seller_id, Currency.BRL, EntryType.WITHDRAWAL,
+            f"Reversão do nível 2 da compra {order.number}",
+            available=-order.amount_cents, reference=reference,
+        )
+        self._record(
+            order.buyer_id, Currency.BRL, EntryType.DEPOSIT,
+            f"Crédito pela reversão do nível 2 da compra {order.number}",
+            available=order.paid_cents, reference=reference,
+        )
+
+    def reverse_refund(self, order: Order) -> None:
+        """Nível 2 libera o que o nível 1 estornou: o valor sai do comprador e vai ao vendedor."""
+        self.ensure_reversible_refund(order)
+        reference = ("ORDER", order.id)
+        self._record(
+            order.buyer_id, Currency.BRL, EntryType.WITHDRAWAL,
+            f"Reversão do nível 2 da compra {order.number}",
+            available=-order.paid_cents, reference=reference,
+        )
+        self._record(
+            order.seller_id, Currency.BRL, EntryType.DEPOSIT,
+            f"Crédito pela reversão do nível 2 da venda {order.number}",
+            available=order.amount_cents, reference=reference,
+        )
+
     def cancel_cashback(self, order: Order) -> None:
         """O cashback bloqueado na entrega (STY028-RN04) não é liberado em caso de estorno."""
         if order.cashback_coins <= 0:

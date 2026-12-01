@@ -17,9 +17,12 @@ from app.domain.models import (
     Dispute,
     DisputeReason,
     DisputeStatus,
+    EscrowStatus,
+    OrderStatus,
     TechnicalReport,
 )
 from app.services.base import Context, not_found
+from app.services.content_moderation import ensure_clean
 from app.services.notifications import NotificationService
 from app.services.orders import OrderService
 
@@ -52,6 +55,15 @@ class DisputeService:
                 422, "DISPUTE_WINDOW_EXPIRED",
                 f"A garantia de {self.ctx.settings.custody_days} dias já terminou.",
             )
+        if (
+            order.status is not OrderStatus.IN_CUSTODY
+            or self.orders.escrow(order).status is not EscrowStatus.RETIDO
+        ):
+            # Pedido já decidido ou concluído: um novo pedido não teria o que decidir.
+            raise ProblemError(
+                409, "CONFLICT", "A garantia só pode ser pedida enquanto o valor está em custódia."
+            )
+        ensure_clean(description, "body.descricao", buyer_id)
 
         store = self.ctx.store
         dispute = Dispute(
@@ -121,6 +133,7 @@ class DisputeService:
                 "complemente o pedido.",
             )
 
+        ensure_clean(relato, "body.relato", user_id)
         order = self.ctx.store.orders[dispute.order_id]
         offer = self.orders.offers.get(order.offer_id)
         matches = (
@@ -137,6 +150,8 @@ class DisputeService:
         store.technical_reports.append(report)
         dispute.status = DisputeStatus.EM_ANALISE_TECNICA
         dispute.updated_at = self.ctx.now()
+        if user_id == dispute.seller_id and dispute.seller_responded_at is None:
+            dispute.seller_responded_at = dispute.updated_at  # a resposta do vendedor (PRM-30)
         self.orders.add_event(order, "TECHNICAL_REPORT_SUBMITTED", "Laudo técnico enviado")
         return report
 
@@ -165,6 +180,9 @@ class DisputeService:
             raise ProblemError(422, "MODERATOR_ID_REQUIRED", "Informe o moderador responsável.")
 
         order = self.ctx.store.orders[dispute.order_id]
+        self.orders.ensure_resolvable(
+            order, outcome is ArbitrationOutcome.REFUND_BUYER, dispute.escalation_level
+        )
         decision_type = ArbitrationDecisionType.REVELIA if is_revelia else ArbitrationDecisionType.MODERADOR
         store = self.ctx.store
         now = self.ctx.now()
@@ -211,9 +229,9 @@ class DisputeService:
         )
 
         if decision.outcome is ArbitrationOutcome.REFUND_BUYER:
-            self.orders.resolve_refund(order)
+            self.orders.resolve_refund(order, dispute.escalation_level)
         else:
-            self.orders.resolve_release_early(order)
+            self.orders.resolve_release_early(order, dispute.escalation_level)
         return decision
 
     def decisao(self, dispute_id: str) -> ArbitrationDecision | None:
@@ -227,7 +245,12 @@ class DisputeService:
         now = self.ctx.now()
         for dispute in self.ctx.store.disputes.values():
             if (
-                dispute.status not in (DisputeStatus.ABERTA, DisputeStatus.EM_MEDIACAO)
+                dispute.status not in (
+                    DisputeStatus.ABERTA, DisputeStatus.EM_MEDIACAO,
+                    DisputeStatus.EM_ANALISE_TECNICA,
+                )
+                or dispute.escalation_level > 1
+                or dispute.seller_responded_at is not None
                 or dispute.response_deadline > now
                 or dispute.id in self.ctx.store.arbitration_decisions
             ):

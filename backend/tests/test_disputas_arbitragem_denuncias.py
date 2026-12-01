@@ -1,7 +1,10 @@
 """Garantia, disputa, laudo técnico, arbitragem e denúncias/sanções (ADR-03, ADR-06; EDTS-446)."""
 
+import uuid
+
 import pytest
 
+from app.domain.models import EntryType
 from tests.scenario import BUYER, OTHER, SELLER, Scenario
 
 MOD1 = "44444444-4444-4444-8444-444444444444"
@@ -286,3 +289,125 @@ def test_sancao_exige_denuncia_procedente(s):
         json={"tipo": "WARNING", "motivo": "Ainda não julgada."},
     )
     assert r.status_code == 422 and r.json()["code"] == "COMPLAINT_NOT_PROCEDENTE"
+
+
+# ---------- nível 2, reabertura, revelia e moedas ----------
+
+def decide(s: Scenario, dispute_id: str, moderator: str, outcome: str):
+    return s.client.post(
+        f"/api/v1/arbitragem/disputas/{dispute_id}/decisoes",
+        headers=mod_headers(s, moderator) | {"Idempotency-Key": str(uuid.uuid4())},
+        json={"outcome": outcome, "motivo": "Decisão de teste da mesa de arbitragem."},
+    )
+
+
+def money(s: Scenario, user: str) -> dict:
+    return s.get("/wallet", user).json()["money"]
+
+
+def released_then_escalated(s: Scenario) -> tuple[dict, dict]:
+    """Nível 1 libera ao vendedor e o comprador pede o nível 2."""
+    s.offer.price_cents = 40_000
+    order = delivered_order(s, amount=40_000)
+    body = {"orderId": order["id"], "descricao": "Reclamação sobre o produto."}
+    dispute = s.post("/disputas", BUYER, body).json()
+    assert decide(s, dispute["id"], MOD1, "RELEASE_SELLER").status_code == 200
+    assert money(s, SELLER)["availableCents"] == 40_000
+    assert s.post(f"/disputas/{dispute['id']}/escalonar", BUYER).status_code == 200
+    return order, dispute
+
+
+def test_nivel_2_reverte_a_liberacao_e_estorna_ao_comprador(s):
+    order, dispute = released_then_escalated(s)
+    assert decide(s, dispute["id"], MOD1, "REFUND_BUYER").json()["finalized"] is False
+    assert decide(s, dispute["id"], MOD2, "REFUND_BUYER").json()["finalized"] is True
+    done = s.get(f"/orders/{order['id']}").json()
+    assert done["status"] == "REFUNDED" and done["escrow"]["status"] == "ESTORNADO"
+    assert money(s, BUYER)["availableCents"] == 40_000
+    assert money(s, SELLER)["availableCents"] == 0
+    assert done["timeline"][-1]["code"] == "ESCROW_REVERSED_N2"
+
+
+def test_nivel_2_reverte_o_estorno_e_libera_ao_vendedor(s):
+    s.offer.price_cents = 40_000
+    order = delivered_order(s, amount=40_000)
+    dispute = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Produto com defeito."}).json()
+    decide(s, dispute["id"], MOD1, "REFUND_BUYER")
+    decide(s, dispute["id"], MOD2, "REFUND_BUYER")
+    assert money(s, BUYER)["availableCents"] == 40_000
+    assert s.post(f"/disputas/{dispute['id']}/escalonar", SELLER).status_code == 200
+    assert decide(s, dispute["id"], MOD1, "RELEASE_SELLER").status_code == 200
+    done = s.get(f"/orders/{order['id']}").json()
+    assert done["status"] == "COMPLETED" and done["escrow"]["status"] == "LIBERADO"
+    assert money(s, BUYER)["availableCents"] == 0
+    assert money(s, SELLER)["availableCents"] == 40_000
+
+
+def test_nivel_2_sem_saldo_para_reverter_nao_muda_nada(s):
+    order, dispute = released_then_escalated(s)
+    s.post("/wallet/withdrawals", SELLER, {"amountCents": 40_000}, aal="aal2")
+    refused = decide(s, dispute["id"], MOD1, "REFUND_BUYER")
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "INSUFFICIENT_FUNDS_FOR_REVERSAL"
+    assert s.get(f"/disputas/{dispute['id']}").json()["status"] == "EM_ANALISE_TECNICA"
+    assert s.get(f"/orders/{order['id']}").json()["escrow"]["status"] == "LIBERADO"
+    assert money(s, BUYER)["availableCents"] == 0
+
+
+def test_nivel_2_com_a_mesma_decisao_encerra_sem_mexer_no_dinheiro(s):
+    order, dispute = released_then_escalated(s)
+    assert decide(s, dispute["id"], MOD2, "RELEASE_SELLER").status_code == 200
+    done = s.get(f"/orders/{order['id']}").json()
+    assert done["status"] == "COMPLETED" and money(s, SELLER)["availableCents"] == 40_000
+    assert s.services.ctx.store.orders[order["id"]].has_open_dispute is False
+
+
+def test_nao_abre_disputa_em_pedido_ja_decidido(s):
+    s.offer.price_cents = 40_000
+    order = delivered_order(s, amount=40_000)
+    dispute = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Primeira reclamação."}).json()
+    assert decide(s, dispute["id"], MOD1, "RELEASE_SELLER").status_code == 200
+    again = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Quero tentar de novo."})
+    assert again.status_code == 409 and again.json()["code"] == "CONFLICT"
+
+
+def test_laudo_do_comprador_nao_impede_a_revelia(s):
+    order = delivered_order(s)
+    dispute = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Produto com defeito."}).json()
+    assert laudo_completo(s, dispute["id"], BUYER).status_code == 201
+    s.clock.advance(days=3, seconds=1)
+    s.services.run_due_jobs()
+    assert s.get(f"/orders/{order['id']}").json()["status"] == "REFUNDED"
+
+
+def test_laudo_do_vendedor_conta_como_resposta_e_evita_a_revelia(s):
+    order = delivered_order(s)
+    dispute = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Produto com defeito."}).json()
+    assert laudo_completo(s, dispute["id"], SELLER).status_code == 201
+    s.clock.advance(days=3, seconds=1)
+    s.services.run_due_jobs()
+    assert s.get(f"/orders/{order['id']}").json()["escrow"]["status"] == "RETIDO"
+
+
+def test_estorno_por_disputa_devolve_as_moedas_do_desconto(s):
+    s.services.wallet.earn_coins(BUYER, 100, EntryType.SCANNER_REWARD, "Scanner IA")
+    order = delivered_order(s, amount=165_000 - 100, coins=100)
+    assert s.get("/wallet").json()["coins"]["available"] == 0
+    s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Produto com defeito."})
+    s.clock.advance(days=3, seconds=1)
+    s.services.run_due_jobs()
+    assert money(s, BUYER)["availableCents"] == 165_000 - 100
+    assert s.get("/wallet").json()["coins"]["available"] == 100
+
+
+def test_contato_no_texto_da_disputa_e_do_laudo_e_recusado(s):
+    order = delivered_order(s)
+    contact = "Me liga no 44 99988-7766 para resolver."
+    refused = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": contact})
+    assert refused.status_code == 422 and refused.json()["code"] == "PII_OR_CONTACT_DETECTED"
+    dispute = s.post("/disputas", BUYER, {"orderId": order["id"], "descricao": "Produto com defeito."}).json()
+    body = {
+        "relato": contact, "videoUrl": "https://storage.steely.local/v.mp4",
+        "serialNumberInformed": "SN-1", "photoUrls": [],
+    }
+    assert s.post(f"/disputas/{dispute['id']}/laudos", BUYER, body).status_code == 422

@@ -183,6 +183,7 @@
             "title": "Modelo Ou Sku"
           },
           "preco_centavos": {
+            "maximum": 100000000.0,
             "minimum": 0.0,
             "title": "Preco Centavos",
             "type": "integer"
@@ -588,6 +589,7 @@
           "preco_centavos": {
             "anyOf": [
               {
+                "maximum": 100000000.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -1781,6 +1783,7 @@
           "SERVICE_DISCOUNT",
           "CASHBACK_HOLD",
           "CASHBACK_RELEASE",
+          "ADMIN_ADJUSTMENT",
           "CASHBACK_CANCEL",
           "DEBIT_EXPIRATION"
         ],
@@ -3757,6 +3760,34 @@
               "minimum": 1.0,
               "title": "Raio Km",
               "type": "number"
+            }
+          },
+          {
+            "description": "Itens por página",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Itens por página",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Itens a pular",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Itens a pular",
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],

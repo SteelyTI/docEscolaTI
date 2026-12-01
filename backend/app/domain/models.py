@@ -49,6 +49,7 @@ class EntryType(StrEnum):
     SERVICE_DISCOUNT = "SERVICE_DISCOUNT"
     CASHBACK_HOLD = "CASHBACK_HOLD"
     CASHBACK_RELEASE = "CASHBACK_RELEASE"
+    ADMIN_ADJUSTMENT = "ADMIN_ADJUSTMENT"  # ex.: moedas devolvidas num estorno
     CASHBACK_CANCEL = "CASHBACK_CANCEL"  # estorno por disputa (ADR-03, ADR-06): cashback não chega a liberar
     DEBIT_EXPIRATION = "DEBIT_EXPIRATION"
 
@@ -448,6 +449,7 @@ class Dispute:
     resolution_notes: str | None = None
     resolved_at: datetime | None = None
     escalation_request_deadline: datetime | None = None  # PRM-33: 10 dias após a decisão
+    seller_responded_at: datetime | None = None  # só a resposta do vendedor evita a revelia
     timeline: list[TimelineEvent] = field(default_factory=list)
 
 
