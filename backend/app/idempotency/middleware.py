@@ -35,6 +35,7 @@ PROTECTED_POST_PATTERNS = [
     re.compile(rf"^{API_PREFIX}/wallet/(spend|redeem|deposits|withdrawals)/?$"),
     re.compile(rf"^{API_PREFIX}/checkout/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/delivery-confirmation/?$"),
+    re.compile(rf"^{API_PREFIX}/orders/[^/]+/cancel/?$"),
     re.compile(rf"^{API_PREFIX}/offers/[^/]+/boost/?$"),
     re.compile(rf"^{API_PREFIX}/anuncios/[^/]+/boost/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/returns/?$"),

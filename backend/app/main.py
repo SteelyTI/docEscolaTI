@@ -34,21 +34,24 @@ from app.services import Services, demo_seed
 from app.services.auth import AuthService
 from app.services.base import Clock, utc_now
 from app.services.chat import ListingOfferLookup
+from app.services.sales_postgres import PostgresSales
 from app.services.storage import SupabaseStorage
 from app.services.supabase_auth import SupabaseAuth
+from app.services.wallet_postgres import PostgresBalances
 
 logger = logging.getLogger("steely")
 
 SWEEP_SECONDS = 60
 
 
-async def _sweep_negotiations(services: Services) -> None:
-    """Vence propostas e reservas no banco (STY038-RN06); faz o papel do `pg_cron` (ADR-16)."""
+async def _sweep_database(services: Services) -> None:
+    """Prazos de negociação, encontro e custódia no banco; faz o papel do `pg_cron` (ADR-16)."""
     while True:
-        try:
-            await services.proposals.expire_due()
-        except Exception:  # uma falha não pode encerrar a varredura
-            logger.exception("Falha ao vencer propostas e reservas.")
+        for job in (services.proposals.expire_due, services.sales.run_jobs):
+            try:
+                await job()
+            except Exception:  # uma falha não pode encerrar a varredura
+                logger.exception("Falha numa varredura de prazos.")
         await asyncio.sleep(SWEEP_SECONDS)
 
 
@@ -90,6 +93,16 @@ def create_app(
         app.state.services.notifications.repository = PostgresNotificationRepository(pool)
         app.state.services.proposals.repository = PostgresProposalRepository(pool)
         app.state.services.proposals.expire_on_request = False
+        services = app.state.services
+        services.balances = PostgresBalances(pool, services.ctx)
+        services.sales = PostgresSales(
+            pool,
+            services.ctx,
+            services.notifications,
+            services.proposals,
+            services.gateway,
+            services.meetups,
+        )
         if settings.supabase_publishable_key and settings.supabase_url:
             # Contas no banco: o contador de falhas também passa a ser persistente (ADR-21).
             app.state.captcha_gate.attempts = login_attempts or PostgresLoginAttemptStore(pool)
@@ -106,7 +119,7 @@ def create_app(
                 app.state.captcha_gate,
                 clock,
             )
-        sweep = asyncio.create_task(_sweep_negotiations(app.state.services))
+        sweep = asyncio.create_task(_sweep_database(app.state.services))
         try:
             yield
         finally:

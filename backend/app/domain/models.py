@@ -49,12 +49,21 @@ class EntryType(StrEnum):
     SERVICE_DISCOUNT = "SERVICE_DISCOUNT"
     CASHBACK_HOLD = "CASHBACK_HOLD"
     CASHBACK_RELEASE = "CASHBACK_RELEASE"
+    BID_HOLD = "BID_HOLD"  # lances em leilão (gravados pelo banco)
+    BID_RELEASE = "BID_RELEASE"
+    BID_CAPTURE_BURN = "BID_CAPTURE_BURN"
+    ADMIN_ADJUSTMENT = "ADMIN_ADJUSTMENT"  # ex.: moedas devolvidas no cancelamento
     CASHBACK_CANCEL = "CASHBACK_CANCEL"  # estorno por disputa (ADR-03, ADR-06): cashback não chega a liberar
     DEBIT_EXPIRATION = "DEBIT_EXPIRATION"
 
     @property
     def category(self) -> EntryCategory:
-        if self in (EntryType.PURCHASE_HOLD, EntryType.SALE_HOLD, EntryType.CASHBACK_HOLD):
+        if self in (
+            EntryType.PURCHASE_HOLD,
+            EntryType.SALE_HOLD,
+            EntryType.CASHBACK_HOLD,
+            EntryType.BID_HOLD,
+        ):
             return EntryCategory.BLOQUEIO
         if self in (
             EntryType.WITHDRAWAL,
@@ -63,6 +72,7 @@ class EntryType(StrEnum):
             EntryType.SERVICE_DISCOUNT,
             EntryType.DEBIT_EXPIRATION,
             EntryType.CASHBACK_CANCEL,
+            EntryType.BID_CAPTURE_BURN,
         ):
             return EntryCategory.GASTO
         return EntryCategory.GANHO
@@ -106,7 +116,10 @@ class CustodyReleaseStatus(StrEnum):
 
 
 class OrderStatus(StrEnum):
+    CREATED = "CREATED"
     AWAITING_MEETUP = "AWAITING_MEETUP"
+    DISPUTED = "DISPUTED"
+    CANCELLED = "CANCELLED"  # desfeito antes da entrega
     IN_CUSTODY = "IN_CUSTODY"
     COMPLETED = "COMPLETED"
     REFUNDED = "REFUNDED"  # estornado por decisão da mesa de arbitragem (ADR-06)
@@ -325,6 +338,19 @@ class Meetup:
     safe_point_id: str | None = None
     notes: str | None = None
     status: MeetupStatus = MeetupStatus.PENDENTE
+
+
+@dataclass
+class OrderView:
+    """Pedido com a custódia e o último encontro, como as rotas respondem."""
+
+    order: Order
+    escrow: Escrow
+    meetup: "Meetup | None" = None
+
+    @property
+    def seq(self) -> int:
+        return self.order.seq
 
 
 @dataclass

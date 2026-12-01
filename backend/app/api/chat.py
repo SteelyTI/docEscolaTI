@@ -63,13 +63,14 @@ async def _chat_out(services: Services, user_id: str, thread: ChatThread) -> Cha
     chat = services.chat
     offer = await chat.offers.get(thread.offer_id)
     messages = await chat.messages(thread)
+    has_order = await chat.has_order(thread.offer_id, thread.buyer_id)
     proposal = await services.proposals.latest_between(thread.offer_id, thread.buyer_id)
     return ChatOut(
         id=thread.id,
         offer=ChatOffer.model_validate(offer),
         buyer_id=thread.buyer_id, seller_id=thread.seller_id,
-        contacts_released=chat.contacts_released(thread, offer),
-        read_only=chat.is_read_only(thread, offer),
+        contacts_released=chat.contacts_released(thread, offer, has_order),
+        read_only=chat.is_read_only(offer, has_order),
         unread_count=sum(1 for m in messages if m.sender_id != user_id and m.read_at is None),
         last_message=_message_out(messages[-1]) if messages else None,
         proposal=proposal_out(proposal) if proposal else None,

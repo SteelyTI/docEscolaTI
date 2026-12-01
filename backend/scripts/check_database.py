@@ -24,11 +24,16 @@ from app.core.config import Settings
 from app.core.database import normalize_dsn
 from app.core.errors import ProblemError
 from app.domain.models import (
+    Currency,
     DeliveryMode,
+    DepositMethod,
+    MeetupStatus,
     Notification,
     NotificationCategory,
     OfferStatus,
+    OrderStatus,
     Party,
+    PaymentMethod,
     ProposalStatus,
 )
 from app.repositories.accounts import DuplicateAccount, PostgresAccountRepository
@@ -39,8 +44,11 @@ from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
 from app.repositories.notifications import PostgresNotificationRepository
 from app.repositories.proposals import NewProposal, PostgresProposalRepository
 from app.schemas.anuncio import AnuncioPhotoItem
+from app.services import Services
 from app.services.media_sanitizer import sanitize_to_webp_no_exif
+from app.services.sales_postgres import PostgresSales
 from app.services.storage import OFFERS_BUCKET, StorageError, SupabaseStorage
+from app.services.wallet_postgres import PostgresBalances
 
 
 class SingleConnectionPool:
@@ -294,6 +302,204 @@ async def check_proposals(
     expect(await notices.mark_all_read(seller, now) == 0, "marcar todas como lidas")
 
 
+class Clock:
+    """Relógio ajustável, para atravessar a janela do encontro e a garantia."""
+
+    def __init__(self) -> None:
+        self.shift = timedelta()
+
+    def __call__(self) -> datetime:
+        return datetime.now(UTC) + self.shift
+
+
+async def refused(code: str, action) -> bool:
+    try:
+        await action
+    except ProblemError as exc:
+        return exc.code == code
+    return False
+
+
+async def check_sales(
+    conn: asyncpg.Connection, repo: PostgresListingRepository, listing_id: str, marker: str
+) -> None:
+    pool = SingleConnectionPool(conn)
+    clock = Clock()
+    services = Services(Settings(), clock=clock)
+    services.notifications.repository = PostgresNotificationRepository(pool)
+    services.proposals.repository = PostgresProposalRepository(pool)
+    wallet = PostgresBalances(pool, services.ctx)
+    sales = PostgresSales(
+        pool, services.ctx, services.notifications, services.proposals, services.gateway,
+        services.meetups,
+    )
+    offer = await services.proposals.repository.offer(listing_id)
+    seller, price = offer.seller_id, offer.price_cents
+    buyer = str(uuid.uuid4())
+    email = f"{marker}-pedido@example.com"
+
+    await wallet.deposit(buyer, email, 5000, DepositMethod.PIX_SANDBOX)
+    await wallet.withdraw(buyer, email, 1000, mfa_verified=True)
+    money = (await wallet.balance(buyer)).wallet
+    expect(money.brl_available_cents == 4000, "depositar e sacar")
+    expect(
+        await refused(
+            "INSUFFICIENT_BALANCE", wallet.withdraw(buyer, email, 4001, mfa_verified=True)
+        ),
+        "recusar saque maior que o saldo",
+    )
+    # Moedas para o desconto: lançamento e lote, como uma recompensa gravaria.
+    coins = 100
+    entry = await conn.fetchval(
+        "INSERT INTO public.coin_ledger (user_id, entry_type, delta_available, idempotency_key,"
+        " request_hash) VALUES ($1, 'SCANNER_REWARD', $2, $3, $4) RETURNING id",
+        uuid.UUID(buyer), coins, f"{marker}-recompensa", "0" * 64,
+    )
+    await conn.execute(
+        "INSERT INTO public.coin_fifo_lots (ledger_id, user_id, initial_amount,"
+        " remaining_amount) VALUES ($1, $2, $3, $3)", entry, uuid.UUID(buyer), coins,
+    )
+    await conn.execute(
+        "UPDATE public.wallets SET available_balance = $2 WHERE user_id = $1",
+        uuid.UUID(buyer), coins,
+    )
+    discount = min(coins, services.orders.coin_discount_limit(price))
+
+    quote = await sales.quote(buyer, listing_id)
+    expect(
+        quote.amount_cents == price and quote.max_coins_discount == discount,
+        "resumo do pagamento",
+    )
+
+    async def buy(who: str, mail: str, used: int):
+        return await sales.checkout(
+            who, mail, listing_id, payment_method=PaymentMethod.PIX_SANDBOX,
+            expected_amount_cents=price - used, proposal_id=None, coins_discount=used,
+        )
+
+    first = await buy(buyer, email, discount)
+    state = await wallet.balance(buyer)
+    expect(
+        first.order.status is OrderStatus.AWAITING_MEETUP
+        and first.order.paid_cents == price - discount
+        and first.escrow.gateway_transaction_id.startswith("sbx_")
+        and state.wallet.brl_available_cents == 4000
+        and state.wallet.brl_purchases_held_cents == price - discount
+        and state.wallet.coins_available == coins - discount,
+        "comprar com desconto sem debitar o saldo",
+    )
+    rival = str(uuid.uuid4())
+    expect(
+        await refused("OFFER_NOT_AVAILABLE", buy(rival, f"{marker}-outro@example.com", 0)),
+        "não vender duas vezes",
+    )
+    statement = await wallet.statement(buyer, Currency.COINS, None, None, None)
+    spent = next(e for e in statement if e.entry.reference_id == first.order.id)
+    expect(
+        spent.entry.delta_available == -discount
+        and sum(u.amount for u in spent.entry.consumed_lots) == discount,
+        "extrato de moedas com o lote consumido",
+    )
+    expect(await sales.has_order(listing_id, buyer), "pedido libera o chat")
+
+    async def schedule(order_id: str, who: str):
+        return await sales.create_meetup(
+            who, order_id, scheduled_at=clock() + timedelta(hours=6),
+            safe_point_id="catuai-maringa", place_name=None, place_address=None,
+            accept_unsafe_place=False, notes="Teste",
+        )
+
+    meetup = await schedule(first.order.id, buyer)
+    expect(meetup.safe_point_id == "catuai-maringa", "agendar o encontro")
+    expect(
+        await refused("MEETUP_ALREADY_ACTIVE", schedule(first.order.id, buyer)),
+        "um encontro ativo por pedido",
+    )
+    cancelled = await sales.cancel(buyer, first.order.id, "Teste de cancelamento")
+    state = await wallet.balance(buyer)
+    expect(
+        cancelled.order.status is OrderStatus.CANCELLED
+        and cancelled.meetup.status is MeetupStatus.CANCELADO
+        and state.wallet.brl_available_cents == 4000 + price - discount
+        and state.wallet.brl_purchases_held_cents == 0
+        and state.wallet.coins_available == coins,
+        "cancelar devolve o dinheiro e as moedas",
+    )
+    expect(
+        (await services.proposals.repository.offer(listing_id)).status is OfferStatus.ATIVA,
+        "reabrir o anúncio",
+    )
+
+    second = await buy(buyer, email, 0)
+    meetup = await schedule(second.order.id, buyer)
+    await sales.confirm_meetup(seller, meetup.id, accept_unsafe_place=False)
+    code = await sales.generate_qr(buyer, second.order.id)
+    renewed = await sales.generate_qr(buyer, second.order.id)
+    expect(renewed.jti != code.jti, "gerar QR Code e revogar o anterior")
+    clock.shift = timedelta(hours=6)
+
+    def scan(**source):
+        values = {"qr_payload": None, "manual_code": None, "scanned_at": None, **source}
+        return sales.confirm_delivery(seller, second.order.id, **values)
+
+    expect(await refused("QR_REVOKED", scan(qr_payload=code.payload)), "recusar QR revogado")
+    wrong = "000000" if renewed.manual_code != "000000" else "111111"
+    expect(await refused("QR_CODE_INVALID", scan(manual_code=wrong)), "recusar código errado")
+    attempts = await conn.fetchval(
+        "SELECT failed_attempts FROM escrow.qr_tokens WHERE jti = $1", uuid.UUID(renewed.jti)
+    )
+    expect(attempts == 1, "gravar a tentativa errada")
+    expect(
+        await refused("MEETUP_IN_PROGRESS", sales.cancel(buyer, second.order.id, None)),
+        "comprador não cancela na janela do encontro",
+    )
+    delivered = await scan(qr_payload=renewed.payload)
+    cashback = delivered.order.cashback_coins
+    state = await wallet.balance(buyer)
+    expect(
+        delivered.order.status is OrderStatus.IN_CUSTODY
+        and delivered.escrow.custody_releases_at is not None
+        and delivered.meetup.status is MeetupStatus.CONCLUIDO
+        and cashback > 0
+        and state.wallet.coins_pending == cashback
+        and state.next_cashback_release is not None,
+        "confirmar a entrega e iniciar a garantia",
+    )
+    expect(
+        await refused("ORDER_NOT_CANCELLABLE", sales.cancel(seller, second.order.id, None)),
+        "não cancelar depois da entrega",
+    )
+    # O prazo da garantia é calculado pelo banco: vence-o antes de varrer.
+    await conn.execute(
+        "UPDATE escrow.escrow_accounts SET custody_releases_at = now() - interval '1 minute'"
+        " WHERE order_id = $1", uuid.UUID(second.order.id),
+    )
+    await sales.release_due()
+    await sales.close_completed()
+    await sales.close_completed()
+    final = await sales.get(buyer, second.order.id)
+    state = await wallet.balance(buyer)
+    seller_money = (await wallet.balance(seller)).wallet
+    expect(
+        final.order.status is OrderStatus.COMPLETED
+        and state.wallet.coins_pending == 0
+        and state.wallet.coins_available == coins + cashback
+        and seller_money.brl_available_cents == price
+        and seller_money.brl_sales_held_cents == 0
+        and (await services.proposals.repository.offer(listing_id)).status
+        is OfferStatus.FINALIZADA,
+        "liberar a custódia, o cashback e encerrar o anúncio",
+    )
+    listed = await sales.list_for(buyer, Party.COMPRADOR, None)
+    expect({v.order.id for v in listed} == {first.order.id, second.order.id}, "listar pedidos")
+    expect(
+        [e.code for e in final.order.timeline].count("DELIVERED") == 1, "linha do tempo"
+    )
+    expect(
+        await refused("NOT_FOUND", sales.get(rival, second.order.id)), "pedido é só das partes"
+    )
+
+
 async def check_cycle(
     conn: asyncpg.Connection, storage, supabase_url: str, http: httpx.AsyncClient
 ) -> None:
@@ -388,6 +594,8 @@ async def check_cycle(
     await check_accounts(conn, seller, buyer, f"{marker}-vendedor@example.com")
     await check_chat(conn, created.id, seller, buyer, email)
     await check_proposals(conn, created.id, seller, buyer, marker)
+    # A conferência das propostas deixa o anúncio disponível para a compra.
+    await check_sales(conn, repo, created.id, marker)
 
 
 async def main() -> int:

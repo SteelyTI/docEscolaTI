@@ -101,9 +101,9 @@ Como funciona:
 Ainda fora do banco:
 
 - Excluir ou pausar um anúncio não apaga as fotos: quem tiver o link público ainda as vê. A miniatura 400x400 do ADR-11 ainda não é gerada.
-- O saldo de `GET /wallet` ainda vem da carteira em memória, não da do banco.
 - Pausar não suspende o prazo do boost (STY018-RN04), e só moedas são aceitas (sem cartão nem cota de ONG).
-- Checkout, pedidos, carteira em reais, encontro, QR, disputas e denúncias ainda estão em memória e não enxergam os anúncios do banco (fases 2 e 3).
+- Disputas, laudos, arbitragem e denúncias ainda estão em memória e não enxergam os pedidos do banco (fase 3).
+- **Pedidos:** com `DATABASE_URL`, carteira, checkout, pedidos, encontro, QR Code, entrega e cancelamento ficam no banco. Pix e cartão são cobrados no gateway simulado, sem tocar no saldo. A cada 60 s a API vence encontros, libera a custódia vencida, encerra o anúncio e libera o cashback.
 - **Negociação:** com `DATABASE_URL`, conversas, mensagens lidas, propostas, reserva do anúncio e notificações ficam no banco. Propostas e reservas vencidas são varridas a cada 60 s. A reserva libera os contatos entre as partes no chat.
 
 ## Cadastro e login

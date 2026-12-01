@@ -10,6 +10,7 @@ from app.repositories.proposals import InMemoryProposalRepository
 from app.security.qr_signature import QrSigner
 from app.services.base import Clock, Context, utc_now
 from app.services.chat import ChatService, MemoryOfferLookup
+from app.services.commerce import Balances, MemoryBalances, MemorySales, Sales
 from app.services.complaints import ComplaintService
 from app.services.disputes import DisputeService
 from app.services.gateway import SandboxGateway
@@ -60,6 +61,10 @@ class Services:
         self.meetups = MeetupService(ctx, self.orders, self.notifications, _build_signer(settings))
         self.disputes = DisputeService(ctx, self.orders, self.notifications)
         self.complaints = ComplaintService(ctx)
+        # O que as rotas de pedido e carteira usam; com banco, `main.py` os troca.
+        self.sales: Sales = MemorySales(self)
+        self.balances: Balances = MemoryBalances(self)
+        self.chat.has_order = lambda offer, buyer: self.sales.has_order(offer, buyer)
 
     async def run_request_jobs(self) -> None:
         """Varreduras feitas a cada requisição."""

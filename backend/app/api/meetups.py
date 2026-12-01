@@ -106,7 +106,7 @@ async def safe_points(user: User) -> SafePoints:
 )
 async def create_meetup(order_id: str, body: MeetupIn, user: User, services: Svc):
     place = body.custom_place
-    meetup = services.meetups.create(
+    meetup = await services.sales.create_meetup(
         user.id, order_id, scheduled_at=body.scheduled_at, safe_point_id=body.safe_point_id,
         place_name=place.name if place else None,
         place_address=place.address if place else None,
@@ -122,7 +122,7 @@ async def create_meetup(order_id: str, body: MeetupIn, user: User, services: Svc
 async def confirm_meetup(
     meetup_id: str, user: User, services: Svc, body: MeetupConfirmIn | None = None
 ):
-    meetup = services.meetups.confirm(
+    meetup = await services.sales.confirm_meetup(
         user.id, meetup_id,
         accept_unsafe_place=body.accept_unsafe_place if body else False,
     )
@@ -134,7 +134,7 @@ async def confirm_meetup(
     summary="Cancelar ou recusar encontro",
 )
 async def cancel_meetup(meetup_id: str, user: User, services: Svc):
-    return MeetupOut.model_validate(services.meetups.cancel(user.id, meetup_id))
+    return MeetupOut.model_validate(await services.sales.cancel_meetup(user.id, meetup_id))
 
 
 @router.post(
@@ -144,7 +144,7 @@ async def cancel_meetup(meetup_id: str, user: User, services: Svc):
     "janela aberta, devolve o mesmo código.",
 )
 async def generate_qr(order_id: str, user: User, services: Svc) -> QrCodeOut:
-    code = services.meetups.generate_qr(user.id, order_id)
+    code = await services.sales.generate_qr(user.id, order_id)
     return QrCodeOut(
         payload=code.payload, manual_code=code.manual_code, key_id=services.meetups.signer.key_id,
         jti=code.jti, valid_from=code.valid_from, valid_until=code.valid_until,
@@ -166,12 +166,13 @@ async def qr_public_key(request: Request) -> PublicKeyOut:
     description="Inicia os 7 dias de custódia com o relógio do servidor (ADR-03, ADR-23).",
 )
 async def confirm_delivery(order_id: str, body: DeliveryIn, user: User, services: Svc):
-    order = services.meetups.confirm_delivery(
+    view = await services.sales.confirm_delivery(
         user.id, order_id, qr_payload=body.qr_payload, manual_code=body.manual_code,
         scanned_at=body.scanned_at,
     )
+    order = view.order
     return DeliveryOut(
         order_id=order.id, status=order.status, delivered_at=order.delivered_at,
-        custody_releases_at=services.orders.escrow(order).custody_releases_at,
+        custody_releases_at=view.escrow.custody_releases_at,
         cashback_coins=order.cashback_coins,
     )

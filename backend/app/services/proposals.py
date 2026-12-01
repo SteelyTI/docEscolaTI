@@ -249,6 +249,13 @@ class ProposalService:
             p.updated_at = self.ctx.now()
         self._notify_cancelled(pending, reason)
 
+    def cancel_accepted(self, proposal_id: str | None) -> None:
+        """Proposta de um pedido cancelado deixa de valer (versão em memória)."""
+        proposal = self.ctx.store.proposals.get(proposal_id or "")
+        if proposal and proposal.status is ProposalStatus.ACEITA:
+            proposal.status = ProposalStatus.CANCELADA
+            proposal.updated_at = self.ctx.now()
+
     async def expire_due(self) -> None:
         """Sem resposta em 24 h a proposta cai (STY038-RN06); reserva não paga é liberada."""
         expired, released = await self.repository.expire(self.ctx.now())

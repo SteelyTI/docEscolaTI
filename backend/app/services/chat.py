@@ -1,5 +1,6 @@
 """Chat de negociação (tela 022; STY021) com bloqueio de contatos antes da reserva (ADR-02)."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -67,6 +68,10 @@ class ListingOfferLookup:
         )
 
 
+async def _no_order(offer_id: str, buyer_id: str) -> bool:
+    return False
+
+
 class ChatService:
     def __init__(
         self,
@@ -79,6 +84,8 @@ class ChatService:
         self.repository = repository
         self.offers = offers
         self.notifications = notifications
+        # Ligado ao serviço de pedidos em uso (memória ou banco).
+        self.has_order: Callable[[str, str], Awaitable[bool]] = _no_order
 
     async def open(
         self, buyer_id: str, buyer_email: str | None, offer_id: str
@@ -105,35 +112,32 @@ class ChatService:
     async def list_for(self, user_id: str) -> list[ChatThread]:
         return await self.repository.list_for(user_id)
 
-    def _has_order(self, thread: ChatThread) -> bool:
-        return any(
-            o.offer_id == thread.offer_id and o.buyer_id == thread.buyer_id
-            for o in self.ctx.store.orders.values()
-        )
-
-    def contacts_released(self, thread: ChatThread, offer: OfferView) -> bool:
+    @staticmethod
+    def contacts_released(thread: ChatThread, offer: OfferView, has_order: bool) -> bool:
         """Liberado só entre as partes de uma reserva formalizada (STY021-RN03)."""
         reserved = (
             offer.status is OfferStatus.RESERVADA and offer.reserved_for == thread.buyer_id
         )
-        return reserved or self._has_order(thread)
+        return reserved or has_order
 
-    def is_read_only(self, thread: ChatThread, offer: OfferView) -> bool:
+    @staticmethod
+    def is_read_only(offer: OfferView, has_order: bool) -> bool:
         """Oferta encerrada mantém o histórico só para leitura (STY021-RN07)."""
         if offer.status in (OfferStatus.ATIVA, OfferStatus.RESERVADA):
             return False
         if offer.status is OfferStatus.VENDIDA:  # garantia em curso: só quem comprou
-            return not self._has_order(thread)
+            return not has_order
         return True
 
     async def send(self, user_id: str, chat_id: str, content: str) -> ChatMessage:
         thread = await self.get(user_id, chat_id)
         offer = await self.offers.get(thread.offer_id)
-        if self.is_read_only(thread, offer):
+        has_order = await self.has_order(thread.offer_id, thread.buyer_id)
+        if self.is_read_only(offer, has_order):
             raise ProblemError(
                 409, "CHAT_READ_ONLY", "O anúncio foi encerrado: a conversa é só para leitura."
             )
-        if not self.contacts_released(thread, offer):
+        if not self.contacts_released(thread, offer, has_order):
             ensure_clean(content, "body.content", user_id)
             # Contato quebrado em várias mensagens: confere junto com as últimas do remetente.
             await self._ensure_not_split(thread, user_id, content)
