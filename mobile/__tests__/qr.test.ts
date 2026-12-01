@@ -392,6 +392,45 @@ describe('chave publica por kid (revisao EDTS-445)', ()=>{
     expect(await lerChavePublica(KID_MOCK)).toBe(chavePublica())
   })
 
+  it('busca sem internet nao trava a proxima tentativa por um minuto', async ()=>{
+    let buscas = 0
+    let caiu = true
+    trocarFetch((url)=>{
+      if(!url.includes('/qr/public-key')) return null
+      buscas++
+      if(caiu) throw new TypeError('Network request failed')
+      return new Response(JSON.stringify({keyId: 'k9', algorithm: 'Ed25519', publicKey: chavePublica()}), {status: 200})
+    })
+    const k9 = assinarToken({alg: 'EdDSA', typ: TIPO_QR, kid: 'k9'}, emitirToken('o5').dados)
+    expect(await codigo(verificarQr(k9, 'o5', 'u1'))).toBe('QR_KEY_UNKNOWN')
+    caiu = false
+    expect(await codigo(verificarQr(k9, 'o5', 'u1'))).toBe('OK')
+    expect(buscas).toBe(2)
+  })
+
+  it('busca da chave que nao responde desiste em 5 s', async ()=>{
+    jest.useFakeTimers({doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'Date', 'performance']})
+    try{
+      trocarFetch((url, opcoes)=>{
+        if(!url.includes('/qr/public-key')) return null
+        if(!opcoes.signal) return new Promise(()=> {})
+        return new Promise((_, rejeitar)=>{
+          opcoes.signal.addEventListener('abort', ()=>{
+            const e = new Error('Aborted')
+            e.name = 'AbortError'
+            rejeitar(e)
+          })
+        })
+      })
+      const k8 = assinarToken({alg: 'EdDSA', typ: TIPO_QR, kid: 'k8'}, emitirToken('o5').dados)
+      const r = codigo(verificarQr(k8, 'o5', 'u1'))
+      await jest.advanceTimersByTimeAsync(5000)
+      expect(await r).toBe('QR_KEY_UNKNOWN')
+    }finally{
+      jest.useRealTimers()
+    }
+  })
+
   it('so busca kid valido e no maximo uma vez por minuto', async ()=>{
     let buscas = 0
     trocarFetch((url)=>{
