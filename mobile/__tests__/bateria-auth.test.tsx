@@ -176,11 +176,12 @@ describe('mensagens de conta', ()=>{
     expect(await lerAccess()).toBeNull()
   })
 
-  it('conta em periodo de exclusao manda falar com o suporte', async ()=>{
+  it('conta em periodo de exclusao oferece reativar', async ()=>{
     trocarFetch((url)=> url.endsWith('/auth/login') ? json(403, {code: 'ACCOUNT_IN_GRACE_PERIOD'}) : null)
     await abrir()
     await tentar(CONTA_TESTE.identifier, CONTA_TESTE.password)
-    expect(await screen.findByText('Sua conta está em exclusão. Fale com o suporte pra cancelar.')).toBeTruthy()
+    expect(await screen.findByText('Sua conta está em exclusão e será apagada no fim dos 30 dias. Se reativar agora, a exclusão é cancelada.')).toBeTruthy()
+    expect(screen.getByRole('button', {name: 'Reativar minha conta'})).toBeTruthy()
     expect(await lerAccess()).toBeNull()
   })
 })
