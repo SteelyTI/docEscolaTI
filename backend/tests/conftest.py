@@ -42,7 +42,7 @@ def app(settings):
 
     calls = {"n": 0}
 
-    @app.post("/api/v1/auctions/{auction_id}/bids", status_code=201)
+    @app.post("/api/v1/offers/{auction_id}/boost", status_code=201)
     async def bid(auction_id: str, body: dict, user: Annotated[CurrentUser, Depends(get_current_user)]):
         calls["n"] += 1
         return {"n": calls["n"], "amount": body.get("amount")}

@@ -9,6 +9,7 @@ from app.repositories.notifications import InMemoryNotificationRepository
 from app.repositories.profiles import InMemoryProfileDirectory, ProfileDirectory
 from app.repositories.proposals import InMemoryProposalRepository
 from app.security.qr_signature import QrSigner
+from app.services.auctions import AuctionService
 from app.services.base import Clock, Context, utc_now
 from app.services.chat import ChatService, MemoryOfferLookup
 from app.services.commerce import Balances, MemoryBalances, MemorySales, Sales
@@ -62,6 +63,7 @@ class Services:
         self.meetups = MeetupService(ctx, self.orders, self.notifications, _build_signer(settings))
         self.disputes = DisputeService(ctx, self.orders, self.notifications)
         self.complaints = ComplaintService(ctx)
+        self.auctions = AuctionService(ctx)
         # O que as rotas de pedido e carteira usam; com banco, `main.py` os troca.
         self.sales: Sales = MemorySales(self)
         self.profiles: ProfileDirectory = InMemoryProfileDirectory()
@@ -72,6 +74,8 @@ class Services:
         """Varreduras feitas a cada requisição."""
         if self.proposals.expire_on_request:
             await self.proposals.expire_due()
+        if self.auctions.sweep_on_request:
+            await self.auctions.run_jobs()
         self.run_due_jobs()
 
     def run_due_jobs(self) -> None:

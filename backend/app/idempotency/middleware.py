@@ -31,6 +31,7 @@ _NOT_STORED = {401, 403, 429}
 # depósito, saque e checkout, que também movimentam valores (RNF-09).
 # Ajuste conforme as rotas de cada módulo forem criadas.
 PROTECTED_POST_PATTERNS = [
+    re.compile(rf"^{API_PREFIX}/auctions/?$"),
     re.compile(rf"^{API_PREFIX}/auctions/[^/]+/bids/?$"),
     re.compile(rf"^{API_PREFIX}/wallet/(spend|redeem|deposits|withdrawals)/?$"),
     re.compile(rf"^{API_PREFIX}/checkout/?$"),

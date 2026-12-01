@@ -18,6 +18,7 @@ from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
+from app.repositories.auctions import PostgresAuctionRepository
 from app.repositories.chat import PostgresChatRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
 from app.repositories.listings_postgres import PostgresListingRepository
@@ -48,7 +49,9 @@ SWEEP_SECONDS = 60
 async def _sweep_database(services: Services) -> None:
     """Prazos de negociação, encontro e custódia no banco; faz o papel do `pg_cron` (ADR-16)."""
     while True:
-        for job in (services.proposals.expire_due, services.sales.run_jobs):
+        for job in (
+            services.proposals.expire_due, services.sales.run_jobs, services.auctions.run_jobs
+        ):
             try:
                 await job()
             except Exception:  # uma falha não pode encerrar a varredura
@@ -93,6 +96,8 @@ def create_app(
         app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
         app.state.services.notifications.repository = PostgresNotificationRepository(pool)
         app.state.services.proposals.repository = PostgresProposalRepository(pool)
+        app.state.services.auctions.repository = PostgresAuctionRepository(pool)
+        app.state.services.auctions.sweep_on_request = False
         app.state.services.proposals.expire_on_request = False
         services = app.state.services
         services.balances = PostgresBalances(pool, services.ctx)

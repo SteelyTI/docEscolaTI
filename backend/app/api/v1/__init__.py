@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api import (
     arbitragem,
+    auctions,
     auth,
     chat,
     complaints,
@@ -27,7 +28,7 @@ router = APIRouter(responses=PROBLEM_RESPONSES)
 
 for module in (
     wallet, orders, proposals, chat, meetups, notifications,
-    disputes, arbitragem, complaints, anuncios, auth,
+    disputes, arbitragem, complaints, anuncios, auth, auctions,
 ):
     router.include_router(module.router)
 
