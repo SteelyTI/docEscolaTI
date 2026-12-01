@@ -24,9 +24,12 @@ from app.core.config import Settings
 from app.core.database import normalize_dsn
 from app.core.errors import ProblemError
 from app.domain.models import (
+    ArbitrationOutcome,
     Currency,
     DeliveryMode,
     DepositMethod,
+    DisputeReason,
+    DisputeStatus,
     MeetupStatus,
     Notification,
     NotificationCategory,
@@ -44,8 +47,10 @@ from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
 from app.repositories.notifications import PostgresNotificationRepository
 from app.repositories.profiles import PostgresProfileDirectory
 from app.repositories.proposals import NewProposal, PostgresProposalRepository
+from app.repositories.users import ensure_account
 from app.schemas.anuncio import AnuncioPhotoItem
 from app.services import Services
+from app.services.disputes_postgres import PostgresCases
 from app.services.media_sanitizer import sanitize_to_webp_no_exif
 from app.services.sales_postgres import PostgresSales
 from app.services.storage import OFFERS_BUCKET, StorageError, SupabaseStorage
@@ -321,6 +326,205 @@ async def refused(code: str, action) -> bool:
     return False
 
 
+class Rollback(Exception):
+    """Desfaz só o trecho (savepoint) e segue com o resto da conferência."""
+
+
+async def check_disputes(
+    conn: asyncpg.Connection, pool, services: Services, wallet: PostgresBalances,
+    order_id: str, buyer: str, seller: str, marker: str,
+) -> None:
+    """Devolução, disputa, revelia, dupla aprovação e reversão do nível 2 (EDTS-470).
+
+    Os cenários que mexem no dinheiro rodam em savepoints desfeitos; o último (decisão a
+    favor do vendedor) fica, porque o resto da conferência espera a venda concluída."""
+    cases = PostgresCases(pool, services.ctx, services.notifications)
+    mods = [str(uuid.uuid4()), str(uuid.uuid4())]
+    for index, mod in enumerate(mods):
+        await ensure_account(conn, uuid.UUID(mod), f"{marker}-mod{index}@example.com")
+    evidences = ("ev-video-01",)
+    ret = {
+        "reason": "NAO_LIGA", "description": "O equipamento chegou sem ligar, oxidado.",
+        "serial_number": "SN-1", "evidence_ids": evidences,
+    }
+    amount = (await sales_order(conn, order_id))["amount"]
+
+    async def decide_all(dispute_id: str, outcome: ArbitrationOutcome):
+        """Decide até finalizar: a dupla aprovação só vale acima de R$ 500 (ou no estorno)."""
+        for mod in mods:
+            decision = await cases.decidir(mod, dispute_id, outcome, "Decisão de teste.")
+            if decision.finalized:
+                return decision
+        raise AssertionError("a decisão não finalizou")
+
+    expect(
+        await refused("EVIDENCE_REQUIRED", cases.abrir_devolucao(
+            buyer, order_id, **{**ret, "evidence_ids": ()})),
+        "devolução exige vídeo, série e relato",
+    )
+    expect(
+        await refused("FORBIDDEN", cases.abrir_devolucao(seller, order_id, **ret)),
+        "só o comprador pede devolução",
+    )
+
+    async def money(user: str) -> int:
+        return (await wallet.balance(user)).wallet.brl_available_cents
+
+    # Revelia: o vendedor não responde e a devolução volta o dinheiro ao comprador.
+    try:
+        async with conn.transaction():
+            before = await money(buyer)
+            opened = await cases.abrir_devolucao(buyer, order_id, **ret)
+            expect(
+                opened.reason is DisputeReason.DEVOLUCAO and opened.return_reason == "NAO_LIGA"
+                and opened.number.startswith("GAR-") and opened.evidence_ids == evidences
+                and opened.seller_responded_at is None,
+                "abrir devolução como disputa DEVOLUCAO",
+            )
+            expect(
+                await refused("RETURN_ALREADY_OPEN", cases.abrir_devolucao(buyer, order_id, **ret)),
+                "uma devolução aberta por pedido",
+            )
+            expect(
+                await refused("RETURN_PENDING", cases.abrir_reclamacao(
+                    buyer, order_id, claim_type="ITEM_DIFERENTE", desired_solution="TROCA",
+                    description="Item diferente do anunciado.", evidence_ids=(),
+                    request_technician=False)),
+                "disputa espera a devolução",
+            )
+            reports = await cases.laudos(buyer, opened.id)
+            expect(
+                [r.serial_number_informed for r in reports] == ["SN-1"], "série vira laudo"
+            )
+            await conn.execute(
+                "UPDATE escrow.disputes SET response_deadline = now() - interval '1 minute'"
+                " WHERE id = $1", uuid.UUID(opened.id),
+            )
+            await cases.sweep_revelia()
+            decided = await cases.get(buyer, opened.id)
+            paid = (await sales_order(conn, order_id))["paid"]
+            expect(
+                decided.status is DisputeStatus.RESOLVIDA_COMPRADOR and decided.revelia
+                and await money(buyer) == before + paid
+                and (await wallet.balance(buyer)).wallet.coins_pending == 0,
+                "revelia estorna ao comprador e cancela o cashback",
+            )
+            # Nível 2: o vendedor pede nova rodada e a mesa libera a ele; o comprador paga.
+            seller_before = await money(seller)
+            await cases.escalonar(seller, opened.id)
+            await decide_all(opened.id, ArbitrationOutcome.RELEASE_SELLER)
+            final = await cases.get(buyer, opened.id)
+            expect(
+                final.escalation_level == 2 and final.status is DisputeStatus.RESOLVIDA_VENDEDOR
+                and await money(buyer) == before and await money(seller) > seller_before,
+                "nível 2 reverte o estorno e libera ao vendedor",
+            )
+            raise Rollback
+    except Rollback:
+        pass
+
+    # Saldo insuficiente na reversão: nada muda.
+    try:
+        async with conn.transaction():
+            opened = await cases.abrir_devolucao(buyer, order_id, **ret)
+            await conn.execute(
+                "UPDATE escrow.disputes SET response_deadline = now() - interval '1 minute'"
+                " WHERE id = $1", uuid.UUID(opened.id),
+            )
+            await cases.sweep_revelia()
+            await conn.execute(
+                "UPDATE public.brl_wallets SET brl_available_cents = 0 WHERE user_id = $1",
+                uuid.UUID(buyer),
+            )
+            await cases.escalonar(buyer, opened.id)
+            expect(
+                await refused(
+                    "INSUFFICIENT_FUNDS_FOR_REVERSAL",
+                    decide_all(opened.id, ArbitrationOutcome.RELEASE_SELLER),
+                ),
+                "reversão sem saldo dá 409 INSUFFICIENT_FUNDS_FOR_REVERSAL",
+            )
+            raise Rollback
+    except Rollback:
+        pass
+
+    # Disputa que fica: evidências, dupla aprovação e liberação ao vendedor.
+    claim = await cases.abrir_reclamacao(
+        buyer, order_id, claim_type="ITEM_DIFERENTE", desired_solution="ESTORNO_TOTAL",
+        description="O item veio diferente do anunciado.", evidence_ids=("ev-2",),
+        request_technician=True,
+    )
+    expect(
+        claim.reason is DisputeReason.RECLAMACAO and claim.claim_type == "ITEM_DIFERENTE"
+        and claim.desired_solution == "ESTORNO_TOTAL" and claim.request_technician
+        and claim.number.startswith("DSP-"),
+        "abrir disputa com tipo, solução e técnico",
+    )
+    expect(
+        await refused("DISPUTE_ALREADY_OPEN", cases.abrir_reclamacao(
+            buyer, order_id, claim_type="OUTRO", desired_solution="TROCA",
+            description="Outra reclamação qualquer.", evidence_ids=(),
+            request_technician=False)),
+        "uma disputa aberta por pedido",
+    )
+    expect(
+        [d.id for d in await cases.list_for(seller, None, reason=DisputeReason.RECLAMACAO,
+                                            order_id=order_id)] == [claim.id]
+        and await cases.list_for(buyer, None, reason=DisputeReason.DEVOLUCAO) == [],
+        "listar disputas por pedido",
+    )
+    await cases.add_evidence(
+        seller, claim.id, kind="VIDEO", tag=None, text=None, url="https://x.example/v.mp4"
+    )
+    await cases.add_evidence(buyer, claim.id, kind="TEXT", tag="SERIAL", text="SN-1", url=None)
+    answered = await cases.get(seller, claim.id)
+    expect(
+        answered.status is DisputeStatus.EM_ANALISE_TECNICA and answered.seller_responded_at
+        and len(await cases.laudos(buyer, claim.id)) == 2,
+        "evidências viram laudos e a resposta do vendedor evita a revelia",
+    )
+    expect(
+        await refused("DISPUTE_NOT_FOUND", cases.add_evidence(
+            str(uuid.uuid4()), claim.id, kind="TEXT", tag=None, text="oi", url=None)),
+        "evidência só das partes",
+    )
+    first = await cases.decidir(mods[0], claim.id, ArbitrationOutcome.RELEASE_SELLER, "Conforme.")
+    if amount > 50_000:
+        expect(
+            not first.finalized and first.requires_dual_approval
+            and (await cases.get(buyer, claim.id)).status
+            is DisputeStatus.AGUARDANDO_DUPLA_APROVACAO,
+            "alto valor exige dupla aprovação",
+        )
+        expect(
+            await refused("DISTINCT_SECOND_MODERATOR_REQUIRED", cases.decidir(
+                mods[0], claim.id, ArbitrationOutcome.RELEASE_SELLER, "Conforme.")),
+            "segundo aprovador diferente",
+        )
+        first = await cases.decidir(
+            mods[1], claim.id, ArbitrationOutcome.RELEASE_SELLER, "Conforme."
+        )
+    done = await cases.get(buyer, claim.id)
+    expect(
+        first.finalized and done.status is DisputeStatus.RESOLVIDA_VENDEDOR
+        and done.escalation_request_deadline is not None,
+        "decisão a favor do vendedor libera a custódia",
+    )
+    expect(
+        await refused("DISPUTE_CLOSED", cases.add_evidence(
+            buyer, claim.id, kind="TEXT", tag=None, text="Mais um detalhe.", url=None)),
+        "disputa decidida recusa evidência",
+    )
+
+
+async def sales_order(conn: asyncpg.Connection, order_id: str) -> dict:
+    row = await conn.fetchrow(
+        "SELECT amount_cents, amount_cents - COALESCE(coins_discount_used, 0) AS paid"
+        "  FROM escrow.orders WHERE id = $1", uuid.UUID(order_id),
+    )
+    return {"paid": row["paid"], "amount": row["amount_cents"]}
+
+
 async def check_sales(
     conn: asyncpg.Connection, repo: PostgresListingRepository, listing_id: str, marker: str
 ) -> None:
@@ -472,6 +676,9 @@ async def check_sales(
         and state.wallet.coins_pending == cashback
         and state.next_cashback_release is not None,
         "confirmar a entrega e iniciar a garantia",
+    )
+    await check_disputes(
+        conn, pool, services, wallet, second.order.id, buyer, seller, marker
     )
     expect(
         await refused("ORDER_NOT_CANCELLABLE", sales.cancel(seller, second.order.id, None)),
@@ -659,7 +866,7 @@ async def main() -> int:
         asyncpg.PostgresError,
         asyncpg.InterfaceError,
     ) as exc:
-        print(f"FALHOU: {type(exc).__name__}: {exc}")
+        print(f"FALHOU: {type(exc).__name__} {getattr(exc, 'code', '')}: {exc}")
         return 1
     finally:
         await conn.close()

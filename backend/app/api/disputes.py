@@ -67,7 +67,7 @@ def dispute_out(dispute) -> DisputeOut:
     dependencies=[Idempotent],
 )
 async def abrir_garantia(body: DisputeIn, user: User, services: Svc):
-    dispute = services.disputes.abrir(
+    dispute = await services.cases.abrir(
         user.id, body.order_id, DisputeReason.DEVOLUCAO, body.descricao
     )
     return dispute_out(dispute)
@@ -79,7 +79,7 @@ async def abrir_garantia(body: DisputeIn, user: User, services: Svc):
     dependencies=[Idempotent],
 )
 async def abrir_disputa(body: DisputeIn, user: User, services: Svc):
-    dispute = services.disputes.abrir(
+    dispute = await services.cases.abrir(
         user.id, body.order_id, DisputeReason.RECLAMACAO, body.descricao
     )
     return dispute_out(dispute)
@@ -90,7 +90,7 @@ async def abrir_disputa(body: DisputeIn, user: User, services: Svc):
     summary="Minhas garantias e disputas (acompanhamento)",
 )
 async def listar_disputas(user: User, services: Svc, status: DisputeStatus | None = None):
-    return [dispute_out(d) for d in services.disputes.list_for(user.id, status)]
+    return [dispute_out(d) for d in await services.cases.list_for(user.id, status)]
 
 
 @router.get(
@@ -98,7 +98,7 @@ async def listar_disputas(user: User, services: Svc, status: DisputeStatus | Non
     summary="Detalhe e acompanhamento da garantia/disputa",
 )
 async def get_disputa(dispute_id: str, user: User, services: Svc):
-    return dispute_out(services.disputes.get(user.id, dispute_id))
+    return dispute_out(await services.cases.get(user.id, dispute_id))
 
 
 @router.post(
@@ -107,7 +107,7 @@ async def get_disputa(dispute_id: str, user: User, services: Svc):
     dependencies=[Idempotent],
 )
 async def submeter_laudo(dispute_id: str, body: TechnicalReportIn, user: User, services: Svc):
-    report = services.disputes.submeter_laudo(
+    report = await services.cases.submeter_laudo(
         user.id, dispute_id, relato=body.relato, video_url=body.video_url,
         serial_number_informed=body.serial_number_informed, photo_urls=tuple(body.photo_urls),
     )
@@ -119,7 +119,7 @@ async def submeter_laudo(dispute_id: str, body: TechnicalReportIn, user: User, s
     summary="Lista os laudos técnicos anexados à disputa",
 )
 async def listar_laudos(dispute_id: str, user: User, services: Svc):
-    return [TechnicalReportOut.model_validate(r) for r in services.disputes.laudos(user.id, dispute_id)]
+    return [TechnicalReportOut.model_validate(r) for r in await services.cases.laudos(user.id, dispute_id)]
 
 
 @router.post(
@@ -128,4 +128,4 @@ async def listar_laudos(dispute_id: str, user: User, services: Svc):
     dependencies=[Idempotent],
 )
 async def escalonar_disputa(dispute_id: str, user: User, services: Svc):
-    return dispute_out(services.disputes.escalonar(user.id, dispute_id))
+    return dispute_out(await services.cases.escalonar(user.id, dispute_id))
