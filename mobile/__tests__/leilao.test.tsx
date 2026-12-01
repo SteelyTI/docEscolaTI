@@ -4,7 +4,7 @@ import CriarLeilao from '../app/leilao/criar'
 import MeusAnuncios from '../app/anuncios/index'
 import { RascunhoProvider } from '../src/RascunhoContext'
 import { resetarMock, respostaMock } from '../src/mock'
-import { lanceDeOutro, mudarFim } from '../src/mockLeilao'
+import { lanceDeOutro, mudarFim, mudarProrrogacoes } from '../src/mockLeilao'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
@@ -38,7 +38,7 @@ it('mostra o leilao com lance atual, minimo e historico mascarado', async ()=>{
   expect(screen.getByText(/Termina em 02:1/)).toBeTruthy()
   expect(screen.getByText('A*** P.')).toBeTruthy()
   expect(screen.getByText('Você')).toBeTruthy()
-  expect(screen.getByText('Lance nos últimos 60 s prorroga o fim em +2 min.')).toBeTruthy()
+  expect(screen.getByText('Lance nos últimos 3 min prorroga o fim em +3 min, até 10 vezes.')).toBeTruthy()
 })
 
 it('da lance pelo atalho e fica na frente', async ()=>{
@@ -167,13 +167,20 @@ it('leilao que nao existe mostra erro', async ()=>{
   expect(await screen.findByText('Esse leilão não existe ou foi cancelado.')).toBeTruthy()
 })
 
-it('mock: lance nos ultimos 60 s prorroga o fim em 2 min', async ()=>{
+it('mock: lance nos ultimos 3 min prorroga o fim em 3 min, ate 10 vezes', async ()=>{
   const antes = await (await respostaMock('/auctions/lv12', 'GET', null)).json()
+  expect(antes.antiSniping).toEqual({enabled: true, windowSeconds: 180, extensionSeconds: 180, maxExtensions: 10})
   const r = await lance('lv12', 5000, 'k1')
   expect(r.status).toBe(201)
   expect(r.dados.extended).toBe(true)
-  expect(new Date(r.dados.auction.endsAt).getTime() - new Date(antes.endsAt).getTime()).toBe(120000)
+  expect(new Date(r.dados.auction.endsAt).getTime() - new Date(antes.endsAt).getTime()).toBe(180000)
   expect(r.dados.auction.extensions).toBe(1)
+  resetarMock()
+  mudarProrrogacoes('lv12', 10)
+  const ultimo = await lance('lv12', 5000, 'k-p11')
+  expect(ultimo.status).toBe(201)
+  expect(ultimo.dados.extended).toBe(false)
+  expect(ultimo.dados.auction.extensions).toBe(10)
 })
 
 it('mock: encerrado 409, chave repetida devolve o mesmo lance e sem chave 400', async ()=>{

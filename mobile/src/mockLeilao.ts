@@ -1,7 +1,8 @@
 import { responder, erro, lerQuery, temDadoPessoal, pegarVitrine, respostaMock } from './mock'
 
-const JANELA = 60
-const EXTENSAO = 120
+const JANELA = 180
+const EXTENSAO = 180
+const MAX_PRORROGACOES = 10
 
 const NOMES: any = {
   u1: 'Você',
@@ -62,6 +63,11 @@ export function mudarFim(id: string, ms: number){
   if(l) l.endsAt = new Date(Date.now() + ms).toISOString()
 }
 
+export function mudarProrrogacoes(id: string, n: number){
+  const l = leiloes.find(x => x.id == id)
+  if(l) l.extensions = n
+}
+
 function mascarar(id: string){
   if(id == 'u1') return 'Você'
   const nome = NOMES[id] || 'Participante'
@@ -109,7 +115,7 @@ function publico(l: any){
     participants: Object.keys(pessoas).length,
     startsAt: l.startsAt,
     endsAt: l.endsAt,
-    antiSniping: {enabled: l.antiSniping, windowSeconds: JANELA, extensionSeconds: EXTENSAO},
+    antiSniping: {enabled: l.antiSniping, windowSeconds: JANELA, extensionSeconds: EXTENSAO, maxExtensions: MAX_PRORROGACOES},
     extensions: l.extensions,
     isSeller: l.sellerId == 'u1',
     isLeading: !!lider && lider.bidderId == 'u1' && l.status == 'ABERTO',
@@ -159,7 +165,7 @@ async function darLance(l: any, body: any, cabecalho: any){
   }
 
   let prorrogou = false
-  if(l.antiSniping && new Date(l.endsAt).getTime() - agora <= JANELA * 1000){
+  if(l.antiSniping && l.extensions < MAX_PRORROGACOES && new Date(l.endsAt).getTime() - agora <= JANELA * 1000){
     l.endsAt = new Date(new Date(l.endsAt).getTime() + EXTENSAO * 1000).toISOString()
     l.extensions++
     prorrogou = true
