@@ -21,6 +21,8 @@ Aplicativo Android do Steely: anunciar com o Scanner IA, negociar pelo chat, ir 
 | [ADR-27](../02-adrs/md/ADR-27_Captura_e_Compressao_de_Imagem.md) | Captura e compressão de imagem (WebP) |
 | [ADR-19](../02-adrs/md/ADR-19_Validacao_e_Schemas_Compartilhados.md) | Design system compartilhado com a web |
 
+A [ADR-18](../02-adrs/md/ADR-18_Gerenciamento_de_Estado_e_Dados_no_Cliente.md) (TanStack Query e Zustand) é do web. O app chama a API pelo `src/api.ts` e guarda o estado em Context, sem TanStack Query nem Zod. Apesar do nome do arquivo, a ADR-19 trata dos tokens de design compartilhados, não de validação.
+
 Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/).
 
 ## Código
