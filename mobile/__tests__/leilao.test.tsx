@@ -120,6 +120,27 @@ it('fora do modo de desenvolvimento manda dar o lance pelo site em vez do captch
   }
 })
 
+it('lance aceito nao vira erro de conexao se a atualizacao depois falhar', async ()=>{
+  const original = globalThis.fetch
+  let depoisDoLance = false
+  globalThis.fetch = (async (url: any, opcoes: any = {})=>{
+    if(depoisDoLance && (opcoes.method || 'GET') == 'GET') throw new TypeError('Network request failed')
+    const r = await original(url, opcoes)
+    if(String(url).includes('/bids') && opcoes.method == 'POST') depoisDoLance = true
+    return r
+  }) as any
+  try{
+    mockParams = {id: 'lv4'}
+    await render(<Leilao/>)
+    await fireEvent.changeText(await screen.findByLabelText('Valor do seu lance'), '950')
+    await fireEvent.press(screen.getByRole('button', {name: 'Dar lance'}))
+    expect(await screen.findByText('Lance aceito! Você está na frente.')).toBeTruthy()
+    expect(screen.queryByText('Sem conexão. Seu lance não foi enviado, tente de novo.')).toBeNull()
+  }finally{
+    globalThis.fetch = original
+  }
+})
+
 it('avisa quando alguem deu lance antes e atualiza o valor', async ()=>{
   mockParams = {id: 'lv4'}
   await render(<Leilao/>)
