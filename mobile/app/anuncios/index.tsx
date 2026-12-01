@@ -3,7 +3,7 @@ import { useState, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useRascunho, rascunhoVazio, reais, paraCentavos, ESTADOS } from '../../src/RascunhoContext'
-import { URL_API, cabecalhos, lerResposta } from '../../src/api'
+import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 const NOMES_STATUS: any = {
@@ -58,7 +58,7 @@ export default function MeusAnuncios(){
     if(!jaCarregou.current) setCarregando(true)
     setErro('')
     try{
-      const res = await fetch(URL_API + '/offers/me', {headers: await cabecalhos()})
+      const res = await chamar('/offers/me')
       const dados = await lerResposta(res)
       if(!res.ok){
         if(!jaCarregou.current) setErro(dados.detail || 'erro ao carregar seus anuncios')
@@ -111,7 +111,7 @@ export default function MeusAnuncios(){
 
     setEnviando(true)
     try{
-      const res = await fetch(URL_API + caminho, {method: 'POST', headers: await cabecalhos(), body: JSON.stringify(body)})
+      const res = await chamar(caminho, {method: 'POST', body: JSON.stringify(body)})
       const dados = await lerResposta(res)
       if(res.ok){
         setModal(null)
