@@ -6,17 +6,12 @@ import { chamar, lerResposta } from '../../../src/api'
 import { cores, fontes } from '../../../src/cores'
 
 const FORMAS: any = {
-  PIX: 'PIX Custódia Steely',
-  SALDO: 'Saldo Carteira Steely',
-  CARTAO: 'Cartão final 4242 (simulado)',
+  PIX_SANDBOX: 'PIX Custódia Steely',
+  CARTAO_SANDBOX: 'Cartão final 4242 (simulado)',
 }
 
 function comCentavos(cents: number){
   return (cents / 100).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})
-}
-
-function kg(n: number){
-  return String(n).replace('.', ',') + ' kg'
 }
 
 export default function PedidoConfirmado(){
@@ -54,7 +49,7 @@ export default function PedidoConfirmado(){
   },[id])
 
   function agendar(){
-    if(pedido && pedido.threadId) router.push('/conversa/' + pedido.threadId)
+    if(pedido && pedido.offerId) router.push('/conversa/nova?anuncio=' + pedido.offerId)
     else router.push('/chat')
   }
 
@@ -105,7 +100,7 @@ export default function PedidoConfirmado(){
             <Ionicons name="checkmark" size={32} color={cores.fundo}/>
           </View>
           <Text style={styles.grande} accessibilityRole="header">Pagamento confirmado!</Text>
-          <Text style={[styles.caption, {textAlign:'center'}]}>Pedido #{p.code} · O valor fica reservado e só entra em custódia quando o vendedor ler o QR na entrega; depois disso são 7 dias de garantia.</Text>
+          <Text style={[styles.caption, {textAlign:'center'}]}>Pedido #{p.number} · O valor fica reservado e só entra em custódia quando o vendedor ler o QR na entrega; depois disso são 7 dias de garantia.</Text>
         </View>
 
         <View style={[styles.card, {gap:12}]}>
@@ -115,33 +110,37 @@ export default function PedidoConfirmado(){
             </View>
             <View style={{flex:1}}>
               <Text style={styles.titulo}>{p.offerTitle}</Text>
-              <Text style={styles.caption}>Vendedor: {p.seller.displayName}{p.neighborhood ? ' · ' + p.neighborhood : ''}</Text>
+              <Text style={styles.caption}>Pagamento simulado · {p.escrow.gatewayProvider}</Text>
             </View>
           </View>
           <View style={styles.separador}/>
           <View style={styles.resumo}>
             <Text style={styles.caption}>Valor reservado</Text>
-            <Text style={styles.valor}>R$ {comCentavos(p.escrow.amountCents)}</Text>
+            <Text style={styles.valor}>R$ {comCentavos(p.paidCents)}</Text>
           </View>
+          {p.discountCents > 0 ? (
+            <View style={styles.resumo}>
+              <Text style={styles.caption}>Moedas ESG usadas</Text>
+              <Text style={styles.textobranco}>{p.coinsDiscountUsed} · - R$ {comCentavos(p.discountCents)}</Text>
+            </View>
+          ) : null}
           <View style={styles.resumo}>
             <Text style={styles.caption}>Método de pagamento</Text>
-            <Text style={styles.textobranco}>{FORMAS[p.paymentMethod] || p.paymentMethod}{p.paymentMethod == 'CARTAO' && p.installments > 1 ? ' · ' + p.installments + 'x' : ''}</Text>
+            <Text style={styles.textobranco}>{FORMAS[p.paymentMethod] || p.paymentMethod}</Text>
           </View>
           <View style={styles.resumo}>
             <Text style={styles.caption}>Ponto de encontro</Text>
-            <Text style={styles.textobranco}>{p.meetupPlace || 'A combinar no chat'}</Text>
+            <Text style={styles.textobranco}>{p.meetup ? p.meetup.placeName : 'A combinar no chat'}</Text>
           </View>
         </View>
 
-        {p.esg ? (
-          <View style={styles.esg} accessible accessibilityLabel={'Impacto ESG estimado: menos ' + kg(p.esg.kgEwaste) + ' de lixo eletrônico, menos ' + kg(p.esg.kgCo2) + ' de CO2, mais ' + p.esg.coins + ' moedas'}>
-            <Ionicons name="leaf-outline" size={20} color={cores.verdeEsg}/>
-            <View style={{flex:1}}>
-              <Text style={styles.titulo}>Impacto ESG da sua compra circular</Text>
-              <Text style={[styles.caption, {color:cores.verdeEsg}]}>-{kg(p.esg.kgEwaste)} de e-lixo · -{kg(p.esg.kgCo2)} CO2 · +{p.esg.coins} moedas</Text>
-            </View>
+        <View style={styles.esg} accessible accessibilityLabel="Moedas ESG de cashback entram depois da entrega e liberam quando a garantia terminar">
+          <Ionicons name="leaf-outline" size={20} color={cores.verdeEsg}/>
+          <View style={{flex:1}}>
+            <Text style={styles.titulo}>Compra circular</Text>
+            <Text style={[styles.caption, {color:cores.verdeEsg}]}>O cashback em moedas ESG entra na entrega e libera depois da garantia.</Text>
           </View>
-        ) : null}
+        </View>
 
         <View style={styles.info}>
           <Ionicons name="calendar-outline" size={16} color={cores.verde}/>

@@ -7,7 +7,10 @@ import { reais } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
-const PARCELAS = [1, 2, 3, 6, 10]
+const FORMAS: any = {
+  PIX_SANDBOX: {titulo: 'PIX com Custódia Steely', texto: 'Aprovação imediata · Sem taxa de serviço', icone: 'flash-outline'},
+  CARTAO_SANDBOX: {titulo: 'Cartão de crédito', texto: 'Final 4242 (simulado) · à vista', icone: 'lock-closed-outline'},
+}
 
 const intencoes = new Map<string, any>()
 
@@ -31,8 +34,8 @@ export default function Checkout(){
   const [dados, setDados] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
-  const [forma, setForma] = useState('PIX')
-  const [parcelas, setParcelas] = useState(10)
+  const [forma, setForma] = useState('PIX_SANDBOX')
+  const [indisponivel, setIndisponivel] = useState(false)
   const [usarMoedas, setUsarMoedas] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [aviso, setAviso] = useState('')
@@ -47,14 +50,27 @@ export default function Checkout(){
     setCarregando(true)
     setErro('')
     try{
-      const res = await chamar('/orders/checkout?offerId=' + id)
+      const res = await chamar('/checkout/preview?offerId=' + encodeURIComponent(id || ''))
       const resposta = await lerResposta(res)
       if(res.ok) setDados(resposta)
+      else if(resposta.code == 'OFFER_NOT_AVAILABLE' || res.status == 404) setErro('Esse anúncio não está mais disponível para compra.')
+      else if(resposta.code == 'OWN_OFFER') setErro('Você não pode comprar o seu próprio anúncio.')
       else setErro(resposta.detail || 'erro ao abrir o checkout')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
     }
     setCarregando(false)
+  }
+
+  async function atualizarPrevia(){
+    try{
+      const res = await chamar('/checkout/preview?offerId=' + encodeURIComponent(id || ''))
+      const resposta = await lerResposta(res)
+      if(res.ok) setDados(resposta)
+      else if(resposta.code == 'OFFER_NOT_AVAILABLE') setIndisponivel(true)
+    }catch(e){
+      return
+    }
   }
 
   useEffect(()=>{
@@ -103,42 +119,38 @@ export default function Checkout(){
     )
   }
 
-  const a = dados.offer
-  const moedas = usarMoedas ? dados.coins.usable : 0
-  const desconto = moedas * dados.coins.centsPerCoin
-  const total = a.priceCents - desconto
-  const nParcelas = forma == 'CARTAO' ? parcelas : 1
-  const saldoFalta = dados.walletBalanceCents < total
-
-  const FORMAS = [
-    {valor: 'PIX', titulo: 'PIX com Custódia Steely', texto: 'Aprovação imediata · Sem taxa de serviço', icone: 'flash-outline'},
-    {valor: 'SALDO', titulo: 'Saldo Carteira Steely', texto: 'Disponível: R$ ' + comCentavos(dados.walletBalanceCents) + (saldoFalta ? ' · não cobre o total' : ''), icone: 'wallet-outline'},
-    {valor: 'CARTAO', titulo: 'Cartão de crédito em até ' + dados.maxInstallments + 'x', texto: 'Final 4242 (simulado) · ' + dados.maxInstallments + 'x de R$ ' + comCentavos(Math.ceil(total / dados.maxInstallments)), icone: 'lock-closed-outline'},
-  ]
+  const moedasMaximo = dados.maxCoinsDiscount || 0
+  const moedas = usarMoedas ? moedasMaximo : 0
+  const desconto = moedas * dados.coinValueCents
+  const total = dados.amountCents - desconto
+  const opcoes = (dados.paymentMethods || []).filter((f: string)=> FORMAS[f]).map((f: string)=> ({valor: f, ...FORMAS[f]}))
 
   async function finalizar(){
     if(ocupado.current) return
     ocupado.current = true
     setEnviando(true)
     setAviso('')
-    const corpo = {offerId: a.id, paymentMethod: forma, installments: nParcelas, coinsToUse: moedas}
+    const corpo: any = {offerId: dados.offerId, paymentMethod: forma, expectedAmountCents: total, coinsDiscount: moedas}
+    if(dados.proposalId) corpo.proposalId = dados.proposalId
     const texto = JSON.stringify(corpo)
-    let intencao = intencoes.get(a.id)
+    let intencao = intencoes.get(dados.offerId)
     if(!intencao || intencao.corpo != texto){
       intencao = {corpo: texto, chave: Crypto.randomUUID()}
-      intencoes.set(a.id, intencao)
+      intencoes.set(dados.offerId, intencao)
     }
     try{
-      const res = await chamar('/orders', {method: 'POST', headers: {'Idempotency-Key': intencao.chave}, body: texto})
+      const res = await chamar('/checkout', {method: 'POST', headers: {'Idempotency-Key': intencao.chave}, body: texto})
       const resposta = await lerResposta(res)
       if(res.ok){
-        intencoes.delete(a.id)
+        intencoes.delete(dados.offerId)
         router.replace('/checkout/confirmado/' + resposta.id)
         return
       }
-      if(definitivo(res, resposta)) intencoes.delete(a.id)
-      if(res.status == 409 && resposta.code != 'IDEMPOTENCY_IN_PROGRESS') setDados({...dados, available: false})
-      setAviso(resposta.detail || 'Não deu para finalizar o pagamento.')
+      if(definitivo(res, resposta)) intencoes.delete(dados.offerId)
+      if(resposta.code == 'OFFER_NOT_AVAILABLE') setIndisponivel(true)
+      if(resposta.code == 'COIN_DISCOUNT_LIMIT_EXCEEDED' || resposta.code == 'INSUFFICIENT_BALANCE') setUsarMoedas(false)
+      if(resposta.code == 'PRICE_CHANGED' || resposta.code == 'PROPOSAL_NOT_ACCEPTED' || resposta.code == 'COIN_DISCOUNT_LIMIT_EXCEEDED' || resposta.code == 'INSUFFICIENT_BALANCE') await atualizarPrevia()
+      setAviso(resposta.code == 'PRICE_CHANGED' ? 'O valor mudou. Confira o novo total e toque de novo para pagar.' : (resposta.detail || 'Não deu para finalizar o pagamento.'))
     }catch(e){
       setAviso('Sem conexão. Toque de novo para tentar: a cobrança não vai ser duplicada.')
     }
@@ -146,7 +158,7 @@ export default function Checkout(){
     setEnviando(false)
   }
 
-  const pode = dados.available && !enviando && !(forma == 'SALDO' && saldoFalta)
+  const pode = !indisponivel && !enviando && opcoes.some((o: any)=> o.valor == forma)
 
   return (
     <View style={styles.container}>
@@ -157,13 +169,13 @@ export default function Checkout(){
             <Ionicons name="hardware-chip-outline" size={22} color={cores.cinza}/>
           </View>
           <View style={{flex:1, gap:4}}>
-            <Text style={styles.titulo} numberOfLines={2}>{a.title}</Text>
-            <Text style={styles.caption}>{a.neighborhood} · {a.seller.displayName}</Text>
+            <Text style={styles.titulo} numberOfLines={2}>{dados.offerTitle}</Text>
+            <Text style={styles.caption}>{dados.proposalId ? 'Valor da proposta aceita' : 'Preço do anúncio'}</Text>
           </View>
-          <Text style={styles.preco}>R$ {reais(a.priceCents)}</Text>
+          <Text style={styles.preco}>R$ {reais(dados.amountCents)}</Text>
         </View>
 
-        {!dados.available ? (
+        {indisponivel ? (
           <View style={styles.alerta}>
             <Ionicons name="alert-circle-outline" size={16} color={cores.vermelho}/>
             <Text style={[styles.caption, {flex:1, color:cores.branco}]}>Esse anúncio não está mais disponível para compra.</Text>
@@ -173,7 +185,7 @@ export default function Checkout(){
         <Text style={styles.rotulo}>Forma de pagamento <Text style={{color:cores.vermelho}}>*</Text></Text>
 
         <View accessibilityRole="radiogroup" style={{gap:10}}>
-          {FORMAS.map(f => (
+          {opcoes.map((f: any) => (
             <TouchableOpacity key={f.valor} style={[styles.opcao, forma == f.valor && styles.opcaoativa]} onPress={()=>{ setForma(f.valor); setAviso('') }} accessibilityRole="radio" accessibilityState={{checked: forma == f.valor}} accessibilityLabel={f.titulo + '. ' + f.texto}>
               <View style={[styles.radio, forma == f.valor && {borderColor:cores.verde}]}>
                 {forma == f.valor ? <View style={styles.radiodentro}/> : null}
@@ -187,21 +199,11 @@ export default function Checkout(){
           ))}
         </View>
 
-        {forma == 'CARTAO' ? (
-          <View style={styles.parcelas}>
-            {PARCELAS.filter(n => n <= dados.maxInstallments).map(n => (
-              <TouchableOpacity key={n} style={[styles.chip, parcelas == n && styles.chipativo]} onPress={()=> setParcelas(n)} accessibilityRole="radio" accessibilityState={{checked: parcelas == n}} accessibilityLabel={n + ' vezes de R$ ' + comCentavos(Math.ceil(total / n))}>
-                <Text style={[styles.textochip, {color: parcelas == n ? cores.verde : cores.cinza}]}>{n}x</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : null}
-
-        {dados.coins.usable > 0 ? (
-          <TouchableOpacity style={[styles.moedas, usarMoedas && styles.moedasativa]} onPress={()=>{ setUsarMoedas(!usarMoedas); setAviso('') }} accessibilityRole="switch" accessibilityState={{checked: usarMoedas}} accessibilityLabel={'Usar ' + dados.coins.usable + ' moedas ESG'}>
+        {moedasMaximo > 0 ? (
+          <TouchableOpacity style={[styles.moedas, usarMoedas && styles.moedasativa]} onPress={()=>{ setUsarMoedas(!usarMoedas); setAviso('') }} accessibilityRole="switch" accessibilityState={{checked: usarMoedas}} accessibilityLabel={'Usar ' + moedasMaximo + ' moedas ESG'}>
             <Ionicons name="leaf-outline" size={20} color={cores.verdeEsg}/>
-            <Text style={[styles.textobranco, {flex:1}]}>Usar <Text style={{color:cores.verdeEsg}}>{dados.coins.usable} moedas ESG</Text></Text>
-            <Text style={[styles.textobranco, {color: usarMoedas ? cores.verdeEsg : cores.cinza}]}>- R$ {comCentavos(dados.coins.usable * dados.coins.centsPerCoin)}</Text>
+            <Text style={[styles.textobranco, {flex:1}]}>Usar <Text style={{color:cores.verdeEsg}}>{moedasMaximo} moedas ESG</Text></Text>
+            <Text style={[styles.textobranco, {color: usarMoedas ? cores.verdeEsg : cores.cinza}]}>- R$ {comCentavos(moedasMaximo * dados.coinValueCents)}</Text>
           </TouchableOpacity>
         ) : (
           <Text style={styles.caption}>Você não tem moedas ESG para usar nessa compra.</Text>
@@ -210,22 +212,16 @@ export default function Checkout(){
         <View style={[styles.card, {gap:12}]}>
           <View style={styles.resumo}>
             <Text style={styles.caption}>Valor acordado da peça</Text>
-            <Text style={styles.textobranco}>R$ {comCentavos(a.priceCents)}</Text>
+            <Text style={styles.textobranco}>R$ {comCentavos(dados.amountCents)}</Text>
           </View>
           <View style={styles.resumo}>
-            <Text style={styles.caption}>Proteção Custódia + Garantia 7 dias</Text>
+            <Text style={styles.caption}>Proteção Custódia + Garantia {dados.custodyDays} dias</Text>
             <Text style={[styles.textobranco, {color:cores.verde}]}>Grátis</Text>
           </View>
           {usarMoedas ? (
             <View style={styles.resumo}>
               <Text style={styles.caption}>Abatimento Moedas ESG</Text>
               <Text style={[styles.textobranco, {color:cores.verdeEsg}]}>- R$ {comCentavos(desconto)}</Text>
-            </View>
-          ) : null}
-          {forma == 'CARTAO' && nParcelas > 1 ? (
-            <View style={styles.resumo}>
-              <Text style={styles.caption}>Parcelamento sem juros</Text>
-              <Text style={styles.textobranco}>{nParcelas}x de R$ {comCentavos(Math.ceil(total / nParcelas))}</Text>
             </View>
           ) : null}
           <View style={styles.separador}/>
@@ -269,10 +265,6 @@ const styles = StyleSheet.create({
   opcaoativa:  {borderColor:cores.verde, backgroundColor:cores.verdeMedio},
   radio:       {width:20, height:20, borderRadius:10, borderWidth:2, borderColor:cores.borda, alignItems:'center', justifyContent:'center'},
   radiodentro: {width:10, height:10, borderRadius:5, backgroundColor:cores.verde},
-  parcelas:    {flexDirection:'row', gap:8},
-  chip:        {flex:1, minHeight:44, borderRadius:999, borderWidth:1, borderColor:cores.borda, alignItems:'center', justifyContent:'center'},
-  chipativo:   {borderColor:cores.verde, backgroundColor:cores.verdeFraco},
-  textochip:   {fontFamily:fontes.textoMedio, fontSize:13},
   moedas:      {flexDirection:'row', alignItems:'center', gap:10, padding:14, minHeight:52, borderRadius:12, borderWidth:1, borderColor:cores.borda},
   moedasativa: {borderColor:cores.verdeEsg, backgroundColor:cores.verdeFraco},
   resumo:      {flexDirection:'row', alignItems:'center', justifyContent:'space-between', gap:8},
