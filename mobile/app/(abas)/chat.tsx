@@ -39,9 +39,9 @@ export default function Chat(){
         setErro(dados.detail || 'erro ao carregar as conversas')
       }else{
         setConversas(dados.data || [])
-        const res2 = await chamar('/proposals/received?status=PENDENTE')
+        const res2 = await chamar('/proposals?role=VENDEDOR&status=PENDENTE&limit=100')
         const dados2 = await lerResposta(res2)
-        if(res2.ok) setPendentes(dados2.meta ? dados2.meta.pending : 0)
+        if(res2.ok) setPendentes((dados2.data || []).filter((p: any)=> p.awaiting == 'VENDEDOR').length)
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
