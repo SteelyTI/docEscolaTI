@@ -35,28 +35,29 @@ async function qrGuardado(pedidoId: string){
     await esquecerQr(pedidoId)
     throw new Error('Sem internet e o QR guardado já venceu. Conecte-se para gerar um QR novo ou combine o token presencial.')
   }
-  return {token: dados.token, jti: dados.jti, expiresAt: dados.expiresAt, offline: true}
+  return {token: dados.token, pin: null, jti: dados.jti, validFrom: dados.validFrom || null, expiresAt: dados.expiresAt, offline: true}
 }
 
 export async function buscarMeuQr(pedidoId: string){
   let res: any = null
   try{
-    res = await chamar('/orders/' + pedidoId + '/qr-token')
+    res = await chamar('/orders/' + pedidoId + '/qr-code', {method: 'POST'})
   }catch(e){
     if(!ehErroDeRede(e)) throw e
     return await qrGuardado(pedidoId)
   }
-  const dados = await lerResposta(res)
+  const resposta = await lerResposta(res)
   if(!res.ok){
-    if(dados.code == 'ORDER_INVALID_STATUS') await esquecerQr(pedidoId)
-    const e: any = new Error(dados.detail || 'Não deu para gerar o QR de entrega.')
-    e.code = dados.code
+    if(resposta.code == 'CONFLICT' || resposta.code == 'MEETUP_WINDOW_CLOSED') await esquecerQr(pedidoId)
+    const e: any = new Error(resposta.detail || MENSAGENS[resposta.code] || 'Não deu para gerar o QR de entrega.')
+    e.code = resposta.code
     e.status = res.status
     throw e
   }
+  const dados = {token: resposta.payload, pin: resposta.manualCode || null, jti: resposta.jti, keyId: resposta.keyId, validFrom: resposta.validFrom, expiresAt: resposta.validUntil}
   let aviso = ''
   try{
-    await salvarInfo('qr:' + pedidoId, JSON.stringify({token: dados.token, jti: dados.jti, expiresAt: dados.expiresAt}))
+    await salvarInfo('qr:' + pedidoId, JSON.stringify({token: dados.token, jti: dados.jti, validFrom: dados.validFrom, expiresAt: dados.expiresAt}))
   }catch(e: any){
     aviso = 'Não deu para guardar o QR no aparelho (' + e.message + '). Sem internet ele não vai abrir.'
   }
@@ -95,7 +96,7 @@ export async function confirmarEntrega(token: string, pedidoId: string, usuarioI
     id: Crypto.randomUUID(),
     tipo: 'CONFIRMAR_ENTREGA',
     caminho: caminho,
-    corpo: JSON.stringify({jti: dados.jti, token: token, scannedAt: new Date(agora).toISOString(), checklist: checklist}),
+    corpo: JSON.stringify({qrPayload: token, scannedAt: new Date(agora).toISOString()}),
     idempotency_key: Crypto.randomUUID(),
     jti: dados.jti,
     lido_em: agora,
@@ -153,14 +154,14 @@ export async function confirmarComPin(pedidoId: string, pin: string, checklist: 
   if(!chavesPin[chave]) chavesPin[chave] = Crypto.randomUUID()
   let res: any = null
   try{
-    res = await chamar(caminhoEntrega(pedidoId), {method: 'POST', headers: {'Idempotency-Key': chavesPin[chave]}, body: JSON.stringify({pin: limpo, checklist: {serial: true, testado: true}})})
+    res = await chamar(caminhoEntrega(pedidoId), {method: 'POST', headers: {'Idempotency-Key': chavesPin[chave]}, body: JSON.stringify({manualCode: limpo})})
   }catch(e: any){
     if(ehErroDeRede(e)) throw erroQr('PIN_OFFLINE')
     throw new Error('Não deu para confirmar a entrega: ' + ((e && e.message) || 'erro desconhecido'))
   }
   const dados = await lerResposta(res)
   if(res.ok) return await terminarPin(pedidoId, chave, dados)
-  if(dados.code == 'ORDER_INVALID_STATUS'){
+  if(dados.code == 'QR_ALREADY_USED'){
     const confirmado = await jaConfirmado(pedidoId)
     if(confirmado) return await terminarPin(pedidoId, chave, confirmado)
   }

@@ -51,9 +51,9 @@ export async function lerChavesPublicas(){
   }
 }
 
-export async function salvarChavePublica(chave: string, kid: string = 'k1'){
+export async function salvarChavePublica(chave: string, kid: string){
   if(!chave || chave.length != 44) throw new Error('chave publica invalida')
-  if(!/^k\d+$/.test(kid)) throw new Error('kid da chave publica invalido')
+  if(!kid || !/^[A-Za-z0-9_-]{1,64}$/.test(kid)) throw new Error('kid da chave publica invalido')
   const mapa: any = lerMapa(await SecureStore.getItemAsync(CHAVE_ED25519, opcoes))
   if(mapa[kid] == chave) return
   if(mapa[kid]){

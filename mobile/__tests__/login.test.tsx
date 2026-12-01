@@ -3,6 +3,7 @@ import Login from '../app/login'
 import { SessaoProvider } from '../src/SessaoContext'
 import { resetarMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
 import { lerAccess, lerChavePublica, apagarChaves } from '../src/secureStorage'
+import { KID_MOCK } from '../src/mockEntrega'
 
 const mockReplace = jest.fn()
 jest.mock('expo-router', ()=> ({
@@ -32,7 +33,7 @@ it('entra com a conta de teste e guarda o token', async ()=>{
   await tentar(CONTA_TESTE.identifier, CONTA_TESTE.password)
   await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/perfil'))
   expect(await lerAccess()).toMatch(/^access-mock/)
-  expect((await lerChavePublica())?.length).toBe(44)
+  expect((await lerChavePublica(KID_MOCK))?.length).toBe(44)
 })
 
 it('valida e-mail ou cpf antes de mandar', async ()=>{
