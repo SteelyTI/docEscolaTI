@@ -3,7 +3,7 @@ import { rotasLeilao, resetarLeilao } from './mockLeilao'
 import { rotasAvisos, resetarAvisos } from './mockAvisos'
 import { rotasMapa, resetarMapa } from './mockMapa'
 import { rotasEncontro, resetarEncontro } from './mockEncontro'
-import { rotasEntrega, resetarEntrega, chavePublica } from './mockEntrega'
+import { rotasEntrega, resetarEntrega, chavePublica, KID_MOCK } from './mockEntrega'
 import { rotasPedidos, resetarPedidos } from './mockPedidos'
 import { rotasEsg, resetarEsg } from './mockEsg'
 import { rotasDisputas, resetarDisputas } from './mockDisputas'
@@ -205,7 +205,7 @@ function segurancaInicial(){
 
 function sessaoNova(){
   contador++
-  return {status: 'AUTHENTICATED', accessToken: 'access-mock-' + contador, refreshToken: 'refresh-mock-' + contador, expiresIn: 900, qrPublicKey: chavePublica(), qrKeyId: 'k1', user: {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl}}
+  return {status: 'AUTHENTICATED', accessToken: 'access-mock-' + contador, refreshToken: 'refresh-mock-' + contador, expiresIn: 900, qrPublicKey: chavePublica(), qrKeyId: KID_MOCK, user: {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl}}
 }
 
 function codigosRecuperacao(){
