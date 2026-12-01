@@ -25,6 +25,10 @@ jest.mock('expo-router', ()=> {
   }
 })
 
+jest.mock('../src/SessaoContext', ()=> ({
+  useSessao: ()=> ({usuario: {id: 'u1', displayName: 'Usuário Teste'}}),
+}))
+
 const original = globalThis.fetch
 
 beforeEach(async ()=>{

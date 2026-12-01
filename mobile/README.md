@@ -38,7 +38,7 @@ Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/)
 | `app/anunciar` | Criar anúncio em 5 telas (protótipos 003 a 006): fotos, câmera, detalhes, preço e revisão. |
 | `app/anuncios` | Meus anúncios (007 a 010): pausar, reabrir, excluir, editar e leiloar. |
 | `app/detalhes`, `app/vendedor`, `app/proposta` | Detalhes do anúncio (016), perfil do vendedor (017) e enviar proposta (023). |
-| `app/conversa` | Conversa com o card da proposta (022). Propostas recebidas ficam em `app/propostas.tsx` (024). |
+| `app/conversa` | Conversa com o card da proposta mais recente, no formato `ChatOut`/`MessageOut` do backend (022). Propostas recebidas ficam em `app/propostas.tsx` (024). |
 | `app/leilao` | Criar leilão (042) e leilão ao vivo com captcha (041 e 043). |
 | `app/mapa` | Mapa de anúncios (019), ecopontos (049) e detalhe do ecoponto. |
 | `app/encontro` | Agendar encontro (025) e acompanhar o encontro (027): rota, check-in e cancelamento. |
