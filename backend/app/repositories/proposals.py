@@ -21,6 +21,7 @@ from app.domain.models import (
     Proposal,
     ProposalStatus,
 )
+from app.domain.safe_points import from_database_id, to_database_id
 from app.domain.store import MemoryStore
 from app.repositories.users import ensure_account, user_uuid
 
@@ -220,7 +221,6 @@ UNCHANGED = (
 
 
 def _proposal(row: asyncpg.Record) -> Proposal:
-    safe_point = row["safe_point_id"]
     return Proposal(
         id=str(row["id"]),
         # Número crescente para a paginação por cursor: o instante em microssegundos.
@@ -232,7 +232,7 @@ def _proposal(row: asyncpg.Record) -> Proposal:
         delivery_mode=DeliveryMode(row["delivery_mode"]),
         trade_description=row["trade_description"],
         trade_value_cents=row["trade_value_cents"] or 0,
-        safe_point_id=str(safe_point) if safe_point else None,
+        safe_point_id=from_database_id(row["safe_point_id"]),
         message=row["message"],
         status=ProposalStatus(row["status"]),
         awaiting=Party(row["awaiting"]),
@@ -279,7 +279,7 @@ class PostgresProposalRepository:
         )
 
     async def create(self, data: NewProposal) -> Proposal | None:
-        safe_point = _uuid_or_none(data.safe_point_id)
+        safe_point = to_database_id(data.safe_point_id)
         if data.safe_point_id and safe_point is None:
             raise ProblemError(422, "VALIDATION_ERROR", "Ponto seguro inválido.")
         offer, buyer = uuid.UUID(data.offer_id), user_uuid(data.buyer_id)

@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, Field, model_validator
 from app.api.deps import Idempotent, Svc, User
 from app.core.schemas import CamelModel, RequestModel
 from app.domain.models import MeetupStatus, OrderStatus
-from app.services.meetups import SAFE_POINTS
+from app.domain.safe_points import SAFE_POINTS
 
 router = APIRouter(tags=["entrega"])
 

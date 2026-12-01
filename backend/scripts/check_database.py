@@ -234,13 +234,15 @@ async def check_proposals(
         return NewProposal(
             offer_id=listing_id, buyer_id=user, buyer_email=f"{marker}-{user[:8]}@example.com",
             seller_id=seller, amount_cents=amount, delivery_mode=DeliveryMode.PONTO_SEGURO,
-            trade_description=None, trade_value_cents=0, safe_point_id=None, message="Teste",
+            trade_description=None, trade_value_cents=0, safe_point_id="catuai-maringa",
+            message="Teste",
             expires_at=now + timedelta(hours=24), created_at=now,
         )
 
     expect((await repo.offer(listing_id)).seller_id == seller, "ler o anúncio para negociar")
     mine = await repo.create(new(buyer, 800))
     expect(mine.status is ProposalStatus.PENDENTE, "criar proposta")
+    expect(mine.safe_point_id == "catuai-maringa", "gravar o ponto seguro pelo nome")
     expect(await repo.create(new(buyer, 810)) is None, "uma proposta pendente por comprador")
     rival = await repo.create(new(other, 750))
     listed = await repo.list_for(seller, Party.VENDEDOR, ProposalStatus.PENDENTE, listing_id)

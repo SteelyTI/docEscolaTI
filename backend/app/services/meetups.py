@@ -14,24 +14,12 @@ from app.domain.models import (
     Order,
     OrderStatus,
     QrCode,
-    SafePoint,
 )
+from app.domain.safe_points import SAFE_POINTS
 from app.security.qr_signature import QrSigner
 from app.services.base import Context, not_found
 from app.services.notifications import NotificationService
 from app.services.orders import OrderService
-
-# Pontos exibidos na tela 025. O cadastro definitivo virá com o módulo de mapas (ADR-26).
-SAFE_POINTS = (
-    SafePoint(
-        "catuai-maringa", "Ponto Seguro · Shopping Catuaí Maringá",
-        "Piso L2 · Bancada monitorada com tomada 110V/220V",
-    ),
-    SafePoint(
-        "ecoponto-unicesumar", "Ecoponto Homologado · UniCesumar",
-        "Av. Guedner, 1610 · Bloco 7 · Vistoria técnica assistida",
-    ),
-)
 
 _ACTIVE = (MeetupStatus.PENDENTE, MeetupStatus.CONFIRMADO)
 
