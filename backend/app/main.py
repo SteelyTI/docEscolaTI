@@ -15,8 +15,10 @@ from app.core.correlation import CorrelationIdMiddleware
 from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
+from app.repositories.accounts import AccountRepository, PostgresAccountRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
 from app.repositories.listings_postgres import PostgresListingRepository
+from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
 from app.security.turnstile import (
     CaptchaGate,
     InMemoryLoginAttemptStore,
@@ -24,8 +26,10 @@ from app.security.turnstile import (
     TurnstileVerifier,
 )
 from app.services import Services, demo_seed
+from app.services.auth import AuthService
 from app.services.base import Clock, utc_now
 from app.services.storage import SupabaseStorage
+from app.services.supabase_auth import SupabaseAuth
 
 
 def create_app(
@@ -36,6 +40,8 @@ def create_app(
     http_client: httpx.AsyncClient | None = None,
     clock: Clock = utc_now,
     listings: ListingRepository | None = None,
+    auth_provider: SupabaseAuth | None = None,
+    accounts: AccountRepository | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     use_database = listings is None and bool(settings.database_url)
@@ -59,6 +65,22 @@ def create_app(
             pool, storage, supabase_url=settings.supabase_url
         )
         app.state.health_checks = {"core_db": partial(database.check, pool)}
+        if settings.supabase_publishable_key and settings.supabase_url:
+            # Contas no banco: o contador de falhas também passa a ser persistente (ADR-21).
+            app.state.captcha_gate.attempts = login_attempts or PostgresLoginAttemptStore(pool)
+            provider = SupabaseAuth(
+                settings.supabase_url,
+                settings.supabase_publishable_key,
+                storage_http,
+                service_key=settings.supabase_service_role_key,
+            )
+            app.state.auth = AuthService(
+                settings,
+                provider,
+                PostgresAccountRepository(pool),
+                app.state.captcha_gate,
+                clock,
+            )
         try:
             yield
         finally:
@@ -87,6 +109,13 @@ def create_app(
         TurnstileVerifier(settings, http_client),
     )
 
+    # Sem banco, o login só existe quando um provedor é injetado (testes).
+    app.state.auth = None
+    if auth_provider is not None and accounts is not None:
+        app.state.auth = AuthService(
+            settings, auth_provider, accounts, app.state.captcha_gate, clock
+        )
+
     app.state.services = Services(settings, clock=clock)
     if settings.demo_seed and settings.environment == "local":
         demo_seed.seed(app.state.services.offers)
@@ -99,6 +128,7 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origin_list,
+            allow_credentials=True,  # cookie de renovação do login
             allow_methods=["*"],
             allow_headers=["*"],
             expose_headers=["X-Correlation-Id", "Idempotent-Replayed", "Retry-After"],

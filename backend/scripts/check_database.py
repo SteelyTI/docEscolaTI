@@ -22,8 +22,10 @@ from PIL import Image
 from app.core.config import Settings
 from app.core.database import normalize_dsn
 from app.core.errors import ProblemError
+from app.repositories.accounts import DuplicateAccount, PostgresAccountRepository
 from app.repositories.listings import NewListing, PhotoUpload, SearchFilters
 from app.repositories.listings_postgres import PostgresListingRepository
+from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
 from app.schemas.anuncio import AnuncioPhotoItem
 from app.services.media_sanitizer import sanitize_to_webp_no_exif
 from app.services.storage import OFFERS_BUCKET, StorageError, SupabaseStorage
@@ -157,6 +159,33 @@ async def check_boost(
     expect(remaining == 60, "boost consome o lote FIFO")
 
 
+async def check_accounts(conn: asyncpg.Connection, seller: str, buyer: str, email: str) -> None:
+    pool = SingleConnectionPool(conn)
+    accounts = PostgresAccountRepository(pool)
+    cpf_hash = uuid.uuid4().hex * 2
+    await accounts.complete_signup(seller, cpf_hash, "Conta T.")
+    expect(await accounts.taken("ninguem@example.com", cpf_hash), "CPF já em uso")
+    expect(await accounts.email_for_cpf(cpf_hash) == email, "achar a conta pelo CPF")
+    profile = await accounts.profile(seller)
+    expect((profile.display_name, profile.status) == ("Conta T.", "ACTIVE"), "perfil e situação")
+    try:
+        await accounts.complete_signup(buyer, cpf_hash, "Outra T.")
+        expect(False, "recusar CPF repetido")
+    except DuplicateAccount:
+        expect(True, "recusar CPF repetido")
+    await accounts.log_access(seller, "verificacao")
+    # Se a auditoria falhasse, a transação estaria abortada e esta consulta daria erro.
+    expect(await conn.fetchval("SELECT 1") == 1, "registrar o acesso na auditoria")
+
+    attempts = PostgresLoginAttemptStore(pool)
+    await attempts.register_failure(email, "origem")
+    expect(await attempts.register_failure(email, "origem") == 2, "contar falhas de login")
+    await attempts.block(email, 900)
+    expect(890 <= await attempts.blocked_seconds(email) <= 900, "bloquear a conta")
+    await attempts.reset(email)
+    expect(await attempts.blocked_seconds(email) == 0, "liberar a conta")
+
+
 async def check_cycle(
     conn: asyncpg.Connection, storage, supabase_url: str, http: httpx.AsyncClient
 ) -> None:
@@ -246,6 +275,9 @@ async def check_cycle(
     expect(await repo.toggle_favorite(created.id, buyer, email) == (False, 0), "desfavoritar")
 
     await check_photos(repo, seller, created.id, http)
+    # O comprador precisa existir para o teste de CPF repetido.
+    await repo.toggle_favorite(created.id, buyer, email)
+    await check_accounts(conn, seller, buyer, f"{marker}-vendedor@example.com")
 
 
 async def main() -> int:

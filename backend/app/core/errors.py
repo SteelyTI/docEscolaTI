@@ -46,6 +46,10 @@ CODES = {
     "COMPLAINT_NOT_PROCEDENTE", "SANCTION_ALREADY_FINALIZED",
     # Fotos dos anúncios no Storage (ADR-11)
     "STORAGE_NOT_CONFIGURED", "STORAGE_UNAVAILABLE",
+    # Cadastro, login e recuperação (STY001, STY002, STY005)
+    "LOGIN_LOCKED", "INVALID_CREDENTIALS", "ACCOUNT_NOT_VERIFIED", "ACCOUNT_SUSPENDED",
+    "EMAIL_OR_CPF_IN_USE", "CODE_INVALID", "CODE_EXPIRED", "LINK_INVALID",
+    "PASSWORD_REUSED", "AUTH_NOT_CONFIGURED", "AUTH_UNAVAILABLE",
 }
 
 
@@ -84,6 +88,7 @@ class ProblemError(Exception):
         title: str | None = None,
         errors: list[dict[str, Any]] | None = None,
         headers: dict[str, str] | None = None,
+        extensions: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(detail or code)
         self.status = status
@@ -92,6 +97,7 @@ class ProblemError(Exception):
         self.title = title
         self.errors = errors or []
         self.headers = headers or {}
+        self.extensions = extensions or {}
 
 
 def _default_title(status: int) -> str:
@@ -111,8 +117,10 @@ def problem_response(
     errors: list[dict[str, Any]] | None = None,
     headers: dict[str, str] | None = None,
     correlation_id: str | None = None,
+    extensions: dict[str, Any] | None = None,
 ) -> JSONResponse:
     body = {
+        **(extensions or {}),
         "type": f"{PROBLEM_TYPE_BASE}/{code.lower().replace('_', '-')}",
         "title": title or _default_title(status),
         "status": status,
@@ -143,6 +151,7 @@ def register_error_handlers(app: FastAPI) -> None:
         return problem_response(
             exc.status, exc.code, exc.detail, instance=request.url.path,
             title=exc.title, errors=exc.errors, headers=exc.headers,
+            extensions=exc.extensions,
         )
 
     @app.exception_handler(StarletteHTTPException)

@@ -105,6 +105,27 @@ Ainda fora do banco:
 - Pausar não suspende o prazo do boost (STY018-RN04), e só moedas são aceitas (sem cartão nem cota de ONG).
 - Propostas, chat e checkout ainda usam o cadastro em memória (`OfferService`) e não enxergam os anúncios do banco.
 
+## Cadastro e login
+
+Rotas em `/api/v1/auth`: `signup`, `verify-email`, `verify-email/resend`, `login`, `refresh`, `logout`, `recover` e `reset-password`. Só a API fala com o Supabase Auth (ADR-18, ADR-21).
+
+Para ligar, no `backend/.env`:
+
+| Variável | Para quê |
+|---|---|
+| `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | banco e conta confirmada no modo local |
+| `SUPABASE_PUBLISHABLE_KEY` | liga o login; os tokens passam a ser conferidos pelo JWKS do projeto |
+| `CPF_HASH_PEPPER` | segredo do HMAC do CPF, **igual para toda a equipe** que usa o mesmo banco |
+| `AUTH_SKIP_EMAIL_CONFIRMATION=true` | só com `ENVIRONMENT=local`: conta já confirmada, sem e-mail |
+
+Confira com `python scripts/check_auth.py` (cria uma conta descartável e a apaga).
+
+- **Sessão:** o token de acesso volta no corpo; o de renovação fica num cookie HttpOnly em `/api/v1/auth` (30 dias). Fora do modo local o cookie é `Secure; SameSite=None`, e `CORS_ORIGINS` precisa conter o endereço do web.
+- **Proteções:** captcha no cadastro e na recuperação; no login, a partir da 3ª falha, e bloqueio de 15 minutos na 5ª (tabela `auth_login_attempts`). A falha nunca diz se a conta existe.
+- **CPF:** só o HMAC é gravado em `users.cpf_hash`. A data de nascimento é conferida (18 anos) e não é guardada.
+- **E-mail de verdade:** sem SMTP próprio, o Supabase só envia para a equipe do projeto (2 por hora). Para o código e a recuperação funcionarem, configure o SMTP e, nos modelos de e-mail, use `{{ .Token }}` na confirmação e o link `{{ .RedirectTo }}?token={{ .TokenHash }}` na recuperação.
+- **Ainda não feito:** 2FA, login por código, reativação de conta, e-mail de aviso no bloqueio (STY002-RN04), limite de 5 pedidos por 5 minutos (RNF-13), moedas de boas-vindas (STY001-RN07), registro do aceite dos termos e papel `moderador` nos tokens reais.
+
 ## Carteira, negociação e entrega
 
 Caminhos sob `/api/v1`. 🔑 exige `Idempotency-Key`.

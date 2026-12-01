@@ -5,6 +5,8 @@ ficar no PostgreSQL (tabela auth_login_attempts, ADR-08/ADR-13); aqui há a inte
 implementação em memória para desenvolvimento e testes.
 """
 
+import math
+import time
 from collections import defaultdict
 from typing import Protocol
 
@@ -16,22 +18,33 @@ from app.core.errors import ProblemError
 
 class LoginAttemptStore(Protocol):
     async def failures(self, identifier: str) -> int: ...
-    async def register_failure(self, identifier: str) -> int: ...
+    async def register_failure(self, identifier: str, origin: str = "") -> int: ...
     async def reset(self, identifier: str) -> None: ...
+    async def blocked_seconds(self, identifier: str) -> int: ...
+    async def block(self, identifier: str, seconds: int) -> None: ...
 
 
 class InMemoryLoginAttemptStore:
     def __init__(self) -> None:
         self._counts: dict[str, int] = defaultdict(int)
+        self._blocked_until: dict[str, float] = {}
 
     async def failures(self, identifier: str) -> int:
         return self._counts[identifier]
 
-    async def register_failure(self, identifier: str) -> int:
+    async def register_failure(self, identifier: str, origin: str = "") -> int:
         self._counts[identifier] += 1
         return self._counts[identifier]
 
     async def reset(self, identifier: str) -> None:
+        self._counts.pop(identifier, None)
+        self._blocked_until.pop(identifier, None)
+
+    async def blocked_seconds(self, identifier: str) -> int:
+        return max(0, math.ceil(self._blocked_until.get(identifier, 0) - time.monotonic()))
+
+    async def block(self, identifier: str, seconds: int) -> None:
+        self._blocked_until[identifier] = time.monotonic() + seconds
         self._counts.pop(identifier, None)
 
 
@@ -71,8 +84,11 @@ class CaptchaGate:
         return await self.attempts.failures(identifier) >= self._threshold
 
     async def check(self, identifier: str, token: str | None, remote_ip: str | None) -> None:
-        if not await self.required(identifier):
-            return
+        if await self.required(identifier):
+            await self.require(token, remote_ip)
+
+    async def require(self, token: str | None, remote_ip: str | None) -> None:
+        """Captcha obrigatório em qualquer caso: cadastro e recuperação (STY001-RN04)."""
         if not token:
             raise ProblemError(403, "CAPTCHA_REQUIRED", "Resolva o captcha para continuar.")
         if not await self._verifier.verify(token, remote_ip):

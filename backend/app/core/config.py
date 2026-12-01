@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_PREFIX = "/api/v1"
@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
     supabase_jwt_audience: str = "authenticated"
     supabase_jwt_issuer: str = ""
+
+    # Login pela API (ADR-18, ADR-21). Sem a chave publicável, `/auth` responde 503.
+    supabase_publishable_key: str = ""
+    # Segredo do HMAC do CPF: o mesmo em todas as instâncias que usam o mesmo banco.
+    cpf_hash_pepper: str = Field(default="", repr=False)
+    # Só vale com ENVIRONMENT=local: cria a conta já confirmada, sem enviar e-mail.
+    auth_skip_email_confirmation: bool = False
+    auth_code_ttl_minutes: int = Field(default=60, ge=1)
+    web_url: str = "http://localhost:5173"
 
     # Cloudflare Turnstile (ADR-21)
     turnstile_secret_key: str = ""
@@ -78,6 +87,16 @@ class Settings(BaseSettings):
 
     # Anúncios fictícios para testar localmente (ignorado fora de `local`)
     demo_seed: bool = False
+
+    @model_validator(mode="after")
+    def _jwks_from_project(self) -> "Settings":
+        # Com o login real, os tokens são assinados pelas chaves do projeto (JWKS), que têm
+        # prioridade sobre o segredo HS256 de teste.
+        if self.supabase_publishable_key and self.supabase_url and not self.supabase_jwks_url:
+            self.supabase_jwks_url = (
+                f"{self.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
