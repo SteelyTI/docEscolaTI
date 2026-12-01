@@ -1185,6 +1185,29 @@
         "title": "CoinLots",
         "type": "object"
       },
+      "CompatibleItemOut": {
+        "properties": {
+          "offerId": {
+            "title": "Offerid",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "title",
+          "status"
+        ],
+        "title": "CompatibleItemOut",
+        "type": "object"
+      },
       "ComplaintDecisionIn": {
         "additionalProperties": false,
         "properties": {
@@ -1726,6 +1749,151 @@
         "title": "DisputeStatus",
         "type": "string"
       },
+      "DonationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "offerId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Offerid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId"
+        ],
+        "title": "DonationIn",
+        "type": "object"
+      },
+      "DonationOut": {
+        "properties": {
+          "coinsEarned": {
+            "title": "Coinsearned",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "offerId": {
+            "title": "Offerid",
+            "type": "string"
+          },
+          "requestId": {
+            "title": "Requestid",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "requestId",
+          "offerId",
+          "status",
+          "coinsEarned",
+          "createdAt"
+        ],
+        "title": "DonationOut",
+        "type": "object"
+      },
+      "EcopontoOut": {
+        "properties": {
+          "acceptedMaterials": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acceptedmaterials",
+            "type": "array"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "contactInfo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contactinfo"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "openingHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openinghours"
+          },
+          "responsibleEntity": {
+            "title": "Responsibleentity",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "responsibleEntity",
+          "acceptedMaterials",
+          "address",
+          "city",
+          "state",
+          "latitude",
+          "longitude"
+        ],
+        "title": "EcopontoOut",
+        "type": "object"
+      },
       "EmailBody": {
         "additionalProperties": false,
         "properties": {
@@ -1982,6 +2150,82 @@
         "title": "EscrowStatus",
         "type": "string"
       },
+      "EsgMeOut": {
+        "properties": {
+          "co2Kg": {
+            "title": "Co2Kg",
+            "type": "number"
+          },
+          "currentMonth": {
+            "title": "Currentmonth",
+            "type": "string"
+          },
+          "deltaKg": {
+            "title": "Deltakg",
+            "type": "number"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "methodologyVersion": {
+            "title": "Methodologyversion",
+            "type": "string"
+          },
+          "mineralsG": {
+            "title": "Mineralsg",
+            "type": "number"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/MonthOut"
+            },
+            "title": "Monthly",
+            "type": "array"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "regionPercentile": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regionpercentile"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/SourcesOut"
+          },
+          "totalKg": {
+            "title": "Totalkg",
+            "type": "number"
+          },
+          "transactions": {
+            "title": "Transactions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "totalKg",
+          "deltaKg",
+          "currentMonth",
+          "co2Kg",
+          "mineralsG",
+          "items",
+          "transactions",
+          "monthly",
+          "sources",
+          "methodologyVersion"
+        ],
+        "title": "EsgMeOut",
+        "type": "object"
+      },
       "ExpiringCoins": {
         "properties": {
           "amount": {
@@ -2010,6 +2254,34 @@
           "withinDays"
         ],
         "title": "ExpiringCoins",
+        "type": "object"
+      },
+      "FactorOut": {
+        "properties": {
+          "avgMassKg": {
+            "title": "Avgmasskg",
+            "type": "number"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "co2Kg": {
+            "title": "Co2Kg",
+            "type": "number"
+          },
+          "mineralsG": {
+            "title": "Mineralsg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "category",
+          "avgMassKg",
+          "co2Kg",
+          "mineralsG"
+        ],
+        "title": "FactorOut",
         "type": "object"
       },
       "FieldError": {
@@ -2382,6 +2654,37 @@
         "title": "MessageOut",
         "type": "object"
       },
+      "MethodologyOut": {
+        "properties": {
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/FactorOut"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "updatedAt",
+          "summary",
+          "factors"
+        ],
+        "title": "MethodologyOut",
+        "type": "object"
+      },
       "MoneyBalance": {
         "properties": {
           "availableCents": {
@@ -2411,6 +2714,24 @@
           "purchasesHeldCents"
         ],
         "title": "MoneyBalance",
+        "type": "object"
+      },
+      "MonthOut": {
+        "properties": {
+          "kg": {
+            "title": "Kg",
+            "type": "number"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "kg"
+        ],
+        "title": "MonthOut",
         "type": "object"
       },
       "MovementOut": {
@@ -2546,6 +2867,162 @@
         ],
         "title": "OfferStatus",
         "type": "string"
+      },
+      "OngOut": {
+        "properties": {
+          "distanceKm": {
+            "title": "Distancekm",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "verified",
+          "distanceKm"
+        ],
+        "title": "OngOut",
+        "type": "object"
+      },
+      "OngRequestDetail": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "compatibleItems": {
+            "items": {
+              "$ref": "#/components/schemas/CompatibleItemOut"
+            },
+            "title": "Compatibleitems",
+            "type": "array"
+          },
+          "daysOnBoard": {
+            "title": "Daysonboard",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ong": {
+            "$ref": "#/components/schemas/OngOut"
+          },
+          "openUntil": {
+            "title": "Openuntil",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "requirement": {
+            "title": "Requirement",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ong",
+          "title",
+          "categories",
+          "requirement",
+          "received",
+          "goal",
+          "openUntil",
+          "daysOnBoard",
+          "status",
+          "compatibleItems"
+        ],
+        "title": "OngRequestDetail",
+        "type": "object"
+      },
+      "OngRequestOut": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "daysOnBoard": {
+            "title": "Daysonboard",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ong": {
+            "$ref": "#/components/schemas/OngOut"
+          },
+          "openUntil": {
+            "title": "Openuntil",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "requirement": {
+            "title": "Requirement",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ong",
+          "title",
+          "categories",
+          "requirement",
+          "received",
+          "goal",
+          "openUntil",
+          "daysOnBoard",
+          "status"
+        ],
+        "title": "OngRequestOut",
+        "type": "object"
       },
       "OrderOut": {
         "properties": {
@@ -2788,6 +3265,26 @@
           "meta"
         ],
         "title": "Page[MessageOut]",
+        "type": "object"
+      },
+      "Page_OngRequestOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/OngRequestOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Page[OngRequestOut]",
         "type": "object"
       },
       "Page_OrderOut_": {
@@ -3452,6 +3949,55 @@
           "acceptTerms"
         ],
         "title": "SignupBody",
+        "type": "object"
+      },
+      "SourceOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "estimated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated"
+          },
+          "kg": {
+            "title": "Kg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kg",
+          "count"
+        ],
+        "title": "SourceOut",
+        "type": "object"
+      },
+      "SourcesOut": {
+        "properties": {
+          "donations": {
+            "$ref": "#/components/schemas/SourceOut"
+          },
+          "ecopoint": {
+            "$ref": "#/components/schemas/SourceOut"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/SourceOut"
+          }
+        },
+        "required": [
+          "sales",
+          "donations",
+          "ecopoint"
+        ],
+        "title": "SourcesOut",
         "type": "object"
       },
       "TechnicalReportIn": {
@@ -9196,6 +9742,226 @@
         ]
       }
     },
+    "/api/v1/esg/me": {
+      "get": {
+        "operationId": "esg_me_api_v1_esg_me_get",
+        "parameters": [
+          {
+            "description": "MONTH, QUARTER, YEAR ou ALL; outro valor dá 400 INVALID_PERIOD",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "YEAR",
+              "description": "MONTH, QUARTER, YEAR ou ALL; outro valor dá 400 INVALID_PERIOD",
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EsgMeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Meu impacto ESG",
+        "tags": [
+          "esg"
+        ]
+      }
+    },
+    "/api/v1/esg/methodology": {
+      "get": {
+        "operationId": "methodology_api_v1_esg_methodology_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MethodologyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Metodologia e fatores LCA",
+        "tags": [
+          "esg"
+        ]
+      }
+    },
     "/api/v1/garantia/solicitacoes": {
       "post": {
         "operationId": "abrir_garantia_api_v1_garantia_solicitacoes_post",
@@ -10373,6 +11139,535 @@
         "summary": "Enviar proposta",
         "tags": [
           "propostas"
+        ]
+      }
+    },
+    "/api/v1/ong/ecopontos": {
+      "get": {
+        "operationId": "list_ecopontos_api_v1_ong_ecopontos_get",
+        "parameters": [
+          {
+            "description": "Ex.: Maringá",
+            "in": "query",
+            "name": "cidade",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ex.: Maringá",
+              "title": "Cidade"
+            }
+          },
+          {
+            "description": "UF, ex.: PR",
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "UF, ex.: PR",
+              "title": "Estado"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EcopontoOut"
+                  },
+                  "title": "Response List Ecopontos Api V1 Ong Ecopontos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ecopontos credenciados",
+        "tags": [
+          "ong"
+        ]
+      }
+    },
+    "/api/v1/ong/requests": {
+      "get": {
+        "operationId": "list_requests_api_v1_ong_requests_get",
+        "parameters": [
+          {
+            "description": "`meta.nextCursor` da página anterior",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`meta.nextCursor` da página anterior",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_OngRequestOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mural de pedidos abertos",
+        "tags": [
+          "ong"
+        ]
+      }
+    },
+    "/api/v1/ong/requests/{request_id}": {
+      "get": {
+        "operationId": "get_request_api_v1_ong_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OngRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pedido com os meus itens compatíveis",
+        "tags": [
+          "ong"
+        ]
+      }
+    },
+    "/api/v1/ong/requests/{request_id}/donations": {
+      "post": {
+        "operationId": "donate_api_v1_ong_requests__request_id__donations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DonationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Doar um anúncio meu para o pedido",
+        "tags": [
+          "ong"
         ]
       }
     },

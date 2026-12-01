@@ -1,98 +1,111 @@
-"""
-FastAPI Router: Ecopoints & NGO Social Donations
-Conforms to: ADR-10, ADR-22, ADR-26 (Telas 019, 025, 050, 051)
-"""
+"""Pedidos de ONG e doação de itens (tela 051). ADR-13, ADR-22."""
 
 from datetime import datetime
-import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from typing import Annotated, Any
 
-from app.api.deps import get_current_user
-from app.schemas.auth import AuthenticatedUserPayload
-from app.schemas.esg_daas import OngDoacaoRequest, OngDoacaoResponse, OngEcopontoItem
+from fastapi import APIRouter, Query, status
+from pydantic import Field
 
-router = APIRouter()
+from app.api.deps import Cursor, Idempotent, Limit, Svc, User
+from app.core.schemas import CamelModel, Page, RequestModel, paginate
 
-ECOPONTOS_MOCK = [
-    OngEcopontoItem(
-        id="eco-mga-01",
-        nome="Ecoponto Central Maringá - ReciclaTech",
-        entidade_responsavel="Associação Maringaense de Reciclagem Eletrônica",
-        tipo_coleta=["PLACA_MAE", "GPU", "FONTE", "GABINETE", "CABOS"],
-        endereco_completo="Av. Colombo, 5790 - Zona 7",
-        cidade="Maringá",
-        estado="PR",
-        latitude=-23.4075,
-        longitude=-51.9389,
-        horario_funcionamento="Seg a Sex: 08h às 18h | Sáb: 08h às 12h",
-        contato="(44) 3011-4000",
-    ),
-    OngEcopontoItem(
-        id="eco-mga-02",
-        nome="Ponto Verde UniCesumar - Bloco de Engenharias",
-        entidade_responsavel="Projeto Steely Circular / UniCesumar",
-        tipo_coleta=["HARDWARE_COMPLETO", "PERIFERICOS", "MEMORIA_RAM", "PROCESSADORES"],
-        endereco_completo="Av. Guedner, 1610 - Jardim Aclimação",
-        cidade="Maringá",
-        estado="PR",
-        latitude=-23.4419,
-        longitude=-51.9167,
-        horario_funcionamento="Seg a Sex: 07h às 22h",
-        contato="esg@steely.com.br",
-    ),
-    OngEcopontoItem(
-        id="eco-cwb-01",
-        nome="Recicla Curitiba - Polo Tecnológico",
-        entidade_responsavel="Instituto Paranaense de Reciclagem Sustentável",
-        tipo_coleta=["TODOS_COMPONENTES"],
-        endereco_completo="Rua Marechal Deodoro, 630 - Centro",
-        cidade="Curitiba",
-        estado="PR",
-        latitude=-25.4284,
-        longitude=-49.2733,
-        horario_funcionamento="Seg a Sex: 09h às 17h",
-        contato="(41) 3221-5000",
-    ),
-]
+router = APIRouter(prefix="/ong", tags=["ong"])
 
 
-@router.get("/ecopontos", response_model=List[OngEcopontoItem], summary="Lista ecopontos credenciados de coleta de e-waste (ADR-26)")
-async def listar_ecopontos(
-    cidade: Optional[str] = Query(None, description="Filtrar por cidade (ex: Maringá, Curitiba)"),
-    estado: Optional[str] = Query(None, description="Filtrar por UF (ex: PR, SP)"),
+class OngOut(CamelModel):
+    id: str
+    name: str
+    verified: bool
+    distance_km: float
+
+
+class OngRequestOut(CamelModel):
+    id: str
+    ong: OngOut
+    title: str
+    categories: list[str]
+    requirement: str
+    received: int
+    goal: int
+    open_until: str
+    days_on_board: int
+    status: str
+
+
+class CompatibleItemOut(CamelModel):
+    offer_id: str
+    title: str
+    status: str
+
+
+class OngRequestDetail(OngRequestOut):
+    compatible_items: list[CompatibleItemOut]
+
+
+class DonationIn(RequestModel):
+    offer_id: str = Field(min_length=1, max_length=64)
+    message: str | None = Field(None, max_length=500)
+
+
+class DonationOut(CamelModel):
+    id: str
+    request_id: str
+    offer_id: str
+    status: str
+    coins_earned: int
+    created_at: datetime
+
+
+class EcopontoOut(CamelModel):
+    id: str
+    name: str
+    responsible_entity: str
+    accepted_materials: list[str]
+    address: str
+    city: str
+    state: str
+    latitude: float
+    longitude: float
+    opening_hours: str | None = None
+    contact_info: str | None = None
+
+
+@router.get("/ecopontos", response_model=list[EcopontoOut], summary="Ecopontos credenciados")
+async def list_ecopontos(
+    user: User,
+    services: Svc,
+    cidade: Annotated[str | None, Query(description="Ex.: Maringá")] = None,
+    estado: Annotated[str | None, Query(description="UF, ex.: PR")] = None,
 ):
-    """
-    Retorna locais físicos homologados para descarte ecologicamente correto de lixo eletrônico.
-    """
-    resultado = ECOPONTOS_MOCK
-    if cidade:
-        resultado = [e for e in resultado if e.cidade.lower() == cidade.lower()]
-    if estado:
-        resultado = [e for e in resultado if e.estado.upper() == estado.upper()]
-    return resultado
+    items = await services.esg.ecopontos(cidade, estado)
+    return [EcopontoOut.model_validate(e) for e in items]
 
 
-@router.post("/doacao", response_model=OngDoacaoResponse, summary="Efetua doação de moedas ou hardware para ONG parceira (ADR-10 / ADR-22)")
-async def doar_para_ong(
-    payload: OngDoacaoRequest,
-    current_user: AuthenticatedUserPayload = Depends(get_current_user),
-):
-    """
-    Permite ao usuário destinar moedas da plataforma ou hardware para entidades beneficentes credenciadas.
-    Registra lançamento de débito no ledger de moedas e computa bônus de sustentabilidade no perfil.
-    """
-    protocolo = f"DON-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+@router.get("/requests", response_model=Page[OngRequestOut], summary="Mural de pedidos abertos")
+async def list_requests(user: User, services: Svc, cursor: Cursor = None, limit: Limit = 20):
+    page, meta = paginate(services.ong.list_open(), cursor, limit)
+    return Page[OngRequestOut](data=[OngRequestOut.model_validate(r) for r in page], meta=meta)
 
-    return OngDoacaoResponse(
-        success=True,
-        protocolo_doacao=protocolo,
-        ong_id=payload.ong_id,
-        status="CONFIRMADA",
-        moedas_transferidas=payload.moedas_doacao or 0,
-        impacto_estimado={
-            "vidas_impactadas_estimadas": max(1, (payload.moedas_doacao or 10) // 10),
-            "pontos_esg_creditados": (payload.moedas_doacao or 10) * 2,
-        },
-        created_at=datetime.utcnow(),
-    )
+
+@router.get(
+    "/requests/{request_id}", response_model=OngRequestDetail,
+    summary="Pedido com os meus itens compatíveis",
+)
+async def get_request(request_id: str, user: User, services: Svc):
+    request = services.ong.get(request_id)
+    items = [
+        CompatibleItemOut(offer_id=o.id, title=o.title, status=o.status)
+        for o in services.ong.compatible_items(request, user.id)
+    ]
+    base: dict[str, Any] = OngRequestOut.model_validate(request).model_dump()
+    return OngRequestDetail(**base, compatible_items=items)
+
+
+@router.post(
+    "/requests/{request_id}/donations", response_model=DonationOut,
+    status_code=status.HTTP_201_CREATED, summary="Doar um anúncio meu para o pedido",
+    dependencies=[Idempotent],
+)
+async def donate(request_id: str, body: DonationIn, user: User, services: Svc):
+    donation = services.ong.donate(request_id, user.id, body.offer_id, body.message)
+    return DonationOut.model_validate(donation)

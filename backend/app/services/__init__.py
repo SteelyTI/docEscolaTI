@@ -15,6 +15,7 @@ from app.services.commerce import Balances, MemoryBalances, MemorySales, Sales
 from app.services.complaints import ComplaintService
 from app.services.disputes import DisputeService
 from app.services.gateway import SandboxGateway
+from app.services.impact import EsgService, OngService
 from app.services.meetups import MeetupService
 from app.services.notifications import NotificationService
 from app.services.offers import OfferService
@@ -44,6 +45,8 @@ class Services:
         self.notifications = NotificationService(
             ctx, InMemoryNotificationRepository(ctx.store)
         )
+        self.esg = EsgService(ctx)
+        self.ong = OngService(ctx)
         self.wallet = WalletService(ctx)
         self.offers = OfferService(ctx, self.notifications)
         self.proposals = ProposalService(
