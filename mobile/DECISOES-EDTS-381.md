@@ -12,7 +12,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 - ADRs: [ADR-23](../02-adrs/md/ADR-23_Offline_First.md), [ADR-24](../02-adrs/md/ADR-24_Armazenamento_Seguro_no_Dispositivo.md) e [ADR-27](../02-adrs/md/ADR-27_Captura_e_Compressao_de_Imagem.md).
 - Protótipos 003 a 006 e o [GUIA-DE-PROTOTIPOS.md](../docs/05-design/GUIA-DE-PROTOTIPOS.md).
 - Banco: [migrations](../supabase/migrations/), da 0001 à 0005.
-- Branches abertas dos colegas, sem merge: EDTS-374 (backend), com só `/health` e `/me`, e EDTS-379 (web), com rotas de login e perfil em mock.
+- Branches abertas dos colegas, sem merge: EDTS-374 (backend), com só `/health` e `/me` (na época; depois a fundação entrou no `main`), e EDTS-379 (web), com rotas de login e perfil em mock.
 
 ## Fotos
 
@@ -38,7 +38,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 
 | Assunto | Fontes | O que o app faz |
 |---|---|---|
-| Preço divergente | STY016 RN04: o preço divergente pede confirmação, mas a regra não diz contra o quê comparar. | Compara com o meio da faixa de referência. Se a diferença for de 50% ou mais, pede "Corrigir preço" ou "Manter preço". |
+| Preço divergente | STY016 RN04: o preço divergente pede confirmação, mas a regra não diz contra o quê comparar. | Compara com o meio da faixa de referência. Se a diferença for de 50% ou mais (o corte de 50% é decisão minha, em `app/anunciar/preco.tsx`), pede "Corrigir preço" ou "Manter preço". |
 | Moedas | RB-08: Scanner ≥ 80%. O protótipo mostra "+20", mas nenhuma fonte dá o número. | Mostra o aviso sem número, só quando o Scanner foi AUTO com confiança ≥ 0,8 ou quando a pessoa escolheu uma opção do Top-3. Preenchimento manual não ganha moedas. |
 | Declaração | O protótipo mostra a caixa já marcada. | Começa desmarcada, e "Publicar anúncio" só libera depois que a pessoa marca. |
 | Depois de publicar | O protótipo volta para a Home, que é de outra tarefa. | Aviso e "Meus anúncios". |
