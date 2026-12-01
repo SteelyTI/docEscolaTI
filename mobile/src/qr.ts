@@ -82,6 +82,7 @@ export function bytesParaTexto(bytes: Uint8Array){
 export function ehErroDeRede(e: any){
   if(!e) return false
   if(e instanceof TypeError) return true
+  if(e.name == 'AbortError') return true
   return /Network request failed|Failed to fetch|network/i.test(String(e.message || ''))
 }
 

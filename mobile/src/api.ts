@@ -60,6 +60,9 @@ export async function sessaoExpirou(){
 export const TEMPO_LIMITE = 15000
 
 async function buscarComLimite(caminho: string, opcoes: any, json: boolean){
+  if(typeof FormData != 'undefined' && opcoes.body instanceof FormData){
+    return await fetch(URL_API + caminho, {...opcoes, headers: {...await cabecalhos(json), ...opcoes.headers}})
+  }
   const controle = new AbortController()
   const relogio = setTimeout(()=> controle.abort(), TEMPO_LIMITE)
   try{
