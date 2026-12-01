@@ -120,13 +120,7 @@ Para ver o captcha, dê 3 lances seguidos em menos de 1 minuto.
 
 O app precisa de duas variáveis públicas no `.env` (modelo em `.env.example`): `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`. A chave anônima é pública por natureza, mas o `.env` continua fora do repositório.
 
-Falta uma coisa do lado do banco, que não é desta tarefa: as migrations não colocam as tabelas na publicação do Realtime. Quem cuida do banco precisa rodar (numa migration nova):
-
-```sql
-ALTER PUBLICATION supabase_realtime ADD TABLE public.auctions, public.bids;
-```
-
-As políticas de RLS de `select` dessas tabelas também valem para o Realtime. Sem isso o canal conecta, mas nenhum evento chega, e o app segue buscando a cada 30 s.
+Do lado do banco, a publicação do Realtime veio na migration `0009_edts_adr11_storage_and_realtime_publication.sql`, do repositório `SteelyTI/docEscolaTI` (PR #21), que já foi aplicada no projeto do Supabase. Ela coloca `public.auctions`, `public.bids` e `public.chat_messages` na `supabase_realtime`. As políticas de `select` da migration 0002 já servem para o canal: `auctions` é lida por qualquer um e `bids` só por quem está logado, e por isso o app manda o token do usuário na conexão.
 
 ## Para o push de verdade
 
