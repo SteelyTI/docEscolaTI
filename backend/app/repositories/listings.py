@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
+from app.core.errors import ProblemError
 from app.schemas.anuncio import AnuncioPhotoItem
 
 
@@ -42,6 +43,45 @@ class Listing:
     distancia_km: float | None = None
     # Comprador com reserva (proposta aceita). Não sai nas respostas de anúncio.
     reserved_for: str | None = None
+    # Um dos 5 estados de funcionamento do app (`offers.operational_state`); anúncios antigos
+    # não têm e usam o que a condição permite deduzir.
+    operational_state: str | None = None
+
+
+# Limite de anúncios ativos por pessoa (STY016).
+MAX_ACTIVE_OFFERS = 20
+MAX_PENDING_MEDIA = 40
+
+
+@dataclass(frozen=True)
+class SellerAddress:
+    """Endereço aproximado por bairro do vendedor (`user_addresses`, RB-06)."""
+
+    neighborhood: str | None
+    city: str
+    state: str
+    latitude: float
+    longitude: float
+
+
+@dataclass
+class OfferDraft:
+    """O que o app manda ao publicar, já validado e com a categoria em código."""
+
+    categoria: str
+    titulo: str
+    descricao: str | None
+    operational_state: str
+    condicao: str
+    preco_centavos: int
+    offer_type: str = "PECA"
+    modelo_ou_sku: str | None = None
+    serial_number: str | None = None
+    min_price_cents: int | None = None
+    allows_proposals: bool = True
+    specs: dict[str, str] = field(default_factory=dict)
+    media_ids: list[str] = field(default_factory=list)
+    defect_media_ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -129,10 +169,21 @@ class ListingRepository(Protocol):
 
     async def by_seller(self, seller_id: str, *, only_active: bool) -> list[Listing]:
         """Do mais novo para o mais antigo. `only_active` deixa só os ativos; sem ele vêm todos
-        menos os removidos."""
+        menos os cancelados pela própria pessoa."""
 
     async def activity(self, listing_ids: list[str]) -> dict[str, OfferActivity]:
         """Só entram os que têm alguma atividade; os outros ficam de fora."""
+
+    async def address_of(self, user_id: str) -> SellerAddress | None:
+        """Endereço padrão do vendedor; `None` se ele ainda não cadastrou."""
+
+    async def publish(
+        self, seller_id: str, email: str | None, draft: OfferDraft, address: SellerAddress
+    ) -> Listing:
+        """Cria o anúncio ativo, com a localização do endereço e as fotos já enviadas."""
+
+    async def stage_media(self, user_id: str, upload: PhotoUpload) -> AnuncioPhotoItem:
+        """Guarda a foto antes de o anúncio existir; `publish` a liga ao anúncio."""
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -150,6 +201,8 @@ class InMemoryListingRepository:
         self.clock = clock
         self._items: dict[str, Listing] = {}
         self._favorites: dict[str, set[str]] = {}
+        self.addresses: dict[str, SellerAddress] = {}  # os testes preenchem
+        self._pending: dict[str, tuple[str, AnuncioPhotoItem]] = {}
 
     def _view(self, item: Listing, distancia_km: float | None = None) -> Listing:
         return replace(
@@ -295,10 +348,52 @@ class InMemoryListingRepository:
 
     async def by_seller(self, seller_id: str, *, only_active: bool) -> list[Listing]:
         wanted = (
-            (lambda i: i.status == "ATIVA") if only_active else (lambda i: i.status != "REMOVIDA")
+            (lambda i: i.status == "ATIVA") if only_active else (lambda i: i.status != "CANCELADA")
         )
         found = [self._view(i) for i in self._items.values() if i.seller_id == seller_id and wanted(i)]
         return sorted(found, key=lambda i: (i.created_at, i.id), reverse=True)
 
     async def activity(self, listing_ids: list[str]) -> dict[str, OfferActivity]:
         return {}  # sem banco não há chats, propostas, pedidos nem leilões ligados ao anúncio
+
+    async def address_of(self, user_id: str) -> SellerAddress | None:
+        return self.addresses.get(user_id)
+
+    async def publish(self, seller_id, email, draft, address) -> Listing:
+        active = sum(
+            1 for i in self._items.values() if i.seller_id == seller_id and i.status == "ATIVA"
+        )
+        if active >= MAX_ACTIVE_OFFERS:
+            raise ProblemError(
+                422, "OFFER_LIMIT_REACHED", f"Você já tem {MAX_ACTIVE_OFFERS} anúncios ativos."
+            )
+        wanted = [*draft.media_ids, *draft.defect_media_ids]
+        if len(set(wanted)) != len(wanted) or any(
+            i not in self._pending or self._pending[i][0] != seller_id for i in wanted
+        ):
+            raise ProblemError(
+                422, "VALIDATION_ERROR", "Uma das fotos não existe ou já foi usada em outro anúncio."
+            )
+        now = self.clock()
+        photos = []
+        for index, media_id in enumerate(wanted):
+            photo = self._pending.pop(media_id)[1]
+            photos.append(photo.model_copy(update={"is_cover": index == 0}))
+        item = Listing(
+            id=str(uuid.uuid4()), seller_id=seller_id, titulo=draft.titulo,
+            descricao=draft.descricao, categoria=draft.categoria, marca=None,
+            modelo_ou_sku=draft.modelo_ou_sku, condicao=draft.condicao,
+            preco_centavos=draft.preco_centavos, status="ATIVA",
+            bairro_aproximado=address.neighborhood, cidade=address.city, estado=address.state,
+            latitude=round(address.latitude, 2), longitude=round(address.longitude, 2),
+            created_at=now, updated_at=now, specs=dict(draft.specs), fotos=photos,
+            operational_state=draft.operational_state,
+        )
+        self._items[item.id] = item
+        return self._view(item)
+
+    async def stage_media(self, user_id: str, upload: PhotoUpload) -> AnuncioPhotoItem:
+        if sum(1 for owner, _ in self._pending.values() if owner == user_id) >= MAX_PENDING_MEDIA:
+            raise ProblemError(422, "VALIDATION_ERROR", "Muitas fotos enviadas sem anúncio.")
+        self._pending[upload.item.id] = (user_id, upload.item)
+        return upload.item

@@ -14,11 +14,15 @@ import asyncpg
 
 from app.core.errors import ProblemError
 from app.repositories.listings import (
+    MAX_ACTIVE_OFFERS,
+    MAX_PENDING_MEDIA,
     Listing,
     NewListing,
     OfferActivity,
+    OfferDraft,
     PhotoUpload,
     SearchFilters,
+    SellerAddress,
 )
 from app.repositories.users import ensure_account, user_uuid
 from app.schemas.anuncio import AnuncioPhotoItem
@@ -39,6 +43,7 @@ SELECT o.id, o.seller_id, o.title, o.description, c.slug AS category, o.brand, o
        o.price_cents, o.status, o.approx_neighborhood, o.city, o.state,
        ST_Y(o.location_geom) AS latitude, ST_X(o.location_geom) AS longitude,
        o.boost_active_until, o.views_count, o.created_at, o.updated_at, o.reserved_for,
+       o.operational_state::text AS operational_state,
        (SELECT count(*) FROM public.offer_favorites f WHERE f.offer_id = o.id) AS favorites_count,
        ARRAY(SELECT s.spec_key FROM public.offer_specs s
               WHERE s.offer_id = o.id AND s.spec_key <> '{LEGACY_MODEL_KEY}'
@@ -144,6 +149,7 @@ class PostgresListingRepository:
             favorites_count=row["favorites_count"],
             distancia_km=None if distance is None else round(distance, 2),
             reserved_for=str(row["reserved_for"]) if row["reserved_for"] else None,
+            operational_state=row["operational_state"],
         )
 
     def _with_urls(self, photos: list[AnuncioPhotoItem]) -> list[AnuncioPhotoItem]:
@@ -222,7 +228,7 @@ class PostgresListingRepository:
             return None
         updated = await self.pool.fetchval(
             "UPDATE public.offers SET views_count = views_count + 1"
-            " WHERE id = $1 AND status <> 'REMOVIDA' RETURNING id",
+            " WHERE id = $1 AND status NOT IN ('REMOVIDA', 'CANCELADA') RETURNING id",
             key,
         )
         return await self.get(listing_id) if updated else None
@@ -306,6 +312,7 @@ class PostgresListingRepository:
             "condicao": ("condition", "::text::public.hardware_condition"),
             "preco_centavos": ("price_cents", ""),
             "status": ("status", "::text::public.offer_status"),
+            "operational_state": ("operational_state", "::text::public.operational_state"),
         }
         params: list[object] = [key]
         assignments = ["updated_at = now()"]
@@ -464,7 +471,7 @@ class PostgresListingRepository:
         seller = _uuid_or_none(seller_id)
         if seller is None:
             return []
-        status = "o.status = 'ATIVA'" if only_active else "o.status <> 'REMOVIDA'"
+        status = "o.status = 'ATIVA'" if only_active else "o.status <> 'CANCELADA'"
         rows = await self.pool.fetch(
             f"{_SELECT} {_FROM} WHERE o.seller_id = $1 AND {status}"
             " ORDER BY o.created_at DESC, o.id DESC",
@@ -507,6 +514,131 @@ class PostgresListingRepository:
             found.setdefault(str(r["offer_id"]), {})["auction_id"] = str(r["id"])
         return {i: OfferActivity(**v) for i, v in found.items()}
 
+    async def address_of(self, user_id: str) -> SellerAddress | None:
+        user = _uuid_or_none(user_id)
+        if user is None:
+            return None
+        row = await self.pool.fetchrow(
+            "SELECT approx_neighborhood, city, state, ST_Y(location_geom) AS latitude,"
+            " ST_X(location_geom) AS longitude FROM public.user_addresses"
+            " WHERE user_id = $1 AND location_geom IS NOT NULL"
+            " ORDER BY is_default DESC, created_at DESC LIMIT 1",
+            user,
+        )
+        if row is None:
+            return None
+        return SellerAddress(
+            row["approx_neighborhood"], row["city"], row["state"], row["latitude"], row["longitude"]
+        )
+
+    async def publish(
+        self, seller_id: str, email: str | None, draft: OfferDraft, address: SellerAddress
+    ) -> Listing:
+        seller = user_uuid(seller_id)
+        wanted = [*draft.media_ids, *draft.defect_media_ids]
+        media = [_uuid_or_none(i) for i in wanted]
+        if len(set(wanted)) != len(wanted) or any(m is None for m in media):
+            raise ProblemError(
+                422, "VALIDATION_ERROR", "Uma das fotos não existe ou já foi usada em outro anúncio."
+            )
+        async with self.pool.acquire() as conn, conn.transaction():
+            category_id = await conn.fetchval(
+                "SELECT id FROM public.hardware_categories WHERE slug = $1 AND is_active",
+                draft.categoria,
+            )
+            if category_id is None:
+                raise ProblemError(422, "VALIDATION_ERROR", "Categoria inválida.")
+            await ensure_account(conn, seller, email)
+            # Trava a conta: duas publicações ao mesmo tempo não passam do limite.
+            await conn.execute("SELECT 1 FROM public.users WHERE id = $1 FOR UPDATE", seller)
+            active = await conn.fetchval(
+                "SELECT count(*) FROM public.offers"
+                " WHERE seller_id = $1 AND status IN ('ATIVA', 'EM_TRIAGEM')",
+                seller,
+            )
+            if active >= MAX_ACTIVE_OFFERS:
+                raise ProblemError(
+                    422, "OFFER_LIMIT_REACHED", f"Você já tem {MAX_ACTIVE_OFFERS} anúncios ativos."
+                )
+            if media:
+                owned = await conn.fetchval(
+                    "SELECT count(*) FROM public.offer_media WHERE id = ANY($1::uuid[])"
+                    " AND offer_id IS NULL AND uploaded_by = $2",
+                    media, seller,
+                )
+                if owned != len(media):
+                    raise ProblemError(
+                        422, "VALIDATION_ERROR",
+                        "Uma das fotos não existe ou já foi usada em outro anúncio.",
+                    )
+            # RB-06: a posição já vem aproximada do endereço; arredonda de novo por garantia.
+            listing_id = await conn.fetchval(
+                """
+                INSERT INTO public.offers (
+                    seller_id, category_id, title, description, condition, operational_state,
+                    offer_type, price_cents, min_price_cents, allows_proposals, serial_number,
+                    status, location_geom, approx_neighborhood, city, state, published_at,
+                    model_or_sku
+                ) VALUES (
+                    $1, $2, $3, $4, $5::text::public.hardware_condition,
+                    $6::text::public.operational_state, $7::text::public.offer_type, $8, $9, $10,
+                    $11, 'ATIVA', ST_SetSRID(ST_MakePoint($12, $13), 4326), $14, $15, $16, now(),
+                    $17
+                ) RETURNING id
+                """,
+                seller, category_id, draft.titulo, draft.descricao, draft.condicao,
+                draft.operational_state, draft.offer_type, draft.preco_centavos,
+                draft.min_price_cents, draft.allows_proposals, draft.serial_number,
+                round(address.longitude, 2), round(address.latitude, 2), address.neighborhood,
+                address.city, address.state, draft.modelo_ou_sku,
+            )
+            await self._write_specs(conn, listing_id, draft.specs)
+            defects = set(draft.defect_media_ids)
+            await conn.executemany(
+                "UPDATE public.offer_media SET offer_id = $2, sort_order = $3, is_cover = $4,"
+                " is_defect_photo = $5 WHERE id = $1",
+                [
+                    (media[i], listing_id, i, i == 0, wanted[i] in defects)
+                    for i in range(len(wanted))
+                ],
+            )
+            row = await conn.fetchrow(f"{_SELECT} {_FROM} WHERE o.id = $1", listing_id)
+        return self._listing(row)
+
+    async def stage_media(self, user_id: str, upload: PhotoUpload) -> AnuncioPhotoItem:
+        if self.storage is None:
+            raise ProblemError(
+                503, "STORAGE_NOT_CONFIGURED",
+                "O envio de fotos não está configurado: defina SUPABASE_URL e "
+                "SUPABASE_SERVICE_ROLE_KEY no backend/.env.",
+            )
+        user = user_uuid(user_id)
+        pending = await self.pool.fetchval(
+            "SELECT count(*) FROM public.offer_media WHERE uploaded_by = $1 AND offer_id IS NULL",
+            user,
+        )
+        if pending >= MAX_PENDING_MEDIA:
+            raise ProblemError(422, "VALIDATION_ERROR", "Muitas fotos enviadas sem anúncio.")
+        item = upload.item
+        try:
+            # Primeiro o arquivo, depois a linha: o banco nunca aponta para algo que não existe.
+            await self.storage.upload(item.storage_path, upload.data)
+        except StorageError as exc:
+            logger.warning("Falha ao enviar foto: %s", exc)
+            raise ProblemError(
+                502, "STORAGE_UNAVAILABLE", "Não foi possível guardar a foto. Tente de novo."
+            ) from exc
+        try:
+            await self.pool.execute(
+                "INSERT INTO public.offer_media (id, offer_id, storage_path, sort_order, is_cover,"
+                " perceptual_hash, uploaded_by) VALUES ($1, NULL, $2, 0, false, $3, $4)",
+                uuid.UUID(item.id), item.storage_path, item.sha256_hash, user,
+            )
+        except BaseException:
+            await self._discard([item.storage_path])
+            raise
+        return self._with_urls([item])[0]
+
     async def favorites_of(self, user_id: str) -> list[Listing]:
         user = _uuid_or_none(user_id)
         if user is None:
@@ -514,7 +646,7 @@ class PostgresListingRepository:
         rows = await self.pool.fetch(
             f"{_SELECT} {_FROM}"
             " JOIN public.offer_favorites mine ON mine.offer_id = o.id AND mine.user_id = $1"
-            " WHERE o.status <> 'REMOVIDA' ORDER BY mine.created_at DESC",
+            " WHERE o.status NOT IN ('REMOVIDA', 'CANCELADA') ORDER BY mine.created_at DESC",
             user,
         )
         return [self._listing(r) for r in rows]

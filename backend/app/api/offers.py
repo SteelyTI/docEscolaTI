@@ -1,5 +1,5 @@
-"""Anúncios no formato do app: `/offers` (feed, busca, detalhe, meus anúncios, pausar,
-reativar e cancelar) e `GET /users/{id}/offers`.
+"""Anúncios no formato do app: `/offers` (feed, busca, detalhe, meus anúncios, criar, editar,
+pausar, reativar e cancelar), `POST /media` (foto antes do anúncio) e `GET /users/{id}/offers`.
 
 É o mesmo `ListingRepository` de `/anuncios`, só que em camelCase, com `{data, meta}` e os
 nomes que o app usa (`mobile/DECISOES-EDTS-415.md`, `DECISOES-EDTS-381.md`). Nada daqui grava
@@ -7,22 +7,31 @@ direto: as mudanças passam pelo repositório.
 """
 
 import unicodedata
+import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, File, Query, Request, UploadFile, status
+from PIL import Image
 from pydantic import Field
 
-from app.api.deps import Svc, User
+from app.api.deps import Idempotent, Svc, User
 from app.core.errors import ProblemError
 from app.core.schemas import CamelModel, Page, PageMeta, RequestModel
 from app.repositories.listings import (
+    MAX_ACTIVE_OFFERS,
     Listing,
     ListingRepository,
     OfferActivity,
+    OfferDraft,
+    PhotoUpload,
     SearchFilters,
 )
 from app.repositories.profiles import FALLBACK_NAME
+from app.schemas.anuncio import AnuncioPhotoItem
+from app.services.content_moderation import ensure_clean
+from app.services.media_sanitizer import MAX_PHOTOS_PER_LISTING, sanitize_to_webp_no_exif
+from app.services.storage import OFFERS_BUCKET
 
 router = APIRouter(tags=["anuncios-app"])
 
@@ -40,21 +49,27 @@ CATEGORY_LABELS = {
     "other": "Outros",
 }
 
-# O banco só distingue 4 condições; o app tem 5 estados de funcionamento e a coluna certa ainda
-# não existe. Daqui sai o melhor palpite, e o filtro faz o caminho inverso.
+# Os 5 estados de funcionamento do app (`offers.operational_state`, migration 0022).
+OPERATIONAL_STATES = (
+    "FUNCIONA", "FUNCIONA_COM_DEFEITO", "FUNCIONA_EM_PARTES", "NAO_FUNCIONA_CONHECIDO",
+    "NAO_FUNCIONA_DESCONHECIDO",
+)
+# Anúncios de antes da coluna não têm o estado: sai o que a condição permite deduzir.
 STATE_OF_CONDITION = {
     "NOVO": "FUNCIONA",
     "SEMINOVO": "FUNCIONA",
     "USADO": "FUNCIONA",
     "DEFEITO_SUCATA": "NAO_FUNCIONA_CONHECIDO",
 }
-CONDITIONS_OF_STATE = {
-    "FUNCIONA": {"NOVO", "SEMINOVO", "USADO"},
-    "FUNCIONA_COM_DEFEITO": {"DEFEITO_SUCATA"},
-    "FUNCIONA_EM_PARTES": {"DEFEITO_SUCATA"},
-    "NAO_FUNCIONA_CONHECIDO": {"DEFEITO_SUCATA"},
-    "NAO_FUNCIONA_DESCONHECIDO": {"DEFEITO_SUCATA"},
-}
+# O banco ainda guarda a condição ao lado do estado; ela acompanha o que a pessoa escolheu.
+CONDITION_OF_STATE = {state: "DEFEITO_SUCATA" for state in OPERATIONAL_STATES}
+CONDITION_OF_STATE["FUNCIONA"] = "USADO"
+HIDDEN_STATUSES = ("REMOVIDA", "CANCELADA")
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def state_of(item: Listing) -> str:
+    return item.operational_state or STATE_OF_CONDITION.get(item.condicao, "FUNCIONA")
 
 
 def _plain(text: str) -> str:
@@ -131,7 +146,7 @@ def card(item: Listing, activity: OfferActivity | None = None) -> OfferCardOut:
     return OfferCardOut(
         id=item.id, title=item.titulo, price_cents=item.preco_centavos,
         category=CATEGORY_LABELS.get(item.categoria, item.categoria),
-        operational_state=STATE_OF_CONDITION.get(item.condicao, "FUNCIONA"),
+        operational_state=state_of(item),
         status=item.status, neighborhood=item.bairro_aproximado,
         distance_km=None if item.distancia_km is None else round(item.distancia_km, 1),
         boosted_until=boosted, in_auction=bool(activity and activity.auction_id),
@@ -202,8 +217,7 @@ async def search(
         min_price_cents > max_price_cents
     ):
         raise ProblemError(422, "VALIDATION_ERROR", "O preço mínimo é maior que o máximo.")
-    allowed = CONDITIONS_OF_STATE.get(condition) if condition else None
-    if condition and allowed is None:
+    if condition and condition not in OPERATIONAL_STATES:
         raise ProblemError(422, "VALIDATION_ERROR", "Estado de funcionamento inválido.")
     repo = _repository(request)
     found = await repo.search(
@@ -213,8 +227,8 @@ async def search(
             lat=lat, lon=lon, raio_km=radius_km,
         )
     )
-    if allowed is not None:
-        found = [i for i in found if i.condicao in allowed]
+    if condition:
+        found = [i for i in found if state_of(i) == condition]
     if sort == "price_asc":
         found.sort(key=lambda i: i.preco_centavos)
     elif sort == "price_desc":
@@ -246,7 +260,7 @@ async def my_offers(request: Request, user: User):
 async def get_offer(offer_id: str, request: Request, user: User, services: Svc):
     repo = _repository(request)
     probe = await repo.get(offer_id)
-    if probe is None or probe.status == "REMOVIDA":
+    if probe is None or probe.status in HIDDEN_STATUSES:
         raise ProblemError(404, "NOT_FOUND", "Anúncio não encontrado.")
     # O dono abrindo o próprio anúncio não conta como visualização.
     item = probe if probe.seller_id == user.id else (await repo.add_view(offer_id) or probe)
@@ -254,7 +268,7 @@ async def get_offer(offer_id: str, request: Request, user: User, services: Svc):
     seller = (await services.profiles.get_many([item.seller_id])).get(item.seller_id)
     return OfferDetailOut(
         **card(item, activity).model_dump(), description=item.descricao,
-        specs=[f"{k}: {v}" for k, v in item.specs.items()],
+        specs=[f"{k}: {v}" if v else k for k, v in item.specs.items()],
         photos=[f.url for f in item.fotos if f.url], views=item.views_count,
         auction_id=activity.auction_id if activity else None, created_at=item.created_at,
         seller=SellerOut(
@@ -280,7 +294,7 @@ async def user_offers(user_id: str, request: Request, user: User):
 
 async def _own(repo: ListingRepository, offer_id: str, user_id: str) -> Listing:
     item = await repo.get(offer_id)
-    if item is None or item.status == "REMOVIDA" or item.seller_id != user_id:
+    if item is None or item.status in HIDDEN_STATUSES or item.seller_id != user_id:
         raise ProblemError(404, "NOT_FOUND", "Anúncio não encontrado.")
     return item
 
@@ -318,8 +332,11 @@ async def pause(offer_id: str, body: PauseIn, request: Request, user: User):
 async def reactivate(offer_id: str, request: Request, user: User):
     repo = _repository(request)
     item = await _own(repo, offer_id, user.id)
-    if item.status != "PAUSADA":
-        raise ProblemError(409, "OFFER_INVALID_STATUS", "Só anúncio pausado pode ser reaberto.")
+    if item.status not in ("PAUSADA", "EXPIRADA"):
+        raise ProblemError(
+            409, "OFFER_INVALID_STATUS", "Só anúncio pausado ou expirado pode ser reaberto."
+        )
+    await _ensure_room(repo, user.id)
     updated = await repo.update(offer_id, {"status": "ATIVA"})
     return _mine(updated, (await repo.activity([offer_id])).get(offer_id))
 
@@ -328,8 +345,188 @@ async def reactivate(offer_id: str, request: Request, user: User):
 async def cancel(offer_id: str, request: Request, user: User):
     repo = _repository(request)
     item = await _own(repo, offer_id, user.id)
-    if item.status not in ("ATIVA", "PAUSADA"):
+    if item.status not in ("ATIVA", "PAUSADA", "EM_TRIAGEM", "EXPIRADA"):
         raise ProblemError(409, "OFFER_INVALID_STATUS", "Esse anúncio não pode mais ser excluído.")
     await _ensure_free(repo, offer_id, cancelling=True)
-    updated = await repo.update(offer_id, {"status": "REMOVIDA"})
+    updated = await repo.update(offer_id, {"status": "CANCELADA"})
     return _mine(updated, None)
+
+
+async def _ensure_room(repo: ListingRepository, user_id: str) -> None:
+    active = await repo.by_seller(user_id, only_active=True)
+    if len(active) >= MAX_ACTIVE_OFFERS:
+        raise ProblemError(
+            422, "OFFER_LIMIT_REACHED", f"Você já tem {MAX_ACTIVE_OFFERS} anúncios ativos."
+        )
+
+
+# ---------- publicar, editar e enviar foto (STY016, STY019, STYG) ----------
+
+class OfferIn(RequestModel):
+    title: str = Field(min_length=3, max_length=150)
+    category: str = Field(min_length=1, max_length=80, description="Nome ou código da categoria")
+    operational_state: Literal[
+        "FUNCIONA", "FUNCIONA_COM_DEFEITO", "FUNCIONA_EM_PARTES", "NAO_FUNCIONA_CONHECIDO",
+        "NAO_FUNCIONA_DESCONHECIDO",
+    ]
+    price_cents: int = Field(strict=True, ge=0)
+    media_ids: list[str] = Field(min_length=1, max_length=MAX_PHOTOS_PER_LISTING)
+    seller_declaration_accepted: bool
+    usage_time: str | None = Field(None, max_length=60)
+    specs: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=30
+    )
+    description: str | None = Field(None, max_length=4000)
+    offer_type: Literal["PECA", "MAQUINA", "LOTE"] = "PECA"
+    model: str | None = Field(None, max_length=120)
+    serial_number: str | None = Field(None, max_length=120)
+    data_status: str | None = Field(None, max_length=60)
+    hazardous_material: bool = False
+    allows_proposals: bool = True
+    min_price_cents: int | None = Field(None, strict=True, ge=0)
+    delivery_method: str | None = Field(None, max_length=40)
+    neighborhood: str | None = Field(
+        None, max_length=120, description="Ignorado: vale o endereço cadastrado (RB-06)"
+    )
+    defect_media_ids: list[str] = Field(default_factory=list, max_length=MAX_PHOTOS_PER_LISTING)
+    field_origin: dict[str, str] | None = None
+    used_scanner: bool = False
+
+
+class OfferPatch(RequestModel):
+    title: str | None = Field(None, min_length=3, max_length=150)
+    description: str | None = Field(None, max_length=4000)
+    price_cents: int | None = Field(None, strict=True, ge=0)
+    operational_state: (
+        Literal[
+            "FUNCIONA", "FUNCIONA_COM_DEFEITO", "FUNCIONA_EM_PARTES", "NAO_FUNCIONA_CONHECIDO",
+            "NAO_FUNCIONA_DESCONHECIDO",
+        ]
+        | None
+    ) = None
+    version: int | None = Field(
+        None, strict=True, description="`version` que o app leu; se mudou, 409 OFFER_VERSION_CONFLICT"
+    )
+
+
+class MediaOut(CamelModel):
+    media_id: str
+    url: str
+
+
+def _field_errors(errors: list[dict[str, str]]) -> ProblemError:
+    return ProblemError(
+        422, "VALIDATION_ERROR", errors[0]["message"], errors=errors, title="Dados inválidos"
+    )
+
+
+@router.post(
+    "/offers", status_code=status.HTTP_201_CREATED, response_model=MyOfferOut,
+    summary="Publica um anúncio", dependencies=[Idempotent],
+    description="A localização vem do endereço aproximado cadastrado (`user_addresses`), nunca "
+    "do corpo (RB-06). As fotos entram antes por `POST /media`. As checagens automáticas "
+    "(dado pessoal, risco químico) rodam na hora e o anúncio já sai ativo.",
+)
+async def create_offer(body: OfferIn, request: Request, user: User):
+    repo = _repository(request)
+    if not body.seller_declaration_accepted:
+        raise _field_errors(
+            [{"field": "sellerDeclarationAccepted", "message": "Aceite a declaração do vendedor"}]
+        )
+    if body.hazardous_material:
+        raise ProblemError(
+            422, "VALIDATION_ERROR", "Item com risco químico. Leve a um ecoponto.",
+            errors=[{"field": "hazardousMaterial", "message": "Item com risco químico"}],
+        )
+    slug = category_slug(body.category)
+    if slug not in CATEGORY_LABELS:
+        raise _field_errors([{"field": "category", "message": "Categoria inválida"}])
+    if body.min_price_cents is not None and body.min_price_cents > body.price_cents:
+        raise _field_errors(
+            [{"field": "minPriceCents", "message": "O mínimo é maior que o preço"}]
+        )
+    for field_name, text in (("title", body.title), ("description", body.description),
+                             ("model", body.model)):
+        ensure_clean(text, field_name, user.id)
+    for tag in body.specs:
+        ensure_clean(tag, "specs", user.id)
+    address = await repo.address_of(user.id)
+    if address is None:
+        raise ProblemError(
+            422, "ADDRESS_REQUIRED",
+            "Cadastre o bairro onde você faz a retirada para publicar anúncios.",
+        )
+    specs = {tag: "" for tag in body.specs}
+    if body.usage_time:
+        specs["Tempo de uso"] = body.usage_time
+    if body.data_status:
+        specs["Situação dos dados"] = body.data_status
+    draft = OfferDraft(
+        categoria=slug, titulo=body.title, descricao=body.description or None,
+        operational_state=body.operational_state,
+        condicao=CONDITION_OF_STATE[body.operational_state], preco_centavos=body.price_cents,
+        offer_type=body.offer_type, modelo_ou_sku=body.model or None,
+        serial_number=body.serial_number or None,
+        min_price_cents=body.min_price_cents if body.allows_proposals else None,
+        allows_proposals=body.allows_proposals, specs=specs, media_ids=body.media_ids,
+        defect_media_ids=body.defect_media_ids,
+    )
+    item = await repo.publish(user.id, user.email, draft, address)
+    return _mine(item, None)
+
+
+@router.patch(
+    "/offers/{offer_id}", response_model=MyOfferOut, summary="Edita o meu anúncio",
+)
+async def edit_offer(offer_id: str, body: OfferPatch, request: Request, user: User):
+    repo = _repository(request)
+    item = await _own(repo, offer_id, user.id)
+    if item.status not in ("ATIVA", "PAUSADA", "EM_TRIAGEM"):
+        raise ProblemError(409, "OFFER_INVALID_STATUS", "Esse anúncio não pode mais ser editado.")
+    if body.version is not None and body.version != int(item.updated_at.timestamp() * 1000):
+        raise ProblemError(
+            409, "OFFER_VERSION_CONFLICT",
+            "Alguém alterou esse anúncio. Recarregue antes de salvar.",
+        )
+    ensure_clean(body.title, "title", user.id)
+    ensure_clean(body.description, "description", user.id)
+    changes: dict = {}
+    if body.title is not None:
+        changes["titulo"] = body.title
+    if body.description is not None:
+        changes["descricao"] = body.description
+    if body.price_cents is not None:
+        changes["preco_centavos"] = body.price_cents
+    if body.operational_state is not None:
+        changes["operational_state"] = body.operational_state
+        changes["condicao"] = CONDITION_OF_STATE[body.operational_state]
+    updated = await repo.update(offer_id, changes) if changes else item
+    return _mine(updated, (await repo.activity([offer_id])).get(offer_id))
+
+
+@router.post(
+    "/media", status_code=status.HTTP_201_CREATED, response_model=MediaOut,
+    summary="Envia uma foto antes de o anúncio existir",
+    description="Vira WebP sem EXIF (ADR-11). Devolve o `mediaId` que `POST /offers` usa.",
+)
+async def upload_media(
+    request: Request, user: User, file: Annotated[UploadFile, File()],
+):
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise ProblemError(
+            413, "PAYLOAD_TOO_LARGE", "A foto passa de 10 MB. Tire outra com menos qualidade."
+        )
+    try:
+        webp, width, height, sha256_hex = sanitize_to_webp_no_exif(raw)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise ProblemError(422, "VALIDATION_ERROR", "O arquivo não é uma imagem válida.") from exc
+    media_id = str(uuid.uuid4())
+    name = f"{media_id}_{width}x{height}_{len(webp)}.webp"
+    photo = AnuncioPhotoItem(
+        id=media_id, storage_path=f"{OFFERS_BUCKET}/{user.id}/pending/{name}",
+        size_bytes=len(webp), width=width, height=height, format="WEBP", exif_stripped=True,
+        sha256_hash=sha256_hex,
+    )
+    saved = await _repository(request).stage_media(user.id, PhotoUpload(photo, webp))
+    return MediaOut(media_id=saved.id, url=saved.url or saved.storage_path)

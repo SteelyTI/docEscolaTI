@@ -167,7 +167,7 @@ def test_cancelar_tira_do_feed_e_nao_aparece_mais(s, vitrine):
 
     cancelado = s.post(f"/offers/{id_}/cancel", SELLER)
 
-    assert cancelado.status_code == 200 and cancelado.json()["status"] == "REMOVIDA"
+    assert cancelado.status_code == 200 and cancelado.json()["status"] == "CANCELADA"
     assert s.get(f"/offers/{id_}", BUYER).status_code == 404
     assert s.post(f"/offers/{id_}/cancel", SELLER).status_code == 404
 

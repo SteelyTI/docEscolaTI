@@ -764,6 +764,20 @@
         "title": "Body_upload_fotos_anuncio_api_v1_anuncios__anuncio_id__fotos_post",
         "type": "object"
       },
+      "Body_upload_media_api_v1_media_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_media_api_v1_media_post",
+        "type": "object"
+      },
       "CancelOrderIn": {
         "additionalProperties": false,
         "properties": {
@@ -2178,6 +2192,24 @@
         "title": "Me",
         "type": "object"
       },
+      "MediaOut": {
+        "properties": {
+          "mediaId": {
+            "title": "Mediaid",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mediaId",
+          "url"
+        ],
+        "title": "MediaOut",
+        "type": "object"
+      },
       "MeetupConfirmIn": {
         "additionalProperties": false,
         "properties": {
@@ -2896,6 +2928,291 @@
           "seller"
         ],
         "title": "OfferDetailOut",
+        "type": "object"
+      },
+      "OfferIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowsProposals": {
+            "default": true,
+            "title": "Allowsproposals",
+            "type": "boolean"
+          },
+          "category": {
+            "description": "Nome ou código da categoria",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "dataStatus": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datastatus"
+          },
+          "defectMediaIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Defectmediaids",
+            "type": "array"
+          },
+          "deliveryMethod": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliverymethod"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fieldOrigin": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fieldorigin"
+          },
+          "hazardousMaterial": {
+            "default": false,
+            "title": "Hazardousmaterial",
+            "type": "boolean"
+          },
+          "mediaIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Mediaids",
+            "type": "array"
+          },
+          "minPriceCents": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minpricecents"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "neighborhood": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ignorado: vale o endereço cadastrado (RB-06)",
+            "title": "Neighborhood"
+          },
+          "offerType": {
+            "default": "PECA",
+            "enum": [
+              "PECA",
+              "MAQUINA",
+              "LOTE"
+            ],
+            "title": "Offertype",
+            "type": "string"
+          },
+          "operationalState": {
+            "enum": [
+              "FUNCIONA",
+              "FUNCIONA_COM_DEFEITO",
+              "FUNCIONA_EM_PARTES",
+              "NAO_FUNCIONA_CONHECIDO",
+              "NAO_FUNCIONA_DESCONHECIDO"
+            ],
+            "title": "Operationalstate",
+            "type": "string"
+          },
+          "priceCents": {
+            "minimum": 0.0,
+            "title": "Pricecents",
+            "type": "integer"
+          },
+          "sellerDeclarationAccepted": {
+            "title": "Sellerdeclarationaccepted",
+            "type": "boolean"
+          },
+          "serialNumber": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialnumber"
+          },
+          "specs": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Specs",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 150,
+            "minLength": 3,
+            "title": "Title",
+            "type": "string"
+          },
+          "usageTime": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usagetime"
+          },
+          "usedScanner": {
+            "default": false,
+            "title": "Usedscanner",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "category",
+          "operationalState",
+          "priceCents",
+          "mediaIds",
+          "sellerDeclarationAccepted"
+        ],
+        "title": "OfferIn",
+        "type": "object"
+      },
+      "OfferPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "operationalState": {
+            "anyOf": [
+              {
+                "enum": [
+                  "FUNCIONA",
+                  "FUNCIONA_COM_DEFEITO",
+                  "FUNCIONA_EM_PARTES",
+                  "NAO_FUNCIONA_CONHECIDO",
+                  "NAO_FUNCIONA_DESCONHECIDO"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operationalstate"
+          },
+          "priceCents": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricecents"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`version` que o app leu; se mudou, 409 OFFER_VERSION_CONFLICT",
+            "title": "Version"
+          }
+        },
+        "title": "OfferPatch",
         "type": "object"
       },
       "OfferStatus": {
@@ -9995,6 +10312,120 @@
         ]
       }
     },
+    "/api/v1/media": {
+      "post": {
+        "description": "Vira WebP sem EXIF (ADR-11). Devolve o `mediaId` que `POST /offers` usa.",
+        "operationId": "upload_media_api_v1_media_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_media_api_v1_media_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Envia uma foto antes de o anúncio existir",
+        "tags": [
+          "anuncios-app"
+        ]
+      }
+    },
     "/api/v1/meetups/{meetup_id}": {
       "get": {
         "description": "Só o comprador e o vendedor do pedido. Serve a quem abre o encontro pelo chat, sem ter o pedido em mãos.",
@@ -10723,6 +11154,133 @@
         ]
       }
     },
+    "/api/v1/offers": {
+      "post": {
+        "description": "A localização vem do endereço aproximado cadastrado (`user_addresses`), nunca do corpo (RB-06). As fotos entram antes por `POST /media`. As checagens automáticas (dado pessoal, risco químico) rodam na hora e o anúncio já sai ativo.",
+        "operationId": "create_offer_api_v1_offers_post",
+        "parameters": [
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyOfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Publica um anúncio",
+        "tags": [
+          "anuncios-app"
+        ]
+      }
+    },
     "/api/v1/offers/feed": {
       "get": {
         "operationId": "feed_api_v1_offers_feed_get",
@@ -11366,6 +11924,128 @@
           }
         ],
         "summary": "Detalhe do anúncio",
+        "tags": [
+          "anuncios-app"
+        ]
+      },
+      "patch": {
+        "operationId": "edit_offer_api_v1_offers__offer_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offer_id",
+            "required": true,
+            "schema": {
+              "title": "Offer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyOfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edita o meu anúncio",
         "tags": [
           "anuncios-app"
         ]
