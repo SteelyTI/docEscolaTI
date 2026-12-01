@@ -9,6 +9,7 @@ export const TIPO_QR = 'steely-delivery+jwt'
 export const KID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/
 export const VALIDADE_MAXIMA = 24 * 60 * 60
 export const INTERVALO_BUSCA = 60 * 1000
+export const TEMPO_BUSCA = 5000
 
 export const MENSAGENS: any = {
   QR_FORMATO: 'Esse código não é um QR de entrega do Steely.',
@@ -101,19 +102,24 @@ async function carregarGuardadas(){
 
 async function buscarChaveNova(){
   const access = await lerAccess()
+  const controle = new AbortController()
+  const relogio = setTimeout(()=> controle.abort(), TEMPO_BUSCA)
   let res: any = null
   try{
-    res = await fetch(URL_API + '/qr/public-key', {headers: access ? {Authorization: 'Bearer ' + access} : {}})
-  }catch(e){
-    if(ehErroDeRede(e)) return
+    res = await fetch(URL_API + '/qr/public-key', {headers: access ? {Authorization: 'Bearer ' + access} : {}, signal: controle.signal})
+  }catch(e: any){
+    if(ehErroDeRede(e) || (e && e.name == 'AbortError')) return false
     throw e
+  }finally{
+    clearTimeout(relogio)
   }
   const dados = await res.json().catch(()=> ({}))
-  if(!res.ok || !dados.publicKey) return
+  if(!res.ok || !dados.publicKey) return true
   const kid = dados.keyId
-  if(!kid || !KID_VALIDO.test(kid) || chaves[kid]) return
+  if(!kid || !KID_VALIDO.test(kid) || chaves[kid]) return true
   await salvarChavePublica(dados.publicKey, kid)
   chaves[kid] = deBase64(dados.publicKey)
+  return true
 }
 
 export async function pegarChave(kid: string){
@@ -123,7 +129,8 @@ export async function pegarChave(kid: string){
   if(!KID_VALIDO.test(kid)) throw erroQr('QR_KEY_UNKNOWN')
   if(ultimaBusca && Date.now() - ultimaBusca < INTERVALO_BUSCA) throw erroQr('QR_KEY_UNKNOWN')
   ultimaBusca = Date.now()
-  await buscarChaveNova()
+  const chegou = await buscarChaveNova()
+  if(!chegou) ultimaBusca = 0
   if(chaves[kid]) return chaves[kid]
   throw erroQr('QR_KEY_UNKNOWN')
 }
