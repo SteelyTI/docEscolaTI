@@ -24,6 +24,7 @@ from app.repositories.listings import InMemoryListingRepository, ListingReposito
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
 from app.repositories.notifications import PostgresNotificationRepository
+from app.repositories.ong import PostgresOngRepository
 from app.repositories.profiles import PostgresProfileDirectory
 from app.repositories.proposals import PostgresProposalRepository
 from app.security.turnstile import (
@@ -94,6 +95,7 @@ def create_app(
         app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
         app.state.services.notifications.repository = PostgresNotificationRepository(pool)
         app.state.services.esg.repository = PostgresEsgRepository(pool)
+        app.state.services.ong.repository = PostgresOngRepository(pool)
         app.state.services.proposals.repository = PostgresProposalRepository(pool)
         app.state.services.proposals.expire_on_request = False
         services = app.state.services

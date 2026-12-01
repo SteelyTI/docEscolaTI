@@ -1,24 +1,29 @@
 """Impacto ESG (tela 050) e pedidos de ONG (tela 051).
 
-ESG e ecopontos leem o repositório (memória ou Postgres, ver `repositories/esg.py`). Os pedidos
-de ONG e as doações ainda ficam em memória: o banco não tem tabela de pedidos nem a coluna
-`request_id` em `public.ong_donations` (migration 0005). Doação só conta no ESG quando a entrega
-for confirmada por QR, o que ainda não existe para ONG, e o descarte em ecoponto não tem
-registro: por isso essas origens ficam zeradas.
+ESG e ecopontos leem `repositories/esg.py`; pedidos e doações de ONG, `repositories/ong.py`
+(memória sem `DATABASE_URL`, Postgres com ele). Doação só conta no ESG quando a entrega for
+confirmada, e o descarte em ecoponto não tem registro: por isso essas origens ficam zeradas.
 """
 
-from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
 from app.core.errors import ProblemError
-from app.domain.models import Offer, OfferStatus
 from app.repositories.esg import (
     CATEGORY_LABELS,
     Ecoponto,
     EsgRepository,
     InMemoryEsgRepository,
     slug_of_title,
+)
+from app.repositories.ong import (
+    DONATABLE,
+    InMemoryOngRepository,
+    OfferRef,
+    OngDonation,
+    OngRepository,
+    OngRequest,
+    canonical_category,
 )
 from app.services.base import Context
 from app.services.content_moderation import ensure_clean
@@ -47,51 +52,6 @@ def _shift(month: str, delta: int) -> str:
     year, mon = int(month[:4]), int(month[5:])
     index = year * 12 + (mon - 1) + delta
     return f"{index // 12:04d}-{index % 12 + 1:02d}"
-
-
-@dataclass
-class OngRequest:
-    id: str
-    seq: int
-    ong: dict[str, Any]
-    title: str
-    categories: list[str]
-    requirement: str
-    received: int
-    goal: int
-    open_until: str
-    days_on_board: int
-    status: str = "ABERTO"
-
-
-@dataclass
-class OngDonation:
-    id: str
-    request_id: str
-    offer_id: str
-    donor_id: str
-    message: str | None
-    created_at: datetime
-    status: str = "AGUARDANDO_ENTREGA"
-    coins_earned: int = 15
-
-
-def _seed_requests() -> dict[str, OngRequest]:
-    def ong(id_: str, name: str, km: float) -> dict[str, Any]:
-        return {"id": id_, "name": name, "verified": True, "distance_km": km}
-
-    rows = [
-        OngRequest("r1", 3, ong("o1", "Instituto Bits do Bem", 4.2),
-                   "Computadores para o laboratório de robótica",
-                   ["Placa de vídeo", "Memória RAM"], "Mín. 2 GB", 3, 8, "2027-01-15", 60),
-        OngRequest("r2", 2, ong("o2", "Escola Comunitária Nova Era", 6.8),
-                   "Montar 4 computadores para a sala de informática",
-                   ["Processador", "Placa-mãe", "Fonte"], "Funcionando", 5, 12, "2027-02-10", 60),
-        OngRequest("r3", 1, ong("o3", "Associação Recomeço Digital", 9.1),
-                   "Gabinetes para cursos de manutenção",
-                   ["Gabinete"], "Pode ter defeito", 1, 5, "2026-12-20", 30),
-    ]
-    return {r.id: r for r in rows}
 
 
 class EsgService:
@@ -163,65 +123,69 @@ class EsgService:
 
 
 class OngService:
-    def __init__(self, ctx: Context) -> None:
+    def __init__(self, ctx: Context, repository: OngRepository | None = None) -> None:
         self.ctx = ctx
-        self.requests = _seed_requests()
-        self.donations: dict[str, OngDonation] = {}
-        self._donated: set[str] = set()
+        self.repository: OngRepository = repository or InMemoryOngRepository(
+            ctx.store, ctx.now().date()
+        )
 
-    def list_open(self) -> list[OngRequest]:
-        return [r for r in self.requests.values() if r.status == "ABERTO"]
+    def today(self) -> date:
+        return self.ctx.now().astimezone(UTC).date()
 
-    def get(self, request_id: str) -> OngRequest:
-        found = self.requests.get(request_id)
+    async def list_open(self) -> list[OngRequest]:
+        return await self.repository.list_open(self.today())
+
+    async def get(self, request_id: str) -> OngRequest:
+        found = await self.repository.get(request_id)
         if found is None:
             raise ProblemError(404, "REQUEST_NOT_FOUND", "Esse pedido saiu do mural.")
         return found
 
-    @staticmethod
-    def _compatible(request: OngRequest, offer: Offer) -> bool:
-        return category_of(offer.title) in request.categories
+    async def compatible_items(self, request: OngRequest, user_id: str) -> list[OfferRef]:
+        return [o for o in await self.repository.my_offers(user_id) if request.wants(o.slug)]
 
-    def _available(self, offer: Offer) -> bool:
-        return offer.status in (OfferStatus.ATIVA, OfferStatus.PAUSADA) and (
-            offer.id not in self._donated
-        )
+    async def confirm_delivery(self, donation_id: str, user_id: str, key: str) -> int:
+        """Só a ONG destinatária verificada ou um moderador/admin confirmam; nunca o doador.
 
-    def compatible_items(self, request: OngRequest, user_id: str) -> list[Offer]:
-        return [
-            o for o in self.ctx.store.offers.values()
-            if o.seller_id == user_id and self._available(o) and self._compatible(request, o)
-        ]
+        O ecoponto não confirma: não tem conta no Steely. A função do banco confia no
+        `p_confirmed_by` que recebe, então a checagem é feita aqui.
+        """
+        role = await self.repository.who_may_confirm(donation_id, user_id)
+        if role == "DONOR":
+            raise ProblemError(
+                403, "FORBIDDEN", "Quem doou não pode confirmar a própria entrega."
+            )
+        if role == "NONE":
+            raise ProblemError(
+                403, "FORBIDDEN",
+                "Só a ONG destinatária ou a moderação podem confirmar a entrega.",
+            )
+        return await self.repository.confirm_delivery(donation_id, user_id, key)
 
-    def donate(
-        self, request_id: str, user_id: str, offer_id: str, message: str | None
+    async def donate(
+        self, request_id: str, user_id: str, offer_id: str, message: str | None, key: str
     ) -> OngDonation:
-        request = self.get(request_id)
-        if request.status != "ABERTO" or request.received >= request.goal:
+        request = await self.get(request_id)
+        if not request.accepts(self.today()):
             raise ProblemError(
                 409, "REQUEST_FULFILLED",
                 "Essa ONG já recebeu tudo o que pediu. Veja outros pedidos no mural.",
             )
-        offer = self.ctx.store.offers.get(offer_id)
+        offer = await self.repository.get_offer(offer_id)
         if offer is None or offer.seller_id != user_id:  # não revela anúncio de outra pessoa
             raise ProblemError(404, "OFFER_NOT_FOUND", "Anúncio não encontrado.")
-        if not self._available(offer):
+        if offer.status not in DONATABLE or offer.taken:
             raise ProblemError(
                 409, "ITEM_NOT_AVAILABLE", "Esse item já foi doado, vendido ou removido."
             )
-        if not self._compatible(request, offer):
+        if not request.wants(offer.slug):
             raise ProblemError(
                 422, "ITEM_NOT_COMPATIBLE",
-                "Essa ONG pediu " + ", ".join(request.categories) + ".",
+                "Essa ONG pediu " + ", ".join(canonical_category(c) for c in request.categories)
+                + ".",
             )
         ensure_clean(message, "message", user_id)
-
-        store = self.ctx.store
-        donation = OngDonation(
-            id=store.new_id(), request_id=request.id, offer_id=offer.id, donor_id=user_id,
-            message=message or None, created_at=self.ctx.now(),
+        now = self.ctx.now()
+        return await self.repository.create_donation(
+            request, offer, user_id, message or None, key, now, self.today()
         )
-        self.donations[donation.id] = donation
-        self._donated.add(offer.id)
-        request.received += 1
-        return donation

@@ -6,7 +6,7 @@ Tabelas: `public.esg_lca_factors`, `public.ecopontos` (migration 0005), `escrow.
 
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol
 
@@ -79,6 +79,9 @@ class Ecoponto:
     longitude: float
     opening_hours: str | None
     contact_info: str | None
+    ecoponto_type: str = "ECOPONTO"
+    mail_in: bool = False
+    preparation: list[str] = field(default_factory=list)
 
 
 class EsgRepository(Protocol):
@@ -182,8 +185,8 @@ class PostgresEsgRepository:
     async def ecopontos(self, city: str | None, state: str | None) -> list[Ecoponto]:
         rows = await self.pool.fetch(
             "SELECT id, name, responsible_entity, accepted_materials, address, city,"
-            " state::text AS state, latitude, longitude, opening_hours, contact_info"
-            "  FROM public.ecopontos WHERE is_active"
+            " state::text AS state, latitude, longitude, opening_hours, contact_info,"
+            " ecoponto_type, mail_in, preparation FROM public.ecopontos WHERE is_active"
             "   AND ($1::text IS NULL OR lower(city) = lower($1))"
             "   AND ($2::text IS NULL OR upper(state::text) = upper($2))"
             " ORDER BY city, name",
@@ -194,7 +197,8 @@ class PostgresEsgRepository:
             Ecoponto(
                 str(r["id"]), r["name"], r["responsible_entity"], list(r["accepted_materials"]),
                 r["address"], r["city"], r["state"], float(r["latitude"]),
-                float(r["longitude"]), r["opening_hours"], r["contact_info"],
+                float(r["longitude"]), r["opening_hours"], r["contact_info"], r["ecoponto_type"],
+                r["mail_in"], list(r["preparation"]),
             )
             for r in rows
         ]

@@ -1483,6 +1483,30 @@
         "title": "DecisionIn",
         "type": "object"
       },
+      "DeliveryConfirmedOut": {
+        "properties": {
+          "coinsAwarded": {
+            "description": "Moedas creditadas ao doador agora; 0 se já estava entregue",
+            "title": "Coinsawarded",
+            "type": "integer"
+          },
+          "donationId": {
+            "title": "Donationid",
+            "type": "string"
+          },
+          "status": {
+            "default": "ENTREGUE",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "donationId",
+          "coinsAwarded"
+        ],
+        "title": "DeliveryConfirmedOut",
+        "type": "object"
+      },
       "DeliveryIn": {
         "additionalProperties": false,
         "properties": {
@@ -1780,7 +1804,13 @@
       "DonationOut": {
         "properties": {
           "coinsEarned": {
+            "description": "Moedas já creditadas: 0 até a entrega ser confirmada",
             "title": "Coinsearned",
+            "type": "integer"
+          },
+          "coinsOnDelivery": {
+            "description": "Moedas que entram quando a entrega for confirmada",
+            "title": "Coinsondelivery",
             "type": "integer"
           },
           "createdAt": {
@@ -1796,6 +1826,10 @@
             "title": "Offerid",
             "type": "string"
           },
+          "protocolCode": {
+            "title": "Protocolcode",
+            "type": "string"
+          },
           "requestId": {
             "title": "Requestid",
             "type": "string"
@@ -1809,8 +1843,10 @@
           "id",
           "requestId",
           "offerId",
+          "protocolCode",
           "status",
           "coinsEarned",
+          "coinsOnDelivery",
           "createdAt"
         ],
         "title": "DonationOut",
@@ -1844,6 +1880,10 @@
             ],
             "title": "Contactinfo"
           },
+          "ecopontoType": {
+            "title": "Ecopontotype",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1855,6 +1895,10 @@
           "longitude": {
             "title": "Longitude",
             "type": "number"
+          },
+          "mailIn": {
+            "title": "Mailin",
+            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -1870,6 +1914,13 @@
               }
             ],
             "title": "Openinghours"
+          },
+          "preparation": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preparation",
+            "type": "array"
           },
           "responsibleEntity": {
             "title": "Responsibleentity",
@@ -1889,7 +1940,10 @@
           "city",
           "state",
           "latitude",
-          "longitude"
+          "longitude",
+          "ecopontoType",
+          "mailIn",
+          "preparation"
         ],
         "title": "EcopontoOut",
         "type": "object"
@@ -2871,8 +2925,16 @@
       "OngOut": {
         "properties": {
           "distanceKm": {
-            "title": "Distancekm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sem a localização de quem consulta o servidor não calcula: vem nulo",
+            "title": "Distancekm"
           },
           "id": {
             "title": "Id",
@@ -2890,8 +2952,7 @@
         "required": [
           "id",
           "name",
-          "verified",
-          "distanceKm"
+          "verified"
         ],
         "title": "OngOut",
         "type": "object"
@@ -11139,6 +11200,132 @@
         "summary": "Enviar proposta",
         "tags": [
           "propostas"
+        ]
+      }
+    },
+    "/api/v1/ong/donations/{donation_id}/confirm-delivery": {
+      "post": {
+        "description": "Só a ONG destinatária verificada ou um moderador/admin. O doador não confirma a própria entrega e o ecoponto não confirma (não tem conta). Confirmar de novo não paga de novo.",
+        "operationId": "confirm_delivery_api_v1_ong_donations__donation_id__confirm_delivery_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "donation_id",
+            "required": true,
+            "schema": {
+              "title": "Donation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryConfirmedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirma a entrega da doação e credita as moedas ao doador",
+        "tags": [
+          "ong"
         ]
       }
     },
