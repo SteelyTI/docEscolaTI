@@ -21,6 +21,11 @@ const IMAGENS = [
 
 const CODIGO = '4815'
 
+function duracao(segundos: number){
+  if(segundos % 60 == 0) return (segundos / 60) + ' min'
+  return segundos + ' s'
+}
+
 function novaChave(){
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c)=>{
     const r = Math.random() * 16 | 0
@@ -412,7 +417,7 @@ export default function Leilao(){
         {!encerrado && sniping.enabled ? (
           <View style={styles.aviso}>
             <Ionicons name="timer-outline" size={16} color={cores.cinza}/>
-            <Text style={[styles.caption, {flex:1}]}>Lance nos últimos {sniping.windowSeconds} s prorroga o fim em +{Math.round(sniping.extensionSeconds / 60)} min.{leilao.extensions > 0 ? ' Já foi prorrogado ' + (leilao.extensions == 1 ? '1 vez.' : leilao.extensions + ' vezes.') : ''}</Text>
+            <Text style={[styles.caption, {flex:1}]}>Lance nos últimos {duracao(sniping.windowSeconds)} prorroga o fim em +{duracao(sniping.extensionSeconds)}{sniping.maxExtensions ? ', até ' + sniping.maxExtensions + ' vezes' : ''}.{leilao.extensions > 0 ? ' Já foi prorrogado ' + (leilao.extensions == 1 ? '1 vez.' : leilao.extensions + ' vezes.') : ''}</Text>
           </View>
         ) : null}
 
