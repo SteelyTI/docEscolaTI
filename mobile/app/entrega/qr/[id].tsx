@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import QRCode from 'react-native-qrcode-svg'
+import { usePreventScreenCapture } from 'expo-screen-capture'
+import { useKeepAwake } from 'expo-keep-awake'
 import { buscarMeuQr } from '../../../src/entrega'
 import { cores, fontes } from '../../../src/cores'
 
@@ -47,6 +49,8 @@ function Contagem({expiraEm, valeDe, aoExpirar}: any){
 }
 
 export default function MeuQr(){
+  usePreventScreenCapture()
+  useKeepAwake()
   const router = useRouter()
   const params = useLocalSearchParams()
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) || ''

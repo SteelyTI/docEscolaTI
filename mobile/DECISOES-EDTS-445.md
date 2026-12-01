@@ -19,7 +19,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 | Tela | Onde | O que faz |
 |---|---|---|
 | Entrada da entrega | `app/entrega/[id].tsx` | Busca o pedido (espera até 5 s) e manda o comprador para o QR e o vendedor para o scanner. Sem internet, abre o QR guardado; se não tiver, deixa escolher. |
-| QR do comprador | `app/entrega/qr/[id].tsx` | Mostra o QR assinado com a janela do encontro ("Vale das 18:00 às 20:00" antes de abrir, depois a contagem) e pede outro sozinho quando vence (com internet). Guarda o último QR no aparelho para abrir sem sinal. Mostra o token presencial de 6 números e os avisos de brilho e de não mandar print. |
+| QR do comprador | `app/entrega/qr/[id].tsx` | Mostra o QR assinado com a janela do encontro ("Vale das 18:00 às 20:00" antes de abrir, depois a contagem) e pede outro sozinho quando vence (com internet). Guarda o último QR no aparelho para abrir sem sinal. Mostra o token presencial de 6 números e os avisos de brilho e de não mandar print. Bloqueia print e gravação da tela (`expo-screen-capture`) e não deixa a tela apagar enquanto está aberta (`expo-keep-awake`). |
 | 020 Scanner | `app/entrega/scanner/[id].tsx` | Câmera lendo só QR, conferência da assinatura offline e tempo da conferência em ms. Tem campo para colar o código e, no mock, um botão que gera um QR de teste do comprador. O chip "Etiqueta / Serial IA" leva para a câmera do anúncio. |
 | 026 Confirmar entrega | `app/entrega/confirmar/[id].tsx` | Vistoria com dois itens obrigatórios (número de série confere e peça testada), confirmação pelo QR lido ou pelo token presencial, estado da fila offline e botão "Enviar agora". |
 | 028 Checkout | `app/checkout/[id].tsx` | Sai do botão "Comprar" dos detalhes do anúncio. PIX, saldo da carteira ou cartão simulado em até 10x, abatimento com moedas ESG e total. Pagamento simulado. O botão "Finalizar pagamento" tinha `flex:1` dentro do rodapé em coluna e ficava com altura 0; foi corrigido. |
@@ -117,11 +117,10 @@ Só registrado aqui, nada foi decidido pelo grupo.
 | Chave pública | ADR-24: uma chave em `STEELY_ED25519_PUB`. | Mesmo nome, mas guardando um mapa por `kid` para a rotação. |
 | Chave do QR no login do mock | Mock da EDTS-415: o login mandava uma chave de exemplo só com zeros (`'A'.repeat(43) + '='`), sem `qrKeyId`. | O login do mock agora manda a chave pública real do `mockEntrega` com o `qrKeyId` do mock (16 hex, como no backend). Quem tem a chave antiga guardada precisa sair e entrar de novo (veja "Como testar"). |
 | Banco local | ADR-23: WatermelonDB. | `expo-sqlite`, já explicado em [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md). A fila e o `qr_lidos` estão nele. Depois do rebase em cima da EDTS-416, a migração junta as colunas das duas tasks e o banco fica no `PRAGMA user_version` 3, conferindo coluna por coluna, para funcionar em aparelho que já tinha a versão 1 (416) ou a 2 (445). |
+| Tempo limite da API | Auditoria ECC de 01/12: o `chamar` do `src/api.ts` não tinha limite de tempo. | Toda chamada pelo `chamar` desiste em 15 s (`TEMPO_LIMITE`) e cai no mesmo caminho de "sem conexão". A entrada da entrega (5 s) e o envio da fila no logout (3 s) continuam com o limite menor deles. |
 
 ## O que ficou de fora
 
-- `expo-screen-capture` e `expo-keep-awake` na tela do QR. Por enquanto só tem o aviso de não mandar print, e a tela pode apagar durante o encontro.
-- Timeout global no `api.ts`. Só a entrada da entrega (5 s) e o envio da fila no logout (3 s) têm limite de tempo.
 - Campo `escrowStatus` (`RESERVADO` ou `EM_CUSTODIA`) no mock de pedidos. A 031 já lê esse campo se vier, mas hoje a UI decide pelo `status`.
 - Resposta do vendedor à garantia e defesa na disputa dentro do app. No mock só dá para simular pelos helpers `responderGarantia` e `vencerPrazoGarantia`.
 - Escalar a disputa para o nível 2 (ADR-06) e o laudo do Técnico Parceiro, que hoje é só um pedido marcado.
