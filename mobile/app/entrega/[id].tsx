@@ -23,6 +23,8 @@ export default function Entrega(){
   const sessao = useSessao()
   const params = useLocalSearchParams()
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) || ''
+  const usuario = sessao ? sessao.usuario : null
+  const eu = usuario ? usuario.id : ''
 
   const [erro, setErro] = useState('')
   const [escolher, setEscolher] = useState(false)
@@ -47,7 +49,10 @@ export default function Entrega(){
         setErro('Esse pedido não está esperando entrega.')
         return
       }
-      router.replace(meuPapel(dados, sessao && sessao.usuario) == 'SELLER' ? '/entrega/scanner/' + id : '/entrega/qr/' + id)
+      const papel = meuPapel(dados, usuario)
+      if(papel == 'SELLER') router.replace('/entrega/scanner/' + id)
+      else if(papel == 'BUYER') router.replace('/entrega/qr/' + id)
+      else setErro('Não deu para saber se você é o comprador ou o vendedor deste pedido.')
     }catch(e){
       const guardado = await lerInfo('qr:' + id).catch(()=> null)
       if(!montado.current) return
@@ -58,9 +63,9 @@ export default function Entrega(){
 
   useEffect(()=>{
     montado.current = true
-    decidir()
+    if(eu) decidir()
     return ()=>{ montado.current = false }
-  },[id])
+  },[id, eu])
 
   return (
     <View style={styles.container}>

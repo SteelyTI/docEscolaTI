@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications'
 import Notificacoes from '../app/notificacoes'
 import Inicio from '../app/(abas)/inicio'
 import { resetarMock } from '../src/mock'
-import { pegarAparelhos } from '../src/mockAvisos'
+import { pegarAparelhos, pegarAvisos } from '../src/mockAvisos'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { rotaValida, rotaDoAviso, abrirAviso, registrarAparelho, esquecerAparelho, ligarAvisos, semPushPorque } from '../src/notificacoes'
@@ -94,12 +94,17 @@ it('abre o pedido e o anuncio pela referencia da notificacao', async ()=>{
 })
 
 it('notificacao sem referencia marca como lida e nao sai da tela', async ()=>{
+  pegarAvisos().find((n: any)=> n.id == 'n6').readAt = null
+  const espiao = jest.spyOn(globalThis, 'fetch')
   await render(<Notificacoes/>)
   await screen.findByText('Nova proposta recebida')
   await fireEvent.press(screen.getByRole('tab', {name: 'Conta'}))
-  await fireEvent.press(await screen.findByRole('button', {name: /^Novo acesso à sua conta/}))
+  await fireEvent.press(await screen.findByRole('button', {name: /^Não lida\. Novo acesso à sua conta/}))
   expect(screen.getByRole('button', {name: /^Novo acesso à sua conta/})).toBeTruthy()
   expect(mockPush).not.toHaveBeenCalled()
+  await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/notifications/n6/read') && c[1] && c[1].method == 'POST')).toBe(true))
+  await waitFor(()=> expect(pegarAvisos().find((n: any)=> n.id == 'n6').readAt).toBeTruthy())
+  espiao.mockRestore()
 })
 
 it('calcula a tela pelo referenceType e pelo referenceId do backend', ()=>{

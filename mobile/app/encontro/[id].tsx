@@ -36,6 +36,7 @@ export default function Encontro(){
   const pedidoId = Array.isArray(params.pedido) ? params.pedido[0] : params.pedido
   const sessao: any = useSessao()
   const usuario = sessao ? sessao.usuario : null
+  const eu = usuario ? usuario.id : ''
 
   const [encontro, setEncontro] = useState<any>(null)
   const [destino, setDestino] = useState<any>(null)
@@ -117,6 +118,17 @@ export default function Encontro(){
     return {res: res, dados: dados}
   }
 
+  async function procurarNosPedidos(){
+    for(const papel of ['VENDEDOR', 'COMPRADOR']){
+      const res = await chamar('/orders?role=' + papel + '&status=AWAITING_MEETUP&limit=100')
+      const dados = await lerResposta(res)
+      if(!res.ok) continue
+      const achado = (dados.data || []).find((p: any)=> p.meetup && p.meetup.id == id)
+      if(achado) return achado
+    }
+    return null
+  }
+
   async function buscarEncontro(){
     if(pedidoId){
       const r = await lerPedido(pedidoId)
@@ -127,6 +139,11 @@ export default function Encontro(){
     }
     const res = await chamar('/meetups/' + id)
     const dados = await lerResposta(res)
+    if(res.status == 404){
+      const achado = await procurarNosPedidos()
+      if(!achado) return {erro: 'Encontro não encontrado.'}
+      return {encontro: montarEncontro(achado.meetup, achado, usuario)}
+    }
     if(!res.ok) return {erro: dados.detail || 'Não deu para abrir o encontro.'}
     let pedido: any = null
     try{
@@ -138,7 +155,9 @@ export default function Encontro(){
   }
 
   async function guardar(m: any){
-    if(statusEncontro(m).ativo) await salvarEncontro(m).catch(()=>{})
+    if(statusEncontro(m).ativo){
+      if(m.role) await salvarEncontro(m).catch(()=>{})
+    }
     else await esquecerEncontro(m.id).catch(()=>{})
   }
 
@@ -206,7 +225,7 @@ export default function Encontro(){
 
   useEffect(()=>{
     abrir()
-  },[id, pedidoId])
+  },[id, pedidoId, eu])
 
   function trocarModo(novo: string){
     if(novo == modo || calculando || !encontro || !origem || offline) return
@@ -264,8 +283,9 @@ export default function Encontro(){
       const dados = await lerResposta(res)
       if(!montado.current) return
       if(res.ok){
-        await salvarEncontro(atualizar(dados)).catch(()=>{})
-        setOk('Check-in feito. Avisamos ' + (encontro.role == 'SELLER' ? 'o comprador.' : 'o vendedor.'))
+        const novo = atualizar(dados)
+        if(novo.role) await salvarEncontro(novo).catch(()=>{})
+        setOk('Check-in feito. Avisamos ' + (encontro.role == 'SELLER' ? 'o comprador.' : encontro.role == 'BUYER' ? 'o vendedor.' : 'a outra parte.'))
       }else{
         setAviso(dados.detail || 'Não deu para fazer o check-in.')
       }
@@ -291,7 +311,8 @@ export default function Encontro(){
       const dados = await lerResposta(res)
       if(!montado.current) return
       if(res.ok){
-        await salvarEncontro(atualizar(dados)).catch(()=>{})
+        const novo = atualizar(dados)
+        if(novo.role) await salvarEncontro(novo).catch(()=>{})
         setOk('Encontro confirmado. Avisamos o comprador.')
       }else{
         setAviso(AVISOS_ENCONTRO[dados.code] || dados.detail || 'Não deu para confirmar.')
@@ -300,6 +321,18 @@ export default function Encontro(){
       if(montado.current) setAviso('Sem conexão. A confirmação precisa de internet.')
     }
     if(montado.current) setEnviando(false)
+  }
+
+  async function jaCancelado(){
+    try{
+      const r = await lerPedido(encontro.orderId)
+      const m = r.res.ok ? r.dados.meetup : null
+      if(!montado.current || !m || m.id != encontro.id || m.status != 'CANCELADO') return false
+      atualizar(m)
+      return true
+    }catch(e){
+      return false
+    }
   }
 
   async function cancelar(){
@@ -317,9 +350,14 @@ export default function Encontro(){
         setRota(null)
         setCancelando(false)
         chaveCancelar.current = ''
+      }else if(res.status == 409 && await jaCancelado()){
+        await esquecerEncontro(encontro.id).catch(()=>{})
+        setRota(null)
+        setCancelando(false)
+        chaveCancelar.current = ''
       }else{
         if(res.status < 500) chaveCancelar.current = ''
-        setAviso(AVISOS_ENCONTRO[dados.code] || dados.detail || 'Não deu para cancelar.')
+        if(montado.current) setAviso(AVISOS_ENCONTRO[dados.code] || dados.detail || 'Não deu para cancelar.')
       }
     }catch(e){
       if(montado.current) setAviso('Sem conexão. O cancelamento precisa de internet.')
@@ -363,11 +401,12 @@ export default function Encontro(){
   const situacao = statusEncontro(encontro, agora)
   const tolerancia = encontro.toleranceMinutes || TOLERANCIA_MINUTOS
   const souVendedor = encontro.role == 'SELLER'
-  const outro = encontro.counterpartName || (souVendedor ? 'o comprador' : 'o vendedor')
+  const souComprador = encontro.role == 'BUYER'
+  const outro = encontro.counterpartName || (souVendedor ? 'o comprador' : souComprador ? 'o vendedor' : 'a outra parte')
   const pendente = situacao.chave == 'PENDENTE'
   const checkIns = encontro.checkIns || {}
-  const jaCheguei = checkIns[souVendedor ? 'seller' : 'buyer']
-  const outroChegou = checkIns[souVendedor ? 'buyer' : 'seller']
+  const jaCheguei = souVendedor ? checkIns.seller : souComprador ? checkIns.buyer : null
+  const outroChegou = souVendedor ? checkIns.buyer : souComprador ? checkIns.seller : null
   const linhaRota = rota && rota.polyline ? rota.polyline.map((p: any)=> ({latitude: p.lat, longitude: p.lng})) : []
   const corTag = situacao.ativo || situacao.chave == 'CONCLUIDO' ? cores.verde : cores.vermelho
   const quando = diaCurto(encontro.scheduledAt) + ', ' + horaCurta(encontro.scheduledAt)
@@ -416,7 +455,7 @@ export default function Encontro(){
           {encontro.notes ? <Text style={styles.small}>Observação: <Text style={{color:cores.branco}}>{encontro.notes}</Text></Text> : null}
         </View>
 
-        {pendente && !souVendedor ? (
+        {pendente && souComprador ? (
           <View style={styles.info}>
             <Ionicons name="hourglass-outline" size={16} color={cores.verde}/>
             <Text style={[styles.small, {flex:1}]} accessibilityLiveRegion="polite">Aguardando {outro} confirmar até {prazo}. O QR Code da entrega só sai depois da confirmação.</Text>
@@ -515,7 +554,7 @@ export default function Encontro(){
           ))}
         </View>
 
-        {(situacao.chave == 'CANCELADO' || situacao.chave == 'EXPIRADO') && !souVendedor ? (
+        {(situacao.chave == 'CANCELADO' || situacao.chave == 'EXPIRADO') && souComprador ? (
           <TouchableOpacity style={styles.botaoprincipal} onPress={()=> router.push('/encontro/agendar/' + encontro.orderId)} accessibilityRole="button" accessibilityLabel="Reagendar">
             <Text style={styles.textoprincipal}>Reagendar</Text>
           </TouchableOpacity>
@@ -548,8 +587,8 @@ export default function Encontro(){
 
       {situacao.confirmado && !situacao.podeChegar && !jaCheguei ? <Text style={styles.dica}>O check-in libera {tolerancia} min antes do horário.</Text> : null}
       <View style={styles.rodape}>
-        {encontro.chatId ? (
-          <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push('/conversa/' + encontro.chatId)} accessibilityRole="button" accessibilityLabel="Abrir chat">
+        {encontro.chatId || (souComprador && encontro.offerId) ? (
+          <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push(encontro.chatId ? '/conversa/' + encontro.chatId : '/conversa/nova?anuncio=' + encontro.offerId)} accessibilityRole="button" accessibilityLabel="Abrir chat">
             <Ionicons name="chatbubble-outline" size={18} color={cores.branco}/>
             <Text style={styles.textosecundario}>Chat</Text>
           </TouchableOpacity>

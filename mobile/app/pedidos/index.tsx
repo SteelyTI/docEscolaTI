@@ -31,11 +31,11 @@ const ENCERRADAS = ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA']
 async function buscarDisputas(){
   try{
     const res = await chamar('/disputes')
-    if(!res.ok) return []
+    if(!res.ok) return null
     const dados = await lerResposta(res)
     return (dados.data || []).filter((d: any)=> ENCERRADAS.indexOf(d.status) < 0)
   }catch(e){
-    return []
+    return null
   }
 }
 
@@ -59,6 +59,7 @@ export default function Pedidos(){
 
   const [pedidos, setPedidos] = useState<any[]>([])
   const [disputas, setDisputas] = useState<any[]>([])
+  const [erroDisputas, setErroDisputas] = useState(false)
   const [papel, setPapel] = useState(0)
   const [filtro, setFiltro] = useState(0)
   const [busca, setBusca] = useState('')
@@ -95,7 +96,8 @@ export default function Pedidos(){
       if(res.ok){
         const abertas = await buscarDisputas()
         if(minha != versao.current) return
-        setDisputas(abertas)
+        setDisputas(abertas || [])
+        setErroDisputas(!abertas)
         setPedidos(dados.data || [])
         setCursor(dados.meta && dados.meta.hasMore ? dados.meta.nextCursor : null)
       }else{
@@ -160,7 +162,7 @@ export default function Pedidos(){
     const lista: any[] = [{texto: 'Ver detalhes', rota: '/pedidos/' + p.id}]
     if(p.status == 'AWAITING_MEETUP' && comprador) lista.push({texto: 'Meu QR de entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id, cheio: true})
     if(p.status == 'AWAITING_MEETUP' && !comprador) lista.push({texto: 'Validar entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id, cheio: true})
-    if(p.status == 'IN_CUSTODY' && comprador && !disputa) lista.push({texto: 'Solicitar garantia', icone: 'shield-outline', rota: '/garantia/' + p.id, cheio: true})
+    if(p.status == 'IN_CUSTODY' && comprador && !disputa && !erroDisputas) lista.push({texto: 'Solicitar garantia', icone: 'shield-outline', rota: '/garantia/' + p.id, cheio: true})
     if(disputa) lista.push({texto: 'Ver disputa', icone: 'warning-outline', rota: '/disputa/' + disputa.id, cheio: true})
     if(p.status == 'COMPLETED' && comprador) lista.push({texto: 'Avaliar compra', emBreve: true})
     return lista
@@ -223,6 +225,7 @@ export default function Pedidos(){
       </View>
 
       {aviso ? <Text style={styles.aviso} accessibilityLiveRegion="polite">{aviso}</Text> : null}
+      {erroDisputas && !carregando && !erro ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Não deu para conferir se há disputa.</Text> : null}
 
       {carregando ? (
         <ActivityIndicator color={cores.verde} style={{marginTop:40}}/>
@@ -270,7 +273,7 @@ export default function Pedidos(){
                     <Text style={styles.titulo} numberOfLines={1}>{item.offerTitle}</Text>
                     <Text style={styles.caption} numberOfLines={1}>{lugar(item)} · <Text style={{color: item.status == 'AWAITING_MEETUP' ? cores.verde : cores.branco}}>R$ {reais(item.amountCents)}</Text></Text>
                     {item.status == 'AWAITING_MEETUP' ? <Text style={styles.caption} numberOfLines={1}>Valor reservado · entra em custódia na entrega</Text> : null}
-                    {item.status == 'IN_CUSTODY' && !disputa && item.escrow && item.escrow.custodyReleasesAt ? <Text style={styles.caption} numberOfLines={1}>Valor em custódia · liberado em {faltam(item.escrow.custodyReleasesAt)}</Text> : null}
+                    {item.status == 'IN_CUSTODY' && !disputa && !erroDisputas && item.escrow && item.escrow.custodyReleasesAt ? <Text style={styles.caption} numberOfLines={1}>Valor em custódia · liberado em {faltam(item.escrow.custodyReleasesAt)}</Text> : null}
                   </View>
                 </TouchableOpacity>
 

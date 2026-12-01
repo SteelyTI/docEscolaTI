@@ -235,7 +235,8 @@ describe('regras locais', ()=>{
     const pedido: any = {id: 'o9', number: 'STY-2', buyerId: 'u1', sellerId: 's1', role: 'SELLER'}
     expect(meuPapel(pedido, {id: 'u1'})).toBe('BUYER')
     expect(meuPapel(pedido, {id: 's1'})).toBe('SELLER')
-    expect(meuPapel(pedido, null)).toBe('BUYER')
+    expect(meuPapel(pedido, null)).toBeNull()
+    expect(meuPapel(pedido, {id: 'x9'})).toBeNull()
   })
 
   it('horarios saem do app em dias seguintes sem domingo', ()=>{
@@ -492,6 +493,73 @@ describe('tela 027 acompanhar encontro', ()=>{
     expect(await screen.findByText('Encontro cancelado')).toBeTruthy()
     expect(screen.queryByRole('button', {name: 'Reagendar'})).toBeNull()
     await tela.unmount()
+  })
+
+  it('sem GET /meetups/{id} acha o encontro nos pedidos do vendedor e do comprador', async ()=>{
+    const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+      if(/\/meetups\/mt\w+$/.test(String(url))) return new Response(JSON.stringify({detail: 'Not Found'}), {status: 404, headers: {'Content-Type': 'application/json'}})
+      return original(url, opcoes)
+    })
+    mockParams = {id: 'mt1'}
+    const tela = await render(<Encontro/>)
+    expect(await screen.findByText('O comprador pediu este encontro')).toBeTruthy()
+    expect(chamadas(espiao, '/orders?role=VENDEDOR&status=AWAITING_MEETUP&limit=100').length).toBe(1)
+    expect(chamadas(espiao, '/orders?role=COMPRADOR').length).toBe(0)
+    await tela.unmount()
+
+    mockParams = {id: 'mt77'}
+    const outra = await render(<Encontro/>)
+    expect(await screen.findByText('Encontro não encontrado.')).toBeTruthy()
+    expect(chamadas(espiao, '/orders?role=COMPRADOR&status=AWAITING_MEETUP&limit=100').length).toBe(1)
+    espiao.mockRestore()
+    await outra.unmount()
+  })
+
+  it('cancelar de novo com 409 confere o pedido e trata como cancelado', async ()=>{
+    const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+      const res = await original(url, opcoes)
+      if(!String(url).endsWith('/meetups/mt1/cancel')) return res
+      return new Response(JSON.stringify({detail: 'O agendamento está cancelado.', code: 'CONFLICT'}), {status: 409, headers: {'Content-Type': 'application/json'}})
+    })
+    mockParams = {id: 'mt1', pedido: 'o5'}
+    const tela = await render(<Encontro/>)
+    await fireEvent.press(await screen.findByRole('button', {name: 'Recusar encontro'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar cancelamento'}))
+    expect(await screen.findByText('Encontro cancelado')).toBeTruthy()
+    expect(screen.queryByText('O agendamento está cancelado.')).toBeNull()
+    expect(chamadas(espiao, '/orders/o5').length).toBeGreaterThan(1)
+    espiao.mockRestore()
+    await tela.unmount()
+  })
+
+  it('409 no cancelamento com o encontro ainda ativo mostra o aviso', async ()=>{
+    const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+      if(String(url).endsWith('/meetups/mt1/cancel')) return new Response(JSON.stringify({detail: 'A janela do encontro começou.', code: 'CONFLICT'}), {status: 409, headers: {'Content-Type': 'application/json'}})
+      return original(url, opcoes)
+    })
+    mockParams = {id: 'mt1', pedido: 'o5'}
+    const tela = await render(<Encontro/>)
+    await fireEvent.press(await screen.findByRole('button', {name: 'Recusar encontro'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar cancelamento'}))
+    expect(await screen.findByText('A janela do encontro começou.')).toBeTruthy()
+    expect(screen.queryByText('Encontro cancelado')).toBeNull()
+    espiao.mockRestore()
+    await tela.unmount()
+  })
+
+  it('sem chatId o comprador abre a conversa pelo anuncio e o vendedor nao ve o botao', async ()=>{
+    const m = await criarEncontro()
+    mockParams = {id: m.id, pedido: 'o1'}
+    const tela = await render(<Encontro/>)
+    await fireEvent.press(await screen.findByRole('button', {name: 'Abrir chat'}))
+    expect(mockPush).toHaveBeenCalledWith('/conversa/nova?anuncio=v1')
+    await tela.unmount()
+
+    mockParams = {id: 'mt1', pedido: 'o5'}
+    const outra = await render(<Encontro/>)
+    await screen.findByText('O comprador pediu este encontro')
+    expect(screen.queryByRole('button', {name: 'Abrir chat'})).toBeNull()
+    await outra.unmount()
   })
 
   it('pedido sem esse encontro mostra erro', async ()=>{

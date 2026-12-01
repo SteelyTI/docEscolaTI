@@ -146,7 +146,8 @@ export default function Agendar(){
       const dados = await lerResposta(res)
       if(!montado.current) return
       if(res.ok){
-        await salvarEncontro(montarEncontro(dados, pedido, usuario)).catch(()=>{})
+        const novo = montarEncontro(dados, pedido, usuario)
+        if(novo.role) await salvarEncontro(novo).catch(()=>{})
         router.replace('/encontro/' + dados.id + '?pedido=' + id)
         return
       }

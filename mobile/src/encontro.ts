@@ -56,19 +56,22 @@ export function statusEncontro(m: any, agora = Date.now()){
 }
 
 export function meuPapel(pedido: any, usuario: any){
-  if(pedido && usuario && usuario.id && pedido.sellerId == usuario.id) return 'SELLER'
-  return 'BUYER'
+  if(!pedido || !usuario || !usuario.id) return null
+  if(pedido.sellerId == usuario.id) return 'SELLER'
+  if(pedido.buyerId == usuario.id) return 'BUYER'
+  return null
 }
 
 export function montarEncontro(meetup: any, pedido: any, usuario: any){
   const p = pedido || {}
-  const outro = meuPapel(p, usuario) == 'SELLER' ? p.buyer : p.seller
+  const papel = (pedido ? meuPapel(p, usuario) : meetup.role) || null
   return {
     ...meetup,
     orderCode: p.number || meetup.orderCode || '',
-    role: pedido ? meuPapel(p, usuario) : meetup.role || 'BUYER',
-    counterpartName: outro && outro.displayName ? outro.displayName : meetup.counterpartName || '',
-    chatId: p.threadId || p.chatId || meetup.chatId || null,
+    offerId: p.offerId || meetup.offerId || null,
+    role: papel,
+    counterpartName: meetup.counterpartName || '',
+    chatId: meetup.chatId || null,
   }
 }
 

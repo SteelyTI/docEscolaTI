@@ -49,7 +49,7 @@ export default function Chat(){
       if(!res.ok){
         setErro(dados.detail || 'erro ao carregar as conversas')
       }else{
-        setConversas(dados.data || [])
+        setConversas((dados.data || []).slice().sort((a: any, b: any)=> String(b.updatedAt).localeCompare(String(a.updatedAt))))
         const res2 = await chamar('/proposals?role=VENDEDOR&status=PENDENTE&limit=100')
         const dados2 = await lerResposta(res2)
         if(res2.ok) setPendentes((dados2.data || []).filter((p: any)=> p.awaiting == 'VENDEDOR').length)
