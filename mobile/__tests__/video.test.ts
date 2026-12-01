@@ -139,3 +139,12 @@ describe('envio do video', ()=>{
     expect(espiao).not.toHaveBeenCalled()
   })
 })
+
+it('aceita so os formatos da ADR-11 e o MOV do iPhone', ()=>{
+  const base = {type: 'video', fileSize: 1024, duration: 5000}
+  expect(validarVideo({...base, mimeType: 'video/mp4'})).toBe('')
+  expect(validarVideo({...base, mimeType: 'video/webm'})).toBe('')
+  expect(validarVideo({...base, mimeType: 'video/quicktime'})).toBe('')
+  expect(validarVideo({...base, mimeType: 'video/3gpp'})).toBe('Use um vídeo MP4, WebM ou MOV.')
+  expect(validarVideo({...base, mimeType: 'video/x-matroska'})).toBe('Use um vídeo MP4, WebM ou MOV.')
+})

@@ -4,6 +4,7 @@ import { chamar, lerResposta } from './api'
 
 export const MAX_SEGUNDOS = 30
 export const MAX_BYTES = 50 * 1024 * 1024
+export const FORMATOS = ['video/mp4', 'video/webm', 'video/quicktime']
 
 export type Video = {
   uri: string
@@ -28,6 +29,7 @@ export function validarVideo(asset: any){
   if(!asset) return 'Não deu para ler o vídeo. Tente outro.'
   const tipo = (asset.mimeType || '').toLowerCase()
   if(asset.type != 'video' && !tipo.startsWith('video/')) return 'Escolha um vídeo, não uma foto.'
+  if(tipo && !FORMATOS.includes(tipo)) return 'Use um vídeo MP4, WebM ou MOV.'
   if(!asset.fileSize || !(asset.fileSize > 0)) return 'Não deu para conferir o tamanho do vídeo. Tente outro vídeo.'
   if(asset.fileSize > MAX_BYTES) return 'O vídeo passa de 50 MB. Escolha um menor.'
   if(asset.duration && asset.duration > MAX_SEGUNDOS * 1000 + 500) return 'O vídeo passa de 30 segundos. Grave um trecho menor.'
@@ -72,7 +74,7 @@ export async function escolherVideo(): Promise<any>{
 
 function nomeDoVideo(video: Video){
   const tipo = (video.tipo || 'video/mp4').toLowerCase()
-  const extensao = tipo.includes('quicktime') ? 'mov' : 'mp4'
+  const extensao = tipo.includes('quicktime') ? 'mov' : tipo.includes('webm') ? 'webm' : 'mp4'
   return 'evidencia-' + Date.now().toString(36) + '.' + extensao
 }
 
