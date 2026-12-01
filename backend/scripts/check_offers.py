@@ -76,7 +76,7 @@ async def main() -> None:
         gpu = await conn.fetchval("SELECT id FROM public.hardware_categories WHERE slug = 'gpu'")
         ativo = await new_offer(conn, seller, gpu, "RTX 3060 Ti de teste", 150_000)
         pausado = await new_offer(conn, seller, gpu, "RX 580 pausada", 50_000, status="PAUSADA")
-        await new_offer(conn, seller, gpu, "GTX 960 removida", 20_000, status="REMOVIDA")
+        await new_offer(conn, seller, gpu, "GTX 960 cancelada", 20_000, status="CANCELADA")
         await new_offer(conn, seller, gpu, "GT 710 queimada", 3_000, condition="DEFEITO_SUCATA")
 
         # ---- categorias do banco têm nome no app
@@ -89,7 +89,7 @@ async def main() -> None:
         # ---- vendedor
         todos = await repo.by_seller(str(seller), only_active=False)
         check({i.titulo for i in todos} == {
-            "RTX 3060 Ti de teste", "RX 580 pausada", "GT 710 queimada"}, "meus anúncios: sem os removidos")
+            "RTX 3060 Ti de teste", "RX 580 pausada", "GT 710 queimada"}, "meus anúncios: sem os cancelados")
         ativos = await repo.by_seller(str(seller), only_active=True)
         check({i.titulo for i in ativos} == {"RTX 3060 Ti de teste", "GT 710 queimada"},
               "anúncios ativos de uma pessoa")
@@ -125,7 +125,7 @@ async def main() -> None:
         items, _ = await repo.feed(None, 50, "gpu")
         titles = {i.titulo for i in items}
         check({"RTX 3060 Ti de teste", "GT 710 queimada"} <= titles
-              and "RX 580 pausada" not in titles and "GTX 960 removida" not in titles,
+              and "RX 580 pausada" not in titles and "GTX 960 cancelada" not in titles,
               "o feed só mostra os ativos")
         found = await repo.search(SearchFilters(q="RTX 3060", categoria="gpu", lat=-23.42,
                                                 lon=-51.93, raio_km=5))
