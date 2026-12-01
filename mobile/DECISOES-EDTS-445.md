@@ -35,7 +35,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 
 ## Rotas que o app espera x backend
 
-Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, meta: {nextCursor, limit, hasMore}}` e erros RFC 9457. Valores em centavos. Todo `POST` que muda dinheiro, entrega ou caso manda `Idempotency-Key` (ADR-14), menos o envio de evidência. No mock, faltar a chave dá 400 `IDEMPOTENCY_KEY_REQUIRED` e a mesma chave com outro corpo dá 422 `IDEMPOTENCY_KEY_REUSED`.
+Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, meta: {nextCursor, limit, hasMore}}` e erros RFC 9457. Valores em centavos. Todo `POST` que muda dinheiro, entrega ou caso manda `Idempotency-Key` (ADR-14), com duas exceções: o envio de evidência e o `POST /orders/{id}/qr-code`, que só gera um QR novo e pode repetir sem risco. No mock, faltar a chave dá 400 `IDEMPOTENCY_KEY_REQUIRED` e a mesma chave com outro corpo dá 422 `IDEMPOTENCY_KEY_REUSED`.
 
 | Tela | Rota que o app chama | Corpo ou query | Erros que o app trata | Backend hoje |
 |---|---|---|---|---|
@@ -48,7 +48,7 @@ Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, me
 | 030 | `GET /orders` | `role` (`BUYER`, `SELLER`), `status` (lista separada por vírgula), `q`, `cursor`, `limit`; `meta.total` | — | Não existe ainda. |
 | 029 e 031 | `GET /orders/{id}` | — o app usa `role`, `counterpart`, `escrow: {status, amountCents, releasesAt, simulated}`, `timeline`, `warrantyUntil`, `esg`, `threadId`, `disputeId` e `returnId` | 404 `ORDER_NOT_FOUND` | Não existe ainda. |
 | 032 e 034 | `GET /orders/{id}/warranty` | — devolve `days`, `endsAt`, `eligible`, `code`, `returnId`, `returnStatus` e `disputeId` | 403 `NOT_ORDER_BUYER`, 404 `ORDER_NOT_FOUND` | Não existe ainda. |
-| 032, 034 e 035 | `POST /media` | multipart com `purpose=DISPUTE_EVIDENCE` e `file` (`video/mp4` ou `video/quicktime`, até 30 s e 50 MB); devolve `{mediaId, url}` no bucket `disputes-laudos` (ADR-11) | 413 `EVIDENCE_TOO_LARGE`, 422 `EVIDENCE_TOO_LONG` | As fotos já usam esta rota. O backend da EDTS-470 recebe o vídeo como `video_url` e espera que ele já tenha subido. |
+| 032, 034 e 035 | `POST /media` | multipart com `purpose=DISPUTE_EVIDENCE` e `file` (`video/mp4`, `video/webm` ou `video/quicktime`, até 30 s e 50 MB); devolve `{mediaId, url}` no bucket `disputes-laudos` (ADR-11) | 413 `EVIDENCE_TOO_LARGE`, 422 `EVIDENCE_TOO_LONG` | As fotos já usam esta rota. O backend da EDTS-470 recebe o vídeo como `video_url` e espera que ele já tenha subido. |
 | 032 e 034 | `POST /orders/{id}/evidences` | `{kind: "VIDEO" \| "PHOTO", mediaId, url, sizeBytes, durationMs}` ou `{kind: "TEXT", tag: "SERIAL", text}`. A `url` é a que o `/media` devolveu, nunca o caminho do aparelho | 413 `EVIDENCE_TOO_LARGE`, 422 `EVIDENCE_TOO_LONG`, 422 `VALIDATION_ERROR`, 422 `PII_OR_CONTACT_DETECTED` | Não existe ainda. |
 | 032 | `POST /orders/{id}/returns` | `{reason: "NAO_LIGA" \| "SERIAL_DIVERGENTE" \| "DEFEITO_NAO_INFORMADO", description, serialNumber, evidenceIds}` | 409 `RETURN_ALREADY_OPEN`, 409 `DISPUTE_ALREADY_OPEN`, 422 `ORDER_NOT_DELIVERED`, 422 `WARRANTY_EXPIRED`, 422 `EVIDENCE_REQUIRED` com `errors: [{field, message}]`, 422 `PII_OR_CONTACT_DETECTED` | Não existe ainda. Nenhuma migration tem tabela de devolução. |
 | 033 | `GET /returns/{id}` | — status `AGUARDANDO_VENDEDOR`, `ACEITA`, `RECUSADA`, `EM_DISPUTA` ou `DEFERIDA_REVELIA` | 404 `RETURN_NOT_FOUND` | Não existe ainda. |
@@ -97,7 +97,8 @@ O mock entra no app só em modo de desenvolvimento: o `_layout.tsx` e o scanner 
 | Escrow simulado | ADR-03. Decisão do Rafael: 028 a 031 com escrow simulado. | Nenhum valor real é cobrado. Cartão "final 4242 (simulado)", taxa zero, parcelamento sem juros até 10x só no cartão. Saldo da carteira só se cobrir o total. |
 | Moeda ESG no checkout | ADR-10: 1 moeda = R$ 0,01, limite de 15% e 500 moedas. Decisão do Rafael. | O servidor calcula o máximo (o menor entre as moedas do usuário, 500 e 15% do preço, arredondado para baixo) e manda em `coins.usable`; o mock faz essa conta. O app usa esse valor. É tudo ou nada: o botão liga ou desliga o abatimento. |
 | Evidências da garantia e da disputa | ADR-06: relato, vídeo e número de série obrigatórios. | O app exige os três na 032 e na 034. O mock só exige o vídeo na garantia; na disputa ele aceita sem vídeo, mas o app não deixa enviar. |
-| Vídeo | Protótipos 032 e 034 pedem vídeo; nenhum documento dá limite. | Até 30 s e 50 MB, escolhido da galeria pelo `expo-image-picker`. Sem tamanho conhecido o vídeo é recusado. |
+| Vídeo | Protótipos 032 e 034 pedem vídeo. A ADR-11 e a ADR-27 dão o limite: MP4 ou WebM, até 30 s e 50 MB. | Até 30 s e 50 MB, escolhido da galeria pelo `expo-image-picker`. Sem tamanho conhecido o vídeo é recusado. Aceita MP4, WebM e também MOV (`video/quicktime`), que é o formato que o iPhone grava; o MOV é proposta minha e o backend precisa aceitar ou o app converte antes. Outro formato mostra "Use um vídeo MP4, WebM ou MOV." |
+| Solução da disputa | ADR-06 fala em estorno. O protótipo 034 mostra estorno total e troca. | O app manda `desiredSolution` `ESTORNO_TOTAL` ou `TROCA`, seguindo o protótipo. A troca não tem fluxo no backend ainda: o moderador decide fora do app. |
 | Prazos da garantia e da disputa | ADR-06: 7 dias de garantia, 3 dias para o vendedor responder, 5 dias para a defesa, estorno com dois moderadores. | O app mostra os prazos que vêm da API. No mock: sem resposta em 3 dias a garantia vira `DEFERIDA_REVELIA`; disputa só abre depois que o vendedor recusa a garantia (`RETURN_PENDING`); o moderador tem 72 h, que bate com os 3 dias de mediação da ADR-06. |
 | Doação para ONG | ADR-22 e protótipo 051. | O item doado é um anúncio meu, ativo ou pausado, da categoria pedida. A doação fica `AGUARDANDO_ENTREGA` e as moedas só entram quando a entrega é confirmada pelo QR. |
 | URL da API | ADR-13. | Fora do modo de desenvolvimento, o app não abre se a URL não for `https://` (`conferirUrl` no `config.ts`). |
@@ -148,7 +149,7 @@ npm test
 npx tsc --noEmit
 ```
 
-`npm test` roda 37 suítes e 624 testes. As da EDTS-445 são `qr`, `entrega`, `pedidos`, `disputas`, `esg`, `video` e a parte nova da `bateria-offline` (backoff, `Retry-After`, erros finais e migração do banco). Para abrir no celular, `npx expo start` com `EXPO_PUBLIC_USAR_MOCK=sim` no `.env` e o Expo Go.
+Quando esta parte foi entregue, `npm test` rodava 37 suítes e 624 testes (o número cresce com as outras tarefas). As da EDTS-445 são `qr`, `entrega`, `pedidos`, `disputas`, `esg`, `video` e a parte nova da `bateria-offline` (backoff, `Retry-After`, erros finais e migração do banco). Para abrir no celular, `npx expo start` com `EXPO_PUBLIC_USAR_MOCK=sim` no `.env` e o Expo Go.
 
 Deep links úteis (`steely://...` ou pelo `router`):
 

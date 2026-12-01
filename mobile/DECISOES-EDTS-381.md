@@ -10,7 +10,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 - Requisitos e regras: [Requisitos_Steely.md](../01-planejamento/Requisitos_Steely.md), [Regras_de_Negocio.md](../01-planejamento/Regras_de_Negocio.md), [Especificacao_de_Casos_de_Uso.md](../01-planejamento/Especificacao_de_Casos_de_Uso.md).
 - Arquivos originais (PDF, DOCX e XLSX convertidos para texto): `documento-de-requisitos-v2.docx`, `Regras_de_Negocio_Steely_v1.xlsx`, `Documento_de_Regras_de_Negocio.pdf` e `diagrama-de-estados-do-anuncio.pdf`, todos em [01-planejamento/originais](../01-planejamento/originais/).
 - ADRs: [ADR-23](../02-adrs/md/ADR-23_Offline_First.md), [ADR-24](../02-adrs/md/ADR-24_Armazenamento_Seguro_no_Dispositivo.md) e [ADR-27](../02-adrs/md/ADR-27_Captura_e_Compressao_de_Imagem.md).
-- Protótipos 002 a 006 e o [GUIA-DE-PROTOTIPOS.md](../docs/05-design/GUIA-DE-PROTOTIPOS.md).
+- Protótipos 003 a 006 e o [GUIA-DE-PROTOTIPOS.md](../docs/05-design/GUIA-DE-PROTOTIPOS.md).
 - Banco: [migrations](../supabase/migrations/), da 0001 à 0005.
 - Branches abertas dos colegas, sem merge: EDTS-374 (backend), com só `/health` e `/me`, e EDTS-379 (web), com rotas de login e perfil em mock.
 
@@ -48,7 +48,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 Não têm protótipo (o GUIA marca "a fazer"). Seguem STY019, STYG e o diagrama de estados.
 
 - **Status:** o banco não tem EM_TRIAGEM, EXPIRADA, CANCELADA, `version` nem `paused_at`. O app usa esses campos porque o diagrama de estados usa.
-- **Pausa e reabertura:** pausar é bloqueado com encontro agendado ou leilão (RN01). Removido pela moderação não reabre (RN04). Reabrir volta para a triagem (RN05). Depois de 30 dias aparece "Criar novo com estes dados" (RN06).
+- **Pausa e reabertura:** pausar é bloqueado com encontro agendado ou leilão (RN01). Removido pela moderação não reabre (RN04). Reabrir volta para a triagem (RN05). Depois de 30 dias aparece "Criar novo com estes dados" (RN06). A RN02 e a RN06 falam em "prazo máximo" sem dar o número, e o diagrama de estados usa o parâmetro PRM-15 sem valor; os 30 dias foram escolha minha (em `app/anuncios/index.tsx`) e precisam ser trocados ali quando o prazo for definido.
 - **Edição:** manda `version`. Se der conflito, mostra "Ver versão atual" (STYG RN07).
 
 ## Rotas que o app espera
