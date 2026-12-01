@@ -5,6 +5,10 @@ jest.mock('expo-router', ()=> ({
   useRouter: ()=> ({replace: jest.fn(), push: jest.fn(), back: jest.fn()}),
 }))
 
+jest.mock('expo-screen-capture', ()=> ({usePreventScreenCapture: jest.fn()}))
+
+jest.mock('expo-keep-awake', ()=> ({useKeepAwake: jest.fn()}))
+
 jest.mock('expo-secure-store', ()=>{
   let guardado = {}
   return {

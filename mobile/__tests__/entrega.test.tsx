@@ -10,6 +10,8 @@ import { pegarPedido } from '../src/mockPedidos'
 import { esquecerChave } from '../src/qr'
 import { enviarFila } from '../src/sincronizar'
 import { zerarBanco, contar, salvarInfo } from '../src/banco'
+import { usePreventScreenCapture } from 'expo-screen-capture'
+import { useKeepAwake } from 'expo-keep-awake'
 import { salvarTokens, salvarChavePublica } from '../src/secureStorage'
 import { caminhoEntrega, guardarLido, pegarLido, esquecerLido } from '../src/entrega'
 import { MENSAGENS } from '../src/qr'
@@ -142,6 +144,15 @@ describe('Meu QR de entrega (comprador)', ()=>{
     expect(screen.getByText('849 · 210')).toBeTruthy()
     expect(screen.getByText(/Não mande print/)).toBeTruthy()
     expect(screen.getByText(/brilho da tela/)).toBeTruthy()
+    await tela.unmount()
+  })
+
+  it('tela do QR bloqueia print e nao deixa a tela apagar', async ()=>{
+    mockParams = {id: 'o1'}
+    const tela = await render(<MeuQr/>)
+    expect(await screen.findByTestId('qrcode')).toBeTruthy()
+    expect(usePreventScreenCapture).toHaveBeenCalled()
+    expect(useKeepAwake).toHaveBeenCalled()
     await tela.unmount()
   })
 
