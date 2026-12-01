@@ -481,7 +481,7 @@ export default function Encontro(){
             </View>
 
             <View style={styles.entre}>
-              {calculando ? <ActivityIndicator color={cores.verde} accessibilityLabel="Calculando rota"/> : (
+              {calculando || (!origem && !offline) ? <ActivityIndicator color={cores.verde} accessibilityLabel="Calculando rota"/> : (
                 <Text style={styles.labels}>{rota ? tempoTexto(rota.durationSeconds) + ' · ' + distanciaTexto(rota.distanceMeters) : 'Rota indisponível'}</Text>
               )}
               <TouchableOpacity style={styles.botaopequeno} onPress={abrirMaps} accessibilityRole="button" accessibilityLabel="Abrir no Maps">
