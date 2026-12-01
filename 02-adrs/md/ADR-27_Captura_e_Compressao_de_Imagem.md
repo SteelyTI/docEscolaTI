@@ -158,6 +158,31 @@ Negativas
 
 •  ADRs relacionados do grupo — ADR-11, ADR-12, ADR-13, ADR-17, ADR-23
 
+## Adendo 1 — WebP, 1600 px e 300 KB no cliente (30/11/2026)
+
+O texto acima fica como foi aprovado. Este adendo registra o que mudou na implementação (EDTS-381) e por quê.
+
+**O que aconteceu.** A ADR pede JPEG com o maior lado em 1920 px e até 2 MB. O Jira da EDTS-381 pede WebP com o maior lado em 1600 px e até 300 KB. O app seguiu o Jira, que é o critério de aceite da tarefa.
+
+**O que passa a valer no cliente.**
+
+| Item | Texto original | Como ficou |
+| --- | --- | --- |
+| Formato enviado | JPEG | WebP (`SaveFormat.WEBP`) |
+| Maior lado | 1920 px | 1600 px |
+| Tamanho máximo enviado | 2 MB | 300 KB |
+| Tentativas de compressão | 1920 px a 0,7; 0,5; 1280 px | 1600 px a 0,7; 1600 px a 0,5; 1280 px a 0,5; 1024 px a 0,4. Se nenhuma couber, pede outra foto. |
+| Entrada aceita | — | JPG, PNG ou HEIC até 5 MB, proporção entre 0,75 e 1,34 e menor lado com pelo menos 600 px. |
+
+**O que não muda.**
+
+- O servidor continua fazendo o expurgo de EXIF/GPS com a Pillow, a conversão para WebP, o imagehash e o Scanner IA (ADR-11, ADR-12). Mandar WebP só deixa a recodificação mais barata.
+- A nitidez fina continua no Estágio 0 do ADR-12. O app só trata a resposta `LOW_QUALITY_RECAPTURE` mostrando a orientação de nova captura.
+- O bucket `offers-media` aceita WebP até 2 MB, então o banco não precisa mudar.
+- O RNF-05 (até 2 MB) continua atendido com folga.
+
+**Consequência.** O upload fica menor (até 300 KB por foto, 6 fotos por oferta, ADR-11), o que ajuda em rede móvel lenta. O custo é um pouco mais de CPU no aparelho por causa das tentativas extras. As decisões de detalhe estão no arquivo `mobile/DECISOES-EDTS-381.md` da branch `feat/EDTS-381-camera-e-criar-anuncio`.
+
 ## Histórico de revisões
 
 | Versão | Data | Autor | Alteração |
@@ -165,3 +190,4 @@ Negativas
 | 1.0 | 01/11/2026 | Rafael Tudela Rizental | Criação do documento. Definição da estratégia de captura e compressão de imagem com expo-image-manipulator e expo-image-picker, incluindo pipeline de compressão progressiva e orientação de recaptura. |
 | 1.1 | 01/11/2026 | Rafael Tudela Rizental | Alinhamento com as ADRs do grupo: upload via FastAPI com Pillow (EXIF/GPS, WebP, offers-media, imagehash — ADR-11) e Scanner IA em 4 estágios (ADR-12); validação fina de foco no Estágio 1; limite de vídeos de disputa; Development Build; validação em Android; Sprint 8 e participantes atualizados. |
 | 1.2 | 01/11/2026 | Rafael Tudela Rizental | Validação fina no Estágio 0 do ADR-12 (< 150 ms, ROI ≥ 15%) e tratamento de LOW_QUALITY_RECAPTURE e CIRCUIT_OPEN_FALLBACK; API atual do expo-image-manipulator (manipulateAsync obsoleto) e saída WebP; mediaTypes: ['images']; limite de vídeo conferido por fileSize e no servidor; até 6 fotos (ADR-11); etapas 5 e 6 na Sprint 9 (ADR-11, ADR-12); vínculo ADR-23. |
+| 1.3 | 30/11/2026 | Rafael Tudela Rizental | Adendo 1: cliente envia WebP com o maior lado em 1600 px e até 300 KB, conforme o Jira da EDTS-381. O texto original foi mantido. |
