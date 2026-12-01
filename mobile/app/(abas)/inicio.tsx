@@ -38,9 +38,9 @@ export default function Inicio(){
 
   async function contarAvisos(){
     try{
-      const res = await chamar('/notifications/unread-count')
+      const res = await chamar('/notifications?limit=1')
       const dados = await lerResposta(res)
-      if(res.ok) setNaoLidas(dados.count || 0)
+      if(res.ok) setNaoLidas(dados.unreadCount || 0)
     }catch(e){
     }
   }
