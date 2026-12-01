@@ -75,7 +75,7 @@ export default function Login(){
       }else if(dados.code == 'ACCOUNT_NOT_VERIFIED'){
         setErro('Confirme seu e-mail antes de entrar.')
       }else if(dados.code == 'ACCOUNT_IN_GRACE_PERIOD'){
-        setCarencia(dados.effectiveAt ? new Date(dados.effectiveAt).toLocaleDateString('pt-BR') : 'o fim da carência')
+        setCarencia(dados.effectiveAt ? ' e será apagada em ' + new Date(dados.effectiveAt).toLocaleDateString('pt-BR') : ' e será apagada no fim dos 30 dias')
       }else{
         setErro('E-mail, CPF ou senha incorretos.')
       }
@@ -208,7 +208,7 @@ export default function Login(){
 
         {carencia ? (
           <View style={styles.carencia} accessibilityLiveRegion="polite">
-            <Text style={styles.textocarencia}>Sua conta está em exclusão e será apagada em {carencia}. Se reativar agora, a exclusão é cancelada.</Text>
+            <Text style={styles.textocarencia}>Sua conta está em exclusão{carencia}. Se reativar agora, a exclusão é cancelada.</Text>
             <TouchableOpacity style={styles.botao} onPress={reativar} disabled={carregando} accessibilityRole="button">
               <Text style={styles.textobotao}>Reativar minha conta</Text>
             </TouchableOpacity>
