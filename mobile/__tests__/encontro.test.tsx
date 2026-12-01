@@ -6,9 +6,10 @@ import Agendar from '../app/encontro/agendar/[id]'
 import Encontro from '../app/encontro/[id]'
 import Conversa from '../app/conversa/[id]'
 import { resetarMock, respostaMock } from '../src/mock'
-import { ocuparHorario, mudarHorarioEncontro } from '../src/mockEncontro'
+import { mudarHorarioEncontro, mudarStatusEncontro } from '../src/mockEncontro'
+import { esquecerLugar } from '../src/mapa'
 import { abrirBanco, buscar, listar, salvar, zerarBanco } from '../src/banco'
-import { statusEncontro, arredondar, lerEncontro, salvarEncontro, enfileirarCheckIn, linkMaps, TOLERANCIA_MINUTOS, MARGEM_CACHE } from '../src/encontro'
+import { statusEncontro, arredondar, lerEncontro, salvarEncontro, enfileirarCheckIn, linkMaps, meuPapel, montarEncontro, diasLivres, horariosDoDia, TOLERANCIA_MINUTOS, MARGEM_CACHE } from '../src/encontro'
 import { enviarFila, baixarMudancas } from '../src/sincronizar'
 
 const mockPush = jest.fn()
@@ -28,6 +29,7 @@ const original = globalThis.fetch
 
 beforeEach(async ()=>{
   resetarMock()
+  esquecerLugar()
   jest.clearAllMocks()
   await zerarBanco()
 })
@@ -49,64 +51,92 @@ async function pedir(caminho: string, metodo = 'GET', body: any = null, cabecalh
 }
 
 async function criarEncontro(){
-  const r = await pedir('/orders/o1/meetups', 'POST', {safePointId: 'sp1', startsAt: amanha(18)}, {'Idempotency-Key': 'chave-teste'})
+  const r = await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(18), safePointId: 'catuai-maringa'}, {'Idempotency-Key': 'chave-teste'})
   return r.dados
+}
+
+async function criarConfirmado(){
+  const m = await criarEncontro()
+  mudarStatusEncontro(m.id, 'CONFIRMADO')
+  return {...m, status: 'CONFIRMADO'}
 }
 
 function semInternet(){
   globalThis.fetch = jest.fn(async ()=>{ throw new TypeError('Network request failed') }) as any
 }
 
-describe('mock do encontro', ()=>{
-  it('lista dias, horarios e pontos seguros do pedido', async ()=>{
-    const r = await pedir('/orders/o1/meetup-slots')
+function chamadas(espiao: any, trecho: string){
+  return espiao.mock.calls.filter((c: any)=> String(c[0]).includes(trecho))
+}
+
+describe('mock do encontro igual ao backend da EDTS-411', ()=>{
+  it('lista os pontos seguros com id, nome e endereco', async ()=>{
+    const r = await pedir('/safe-points')
     expect(r.status).toBe(200)
-    expect(r.dados.data.days.length).toBe(4)
-    expect(r.dados.data.slots.map((s: any)=> s.label)).toEqual(['10:00 – 11:00', '14:00 – 15:00', '18:00 – 19:00'])
-    expect(r.dados.data.safePoints[0].name).toBe('Ponto Seguro · Shopping Catuaí Maringá')
-    expect(r.dados.meta.toleranceMinutes).toBe(60)
+    expect(r.dados).toEqual({data: [
+      {id: 'catuai-maringa', name: 'Ponto Seguro · Shopping Catuaí Maringá', address: 'Piso L2 · Bancada monitorada com tomada 110V/220V'},
+      {id: 'ecoponto-unicesumar', name: 'Ecoponto Homologado · UniCesumar', address: 'Av. Guedner, 1610 · Bloco 7 · Vistoria técnica assistida'},
+    ]})
   })
 
-  it('pedido de outra pessoa da 404', async ()=>{
-    expect((await pedir('/orders/o9/meetup-slots')).status).toBe(404)
+  it('cria o encontro PENDENTE com os campos do MeetupOut', async ()=>{
+    const r = await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'ecoponto-unicesumar', notes: 'Camiseta verde'})
+    expect(r.status).toBe(201)
+    expect(r.dados).toEqual(expect.objectContaining({orderId: 'o1', safePointId: 'ecoponto-unicesumar', placeName: 'Ecoponto Homologado · UniCesumar', placeAddress: 'Av. Guedner, 1610 · Bloco 7 · Vistoria técnica assistida', status: 'PENDENTE', notes: 'Camiseta verde'}))
+    expect(new Date(r.dados.confirmBy).getTime()).toBeLessThanOrEqual(new Date(amanha(10)).getTime())
+    const pedido = await pedir('/orders/o1')
+    expect(pedido.dados.meetup.id).toBe(r.dados.id)
   })
 
-  it('exige Idempotency-Key e repete a resposta com a mesma chave', async ()=>{
-    const corpo = {safePointId: 'sp2', startsAt: amanha(10)}
-    expect((await pedir('/orders/o1/meetups', 'POST', corpo)).status).toBe(400)
-    const a = await pedir('/orders/o1/meetups', 'POST', corpo, {'Idempotency-Key': 'k1'})
-    const b = await pedir('/orders/o1/meetups', 'POST', corpo, {'Idempotency-Key': 'k1'})
-    expect(a.status).toBe(201)
-    expect(b.status).toBe(201)
-    expect(b.dados.id).toBe(a.dados.id)
-    expect(a.dados.status).toBe('AGENDADO')
-    expect(a.dados.toleranceMinutes).toBe(60)
-    const c = await pedir('/orders/o1/meetups', 'POST', {...corpo, safePointId: 'sp1'}, {'Idempotency-Key': 'k1'})
-    expect(c.dados.code).toBe('IDEMPOTENCY_KEY_REUSED')
+  it('valida o corpo como o RequestModel do backend', async ()=>{
+    expect((await pedir('/orders/o1/meetups', 'POST', {safePointId: 'catuai-maringa', startsAt: amanha(10)})).dados.code).toBe('VALIDATION_ERROR')
+    expect((await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10)})).dados.detail).toBe('Informe safePointId ou customPlace (um dos dois).')
+    expect((await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'catuai-maringa', customPlace: {name: 'Praça', address: 'Rua X, 10'}})).status).toBe(422)
+    expect((await pedir('/orders/o1/meetups', 'POST', {scheduledAt: '2030-01-01T10:00:00', safePointId: 'catuai-maringa'})).status).toBe(422)
+    const passado = await pedir('/orders/o1/meetups', 'POST', {scheduledAt: new Date(Date.now() - 3600000).toISOString(), safePointId: 'catuai-maringa'})
+    expect(passado.dados).toEqual(expect.objectContaining({status: 422, code: 'VALIDATION_ERROR', detail: 'Escolha um horário no futuro.'}))
+    expect((await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'sp1'})).status).toBe(404)
+    expect((await pedir('/orders/o9/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'catuai-maringa'})).status).toBe(404)
   })
 
-  it('recusa horario passado e fora das 08h as 20h', async ()=>{
-    const passado = await pedir('/orders/o1/meetups', 'POST', {safePointId: 'sp1', startsAt: new Date(Date.now() - 3600000).toISOString()}, {'Idempotency-Key': 'k2'})
-    expect(passado.status).toBe(422)
-    expect(passado.dados.code).toBe('VALIDATION_ERROR')
-    const noite = await pedir('/orders/o1/meetups', 'POST', {safePointId: 'sp1', startsAt: amanha(21)}, {'Idempotency-Key': 'k3'})
-    expect(noite.status).toBe(422)
-    const cedo = await pedir('/orders/o1/meetups', 'POST', {safePointId: 'sp1', startsAt: amanha(7)}, {'Idempotency-Key': 'k4'})
-    expect(cedo.status).toBe(422)
+  it('local fora dos pontos seguros exige aceitar o risco', async ()=>{
+    const lugar = {name: 'Praça da Catedral', address: 'Av. Tiradentes, s/n'}
+    const sem = await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), customPlace: lugar})
+    expect(sem.status).toBe(422)
+    expect(sem.dados.code).toBe('UNSAFE_PLACE_NOT_ACCEPTED')
+    const com = await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), customPlace: lugar, acceptUnsafePlace: true})
+    expect(com.status).toBe(201)
+    expect(com.dados).toEqual(expect.objectContaining({safePointId: null, placeName: 'Praça da Catedral', placeAddress: 'Av. Tiradentes, s/n'}))
   })
 
-  it('horario ocupado da 409 SLOT_TAKEN e segundo encontro da 409 MEETUP_ALREADY_SCHEDULED', async ()=>{
-    ocuparHorario(amanha(14))
-    const ocupado = await pedir('/orders/o1/meetups', 'POST', {safePointId: 'sp1', startsAt: amanha(14)}, {'Idempotency-Key': 'k5'})
-    expect(ocupado.status).toBe(409)
-    expect(ocupado.dados.code).toBe('SLOT_TAKEN')
+  it('so o comprador pede e so um encontro ativo por pedido', async ()=>{
+    expect((await pedir('/orders/o5/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'catuai-maringa'})).dados.code).toBe('FORBIDDEN')
     await criarEncontro()
-    const outro = await pedir('/orders/o1/meetups', 'POST', {safePointId: 'sp2', startsAt: amanha(10)}, {'Idempotency-Key': 'k6'})
-    expect(outro.dados.code).toBe('MEETUP_ALREADY_SCHEDULED')
-    expect(outro.dados.meetupId).toBeTruthy()
+    const outro = await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'ecoponto-unicesumar'})
+    expect(outro.status).toBe(409)
+    expect(outro.dados.code).toBe('MEETUP_ALREADY_ACTIVE')
   })
 
-  it('rota sai do backend com polyline, tempo e distancia', async ()=>{
+  it('vendedor confirma, comprador nao confirma e confirmar duas vezes da 409', async ()=>{
+    const ok = await pedir('/meetups/mt1/confirm', 'POST')
+    expect(ok.status).toBe(200)
+    expect(ok.dados.status).toBe('CONFIRMADO')
+    expect((await pedir('/meetups/mt1/confirm', 'POST')).dados.code).toBe('CONFLICT')
+    const m = await criarEncontro()
+    expect((await pedir('/meetups/' + m.id + '/confirm', 'POST')).dados.code).toBe('FORBIDDEN')
+    expect((await pedir('/meetups/zz/confirm', 'POST')).status).toBe(404)
+  })
+
+  it('cancela encontro ativo e recusa cancelar de novo', async ()=>{
+    const m = await criarEncontro()
+    const r = await pedir('/meetups/' + m.id + '/cancel', 'POST')
+    expect(r.status).toBe(200)
+    expect(r.dados.status).toBe('CANCELADO')
+    expect((await pedir('/meetups/' + m.id + '/cancel', 'POST')).dados.code).toBe('CONFLICT')
+    expect((await pedir('/orders/o1/meetups', 'POST', {scheduledAt: amanha(10), safePointId: 'catuai-maringa'})).status).toBe(201)
+  })
+
+  it('rota (so no mock) sai com polyline, tempo e distancia', async ()=>{
     const m = await criarEncontro()
     const r = await pedir('/meetups/' + m.id + '/route', 'POST', {originLat: -23.421, originLng: -51.933, mode: 'WALK'})
     expect(r.status).toBe(200)
@@ -116,11 +146,13 @@ describe('mock do encontro', ()=>{
     expect((await pedir('/meetups/' + m.id + '/route', 'POST', {originLat: -23.4, originLng: -51.9, mode: 'BIKE'})).status).toBe(422)
   })
 
-  it('passou a tolerancia sem check-in vira NAO_COMPARECEU', async ()=>{
+  it('check-in (so no mock) exige encontro confirmado', async ()=>{
     const m = await criarEncontro()
-    mudarHorarioEncontro(m.id, -2 * 3600000)
-    const r = await pedir('/meetups/' + m.id)
-    expect(r.dados.status).toBe('NAO_COMPARECEU')
+    mudarHorarioEncontro(m.id, 20 * 60000)
+    expect((await pedir('/meetups/' + m.id + '/check-in', 'POST', {}, {'Idempotency-Key': 'c1'})).dados.code).toBe('MEETUP_NOT_CONFIRMED')
+    mudarStatusEncontro(m.id, 'CONFIRMADO')
+    const r = await pedir('/meetups/' + m.id + '/check-in', 'POST', {}, {'Idempotency-Key': 'c2'})
+    expect(r.dados.checkIns.buyer).toBeTruthy()
   })
 })
 
@@ -132,12 +164,16 @@ describe('regras locais', ()=>{
 
   it('calcula o status pela janela de tolerancia', ()=>{
     const agora = Date.now()
-    const base = {status: 'AGENDADO', toleranceMinutes: TOLERANCIA_MINUTOS, checkIns: {}}
-    expect(statusEncontro({...base, scheduledAt: new Date(agora + 3 * 3600000).toISOString()}, agora).chave).toBe('AGENDADO')
+    const base = {status: 'CONFIRMADO', toleranceMinutes: TOLERANCIA_MINUTOS, checkIns: {}}
+    expect(statusEncontro({...base, scheduledAt: new Date(agora + 3 * 3600000).toISOString()}, agora).chave).toBe('CONFIRMADO')
     expect(statusEncontro({...base, scheduledAt: new Date(agora + 30 * 60000).toISOString()}, agora).chave).toBe('EM_ANDAMENTO')
     expect(statusEncontro({...base, scheduledAt: new Date(agora - 30 * 60000).toISOString()}, agora).podeChegar).toBe(true)
     expect(statusEncontro({...base, scheduledAt: new Date(agora - 2 * 3600000).toISOString()}, agora).chave).toBe('NAO_COMPARECEU')
     expect(statusEncontro({...base, status: 'CANCELADO', scheduledAt: new Date(agora).toISOString()}, agora).chave).toBe('CANCELADO')
+    const pendente = {status: 'PENDENTE', scheduledAt: new Date(agora + 3 * 3600000).toISOString(), confirmBy: new Date(agora + 3600000).toISOString()}
+    expect(statusEncontro(pendente, agora)).toEqual(expect.objectContaining({chave: 'PENDENTE', ativo: true, confirmado: false, podeChegar: false}))
+    expect(statusEncontro({...pendente, scheduledAt: new Date(agora + 30 * 60000).toISOString()}, agora).chave).toBe('PENDENTE')
+    expect(statusEncontro({...pendente, confirmBy: new Date(agora - 1000).toISOString()}, agora)).toEqual(expect.objectContaining({chave: 'EXPIRADO', ativo: false}))
   })
 
   it('cache do encontro vale ate o horario mais a tolerancia e uma margem', async ()=>{
@@ -183,6 +219,23 @@ describe('regras locais', ()=>{
     expect(fila[0].idempotency_key).toBe('chave-a')
   })
 
+  it('monta o encontro com o pedido do backend e acha o papel pelo usuario', ()=>{
+    const m = {id: 'mt9', orderId: 'o9', safePointId: null, placeName: 'Praça', placeAddress: 'Rua X, 10', scheduledAt: amanha(10), status: 'PENDENTE', confirmBy: amanha(9), notes: null}
+    const pedido = {id: 'o9', number: 'STY-1', buyerId: 'c1', sellerId: 'u1'}
+    expect(meuPapel(pedido, {id: 'u1'})).toBe('SELLER')
+    expect(meuPapel(pedido, {id: 'c1'})).toBe('BUYER')
+    expect(montarEncontro(m, pedido, {id: 'u1'})).toEqual(expect.objectContaining({orderCode: 'STY-1', role: 'SELLER', chatId: null}))
+  })
+
+  it('horarios saem do app em dias seguintes sem domingo', ()=>{
+    const dias = diasLivres(new Date(2026, 11, 5, 12))
+    expect(dias).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'])
+    const lista = horariosDoDia('2026-12-07', new Date(2026, 11, 7, 12).getTime())
+    expect(lista.map(h => h.label)).toEqual(['10:00 – 11:00', '14:00 – 15:00', '18:00 – 19:00'])
+    expect(lista.map(h => h.available)).toEqual([false, true, true])
+    expect(lista[1].scheduledAt).toBe(new Date(2026, 11, 7, 14).toISOString())
+  })
+
   it('link do Maps confere a coordenada', ()=>{
     expect(linkMaps(-23.4, -51.9)).toBe('https://maps.apple.com/?daddr=-23.40000,-51.90000')
     expect(linkMaps(null, -51.9)).toBeNull()
@@ -201,62 +254,89 @@ describe('regras locais', ()=>{
 })
 
 describe('tela 025 agendar', ()=>{
-  it('carrega pontos e horarios e agenda o encontro', async ()=>{
+  it('carrega pedido e pontos seguros e solicita o encontro com scheduledAt', async ()=>{
     mockParams = {id: 'o1'}
+    const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Agendar/>)
     expect(await screen.findByText(/#STY-4829/)).toBeTruthy()
     expect(screen.getByRole('radio', {name: /Shopping Catuaí Maringá/})).toBeTruthy()
     expect(screen.getByText(/tolerância de 60 min/)).toBeTruthy()
-    expect(screen.getByRole('button', {name: 'Confirmar horário'})).toBeDisabled()
+    expect(screen.getByRole('button', {name: 'Solicitar encontro'})).toBeDisabled()
     await fireEvent.press(screen.getByRole('radio', {name: /UniCesumar/}))
     await fireEvent.press(screen.getByRole('radio', {name: 'Horário 18:00 – 19:00'}))
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
     await waitFor(()=> expect(mockReplace).toHaveBeenCalled())
-    const destino = mockReplace.mock.calls[0][0]
-    expect(destino).toMatch(/^\/encontro\/mt/)
+    expect(mockReplace.mock.calls[0][0]).toMatch(/^\/encontro\/mt\d+\?pedido=o1$/)
+    const post: any = espiao.mock.calls.find((c: any)=> c[1] && c[1].method == 'POST')
+    expect(String(post[0])).toMatch(/\/orders\/o1\/meetups$/)
+    expect(post[1].headers['Idempotency-Key']).toBeTruthy()
+    const corpo = JSON.parse(post[1].body)
+    expect(Object.keys(corpo).sort()).toEqual(['safePointId', 'scheduledAt'])
+    expect(corpo.safePointId).toBe('ecoponto-unicesumar')
+    expect(new Date(corpo.scheduledAt).getHours()).toBe(18)
+    expect(chamadas(espiao, '/safe-points').length).toBe(1)
     const salvo: any[] = await listar('appointments')
     expect(salvo.length).toBe(1)
     expect(salvo[0].order_id).toBe('o1')
-    expect(JSON.parse(salvo[0].dados).safePoint.id).toBe('sp2')
-    await tela.unmount()
-  })
-
-  it('troca o dia e busca os horarios de novo', async ()=>{
-    mockParams = {id: 'o1'}
-    const espiao = jest.spyOn(globalThis, 'fetch')
-    const tela = await render(<Agendar/>)
-    const dias = await screen.findAllByRole('tab')
-    await fireEvent.press(dias[2])
-    await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('meetup-slots?date='))).toBe(true))
+    expect(salvo[0].status).toBe('PENDENTE')
+    expect(salvo[0].meeting_point_id).toBe('ecoponto-unicesumar')
     espiao.mockRestore()
     await tela.unmount()
   })
 
-  it('horario que outra pessoa pegou mostra o 409 e recarrega', async ()=>{
+  it('outro local manda customPlace e so libera depois de aceitar o risco', async ()=>{
     mockParams = {id: 'o1'}
+    const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Agendar/>)
-    await fireEvent.press(await screen.findByRole('radio', {name: 'Horário 10:00 – 11:00'}))
-    const marcado = screen.getByRole('radio', {name: 'Horário 10:00 – 11:00'})
-    expect(marcado.props.accessibilityState.checked).toBe(true)
-    const dias = screen.getAllByRole('tab')
-    expect(dias.length).toBe(4)
-    ocuparHorario(amanha(10))
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
-    expect(await screen.findByText('Esse horário acabou de ser reservado. Escolha outro.')).toBeTruthy()
-    await waitFor(()=> expect(screen.getByRole('radio', {name: 'Horário 10:00 – 11:00, ocupado'})).toBeDisabled())
-    expect(mockReplace).not.toHaveBeenCalled()
+    await fireEvent.press(await screen.findByRole('radio', {name: /^Outro local/}))
+    await fireEvent.changeText(screen.getByLabelText('Nome do local'), 'Praça da Catedral')
+    await fireEvent.changeText(screen.getByLabelText('Endereço do local'), 'Av. Tiradentes, s/n')
+    await fireEvent.press(screen.getByRole('radio', {name: 'Horário 14:00 – 15:00'}))
+    expect(screen.getByRole('button', {name: 'Solicitar encontro'})).toBeDisabled()
+    await fireEvent(screen.getByLabelText('Aceito o risco do local fora dos pontos seguros'), 'valueChange', true)
+    await fireEvent.changeText(screen.getByLabelText('Observação para o vendedor'), 'Chego de camiseta verde')
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
+    await waitFor(()=> expect(mockReplace).toHaveBeenCalled())
+    const post: any = espiao.mock.calls.find((c: any)=> c[1] && c[1].method == 'POST')
+    const corpo = JSON.parse(post[1].body)
+    expect(corpo).toEqual({scheduledAt: expect.any(String), customPlace: {name: 'Praça da Catedral', address: 'Av. Tiradentes, s/n'}, acceptUnsafePlace: true, notes: 'Chego de camiseta verde'})
+    espiao.mockRestore()
     await tela.unmount()
   })
 
-  it('pedido que ja tem encontro mostra o 409 e leva ao encontro', async ()=>{
+  it('troca o dia e limpa o horario', async ()=>{
+    mockParams = {id: 'o1'}
+    const tela = await render(<Agendar/>)
+    await fireEvent.press(await screen.findByRole('radio', {name: 'Horário 18:00 – 19:00'}))
+    const dias = screen.getAllByRole('tab')
+    expect(dias.length).toBe(4)
+    await fireEvent.press(dias[2])
+    expect(screen.getAllByRole('tab')[2].props.accessibilityState.selected).toBe(true)
+    expect(screen.getByRole('radio', {name: 'Horário 18:00 – 19:00'}).props.accessibilityState.checked).toBe(false)
+    await tela.unmount()
+  })
+
+  it('pedido que ja tem encontro avisa e leva ao encontro', async ()=>{
     const m = await criarEncontro()
     mockParams = {id: 'o1'}
     const tela = await render(<Agendar/>)
-    await fireEvent.press(await screen.findByRole('radio', {name: 'Horário 10:00 – 11:00'}))
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
-    expect(await screen.findByText('Esse pedido já tem um encontro marcado.')).toBeTruthy()
+    expect(await screen.findByText('Esse pedido já tem um encontro marcado. Cancele o atual antes de marcar outro.')).toBeTruthy()
+    expect(screen.getByRole('button', {name: 'Solicitar encontro'})).toBeDisabled()
     await fireEvent.press(screen.getByRole('button', {name: 'Ver encontro'}))
-    expect(mockPush).toHaveBeenCalledWith('/encontro/' + m.id)
+    expect(mockPush).toHaveBeenCalledWith('/encontro/' + m.id + '?pedido=o1')
+    await tela.unmount()
+  })
+
+  it('409 MEETUP_ALREADY_ACTIVE na hora de enviar busca o encontro do pedido', async ()=>{
+    mockParams = {id: 'o1'}
+    const tela = await render(<Agendar/>)
+    await fireEvent.press(await screen.findByRole('radio', {name: 'Horário 10:00 – 11:00'}))
+    const m = await criarEncontro()
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
+    await waitFor(()=> expect(screen.getAllByText('Esse pedido já tem um encontro marcado. Cancele o atual antes de marcar outro.').length).toBeGreaterThan(0))
+    await fireEvent.press(await screen.findByRole('button', {name: 'Ver encontro'}))
+    expect(mockPush).toHaveBeenCalledWith('/encontro/' + m.id + '?pedido=o1')
+    expect(mockReplace).not.toHaveBeenCalled()
     await tela.unmount()
   })
 
@@ -277,30 +357,12 @@ describe('tela 025 agendar', ()=>{
     }) as any
     const tela = await render(<Agendar/>)
     await fireEvent.press(await screen.findByRole('radio', {name: 'Horário 18:00 – 19:00'}))
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
     expect(await screen.findByText('Sem conexão. Toque de novo para tentar.')).toBeTruthy()
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
     await waitFor(()=> expect(mockReplace).toHaveBeenCalled())
     expect(chaves.length).toBe(2)
     expect(chaves[0]).toBe(chaves[1])
-    await tela.unmount()
-  })
-
-  it('dia que falhou nao fica marcado', async ()=>{
-    mockParams = {id: 'o1'}
-    const real = globalThis.fetch
-    const tela = await render(<Agendar/>)
-    const dias = await screen.findAllByRole('tab')
-    expect(dias[0].props.accessibilityState.selected).toBe(true)
-    globalThis.fetch = jest.fn(async (url: any, op: any)=>{
-      if(String(url).includes('meetup-slots?date=')) throw new TypeError('Network request failed')
-      return real(url, op)
-    }) as any
-    await fireEvent.press(dias[2])
-    expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
-    const depois = screen.getAllByRole('tab')
-    expect(depois[0].props.accessibilityState.selected).toBe(true)
-    expect(depois[2].props.accessibilityState.selected).toBe(false)
     await tela.unmount()
   })
 
@@ -321,9 +383,9 @@ describe('tela 025 agendar', ()=>{
     }) as any
     const tela = await render(<Agendar/>)
     await fireEvent.press(await screen.findByRole('radio', {name: 'Horário 18:00 – 19:00'}))
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
     expect(await screen.findByText('Instabilidade, tente de novo.')).toBeTruthy()
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar horário'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Solicitar encontro'}))
     await waitFor(()=> expect(mockReplace).toHaveBeenCalled())
     expect(chaves.length).toBe(2)
     expect(chaves[0]).toBe(chaves[1])
@@ -343,8 +405,7 @@ describe('tela 025 agendar', ()=>{
   it('erro ao carregar mostra tentar de novo', async ()=>{
     mockParams = {id: 'o9'}
     const tela = await render(<Agendar/>)
-    expect(await screen.findByText('Pedido não encontrado')).toBeTruthy()
-    expect(screen.getByRole('button', {name: 'Tentar de novo'})).toBeTruthy()
+    expect(await screen.findByRole('button', {name: 'Tentar de novo'})).toBeTruthy()
     await tela.unmount()
   })
 })
@@ -379,16 +440,68 @@ describe('botao na conversa', ()=>{
 })
 
 describe('tela 027 acompanhar encontro', ()=>{
-  it('desenha a rota a partir do GPS com origem arredondada', async ()=>{
+  it('comprador ve o encontro pendente esperando o vendedor', async ()=>{
     const m = await criarEncontro()
+    mockParams = {id: m.id, pedido: 'o1'}
+    const espiao = jest.spyOn(globalThis, 'fetch')
+    const tela = await render(<Encontro/>)
+    expect(await screen.findByText(/^Aguardando Lucas M\. confirmar até/)).toBeTruthy()
+    expect(screen.getByText('Aguardando vendedor')).toBeTruthy()
+    expect(screen.queryByRole('button', {name: 'Confirmar encontro'})).toBeNull()
+    expect(screen.queryByRole('button', {name: 'Cheguei'})).toBeNull()
+    expect(chamadas(espiao, '/meetups/' + m.id + '?').length + espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/meetups/' + m.id)).length).toBe(0)
+    expect(chamadas(espiao, '/orders/o1').length).toBeGreaterThan(0)
+    expect(await screen.findByTestId('rota')).toBeTruthy()
+    espiao.mockRestore()
+    await tela.unmount()
+  })
+
+  it('vendedor confirma o encontro pendente', async ()=>{
+    mockParams = {id: 'mt1', pedido: 'o5'}
+    const espiao = jest.spyOn(globalThis, 'fetch')
+    const tela = await render(<Encontro/>)
+    expect(await screen.findByText('Marina C. pediu este encontro')).toBeTruthy()
+    expect(screen.getByRole('button', {name: 'Recusar encontro'})).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar encontro'}))
+    expect(await screen.findByText('Encontro confirmado. Avisamos o comprador.')).toBeTruthy()
+    expect(screen.getByText('Confirmado')).toBeTruthy()
+    expect(screen.getByText('Vendedor confirmou')).toBeTruthy()
+    const post: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/meetups/mt1/confirm'))
+    expect(post[1].method).toBe('POST')
+    expect(screen.getByRole('button', {name: 'Cheguei'})).toBeDisabled()
+    espiao.mockRestore()
+    await tela.unmount()
+  })
+
+  it('vendedor recusa o encontro pendente', async ()=>{
+    mockParams = {id: 'mt1', pedido: 'o5'}
+    const tela = await render(<Encontro/>)
+    await fireEvent.press(await screen.findByRole('button', {name: 'Recusar encontro'}))
+    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar cancelamento'}))
+    expect(await screen.findByText('Encontro cancelado')).toBeTruthy()
+    expect(screen.queryByRole('button', {name: 'Reagendar'})).toBeNull()
+    await tela.unmount()
+  })
+
+  it('pedido sem esse encontro mostra erro', async ()=>{
+    mockParams = {id: 'mt99', pedido: 'o1'}
+    const tela = await render(<Encontro/>)
+    expect(await screen.findByText('Encontro não encontrado.')).toBeTruthy()
+    await tela.unmount()
+  })
+
+  it('desenha a rota a partir do GPS com origem arredondada', async ()=>{
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
     expect(await screen.findByTestId('rota')).toBeTruthy()
     expect(screen.getByText('Sua localização')).toBeTruthy()
-    expect(screen.getAllByText('Shopping Catuaí').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Shopping Catuaí Maringá').length).toBeGreaterThan(0)
     expect(screen.getByText(/min ·/)).toBeTruthy()
+    expect(screen.getByText(/PEDIDO #STY-4829/)).toBeTruthy()
     expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalled()
+    expect(screen.queryByLabelText('CEP, cidade ou endereço')).toBeNull()
     const chamada: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/route'))
     const corpo = JSON.parse(chamada[1].body)
     expect(corpo.mode).toBe('DRIVE')
@@ -402,17 +515,53 @@ describe('tela 027 acompanhar encontro', ()=>{
 
   it('GPS com erro avisa o motivo certo', async ()=>{
     (Location.getCurrentPositionAsync as jest.Mock).mockRejectedValueOnce(new Error('gps'))
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText('Não deu para pegar sua localização. A rota sai do centro de Maringá.')).toBeTruthy()
+    expect(await screen.findByText('Não deu para pegar sua localização. Digite seu CEP, cidade ou endereço; até lá a rota sai do centro de Maringá.')).toBeTruthy()
     expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(screen.getByLabelText('CEP, cidade ou endereço')).toBeTruthy()
+    await tela.unmount()
+  })
+
+  it('sem permissao calcula do centro e troca pelo lugar digitado (STY029)', async ()=>{
+    (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({status: 'denied', granted: false})
+    const m = await criarConfirmado()
+    mockParams = {id: m.id}
+    const espiao = jest.spyOn(globalThis, 'fetch')
+    const tela = await render(<Encontro/>)
+    expect(await screen.findByText('Sem permissão de localização. Digite seu CEP, cidade ou endereço; até lá a rota sai do centro de Maringá.')).toBeTruthy()
+    expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(screen.getByText('Centro de Maringá')).toBeTruthy()
+    expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled()
+    await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Sarandi')
+    await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
+    expect(await screen.findByText('Sem GPS. A rota sai de Sarandi, o lugar que você digitou.')).toBeTruthy()
+    expect(Location.geocodeAsync).toHaveBeenCalledWith('Sarandi')
+    await waitFor(()=> expect(chamadas(espiao, '/route').length).toBe(2))
+    const corpo = JSON.parse(chamadas(espiao, '/route')[1][1].body)
+    expect(corpo.originLat).toBe(-23.444)
+    expect(corpo.originLng).toBe(-51.874)
+    espiao.mockRestore()
+    await tela.unmount()
+  })
+
+  it('lugar nao encontrado avisa e mantem o centro', async ()=>{
+    (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({status: 'denied', granted: false})
+    const m = await criarConfirmado()
+    mockParams = {id: m.id}
+    const tela = await render(<Encontro/>)
+    await screen.findByTestId('rota')
+    await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Lugar que nao existe')
+    await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
+    expect(await screen.findByText('Não achamos esse lugar. Confira o CEP ou o nome da cidade.')).toBeTruthy()
+    expect(screen.getByText('Centro de Maringá')).toBeTruthy()
     await tela.unmount()
   })
 
   it('rota salva do centro avisa quando abre sem internet', async ()=>{
     (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({status: 'denied', granted: false})
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const primeira = await render(<Encontro/>)
     await screen.findByTestId('rota')
@@ -420,11 +569,12 @@ describe('tela 027 acompanhar encontro', ()=>{
     semInternet()
     const tela = await render(<Encontro/>)
     expect(await screen.findByText('A rota salva sai do centro de Maringá, não da sua localização.')).toBeTruthy()
+    expect(screen.queryByLabelText('CEP, cidade ou endereço')).toBeNull()
     await tela.unmount()
   })
 
   it('erro na rota nao troca o modo e deixa calcular de novo', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const real = globalThis.fetch
     let falhar = true
@@ -448,7 +598,7 @@ describe('tela 027 acompanhar encontro', ()=>{
   })
 
   it('abre online com check-in na fila e manda com a mesma chave', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mudarHorarioEncontro(m.id, 20 * 60000)
     await enfileirarCheckIn(m.id, 'chave-da-fila')
     mockParams = {id: m.id}
@@ -462,20 +612,8 @@ describe('tela 027 acompanhar encontro', ()=>{
     await tela.unmount()
   })
 
-  it('sem permissao usa o centro de Maringa e avisa', async ()=>{
-    (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({status: 'denied', granted: false})
-    const m = await criarEncontro()
-    mockParams = {id: m.id}
-    const tela = await render(<Encontro/>)
-    expect(await screen.findByText('Sem permissão de localização. A rota sai do centro de Maringá.')).toBeTruthy()
-    expect(await screen.findByTestId('rota')).toBeTruthy()
-    expect(screen.getByText('Centro de Maringá')).toBeTruthy()
-    expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled()
-    await tela.unmount()
-  })
-
   it('troca o modo de transporte e recalcula', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
@@ -491,21 +629,21 @@ describe('tela 027 acompanhar encontro', ()=>{
 
   it('abre no Maps e copia o endereco', async ()=>{
     const abrir = jest.spyOn(Linking, 'openURL').mockImplementation(async ()=>{})
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
     await screen.findByTestId('rota')
     await fireEvent.press(screen.getByRole('button', {name: 'Abrir no Maps'}))
     expect(abrir.mock.calls[0][0]).toMatch(/-23\.42680,-51\.96060/)
     await fireEvent.press(screen.getByRole('button', {name: 'Copiar endereço'}))
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(m.safePoint.address)
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(m.placeAddress)
     expect(await screen.findByText('Endereço copiado')).toBeTruthy()
     abrir.mockRestore()
     await tela.unmount()
   })
 
   it('sem internet abre do cache com a rota salva', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const primeira = await render(<Encontro/>)
     await screen.findByTestId('rota')
@@ -514,7 +652,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const tela = await render(<Encontro/>)
     expect(await screen.findByText(/^Sem conexão\. Dados salvos de \d\d:\d\d\.$/)).toBeTruthy()
     expect(screen.getByTestId('rota')).toBeTruthy()
-    expect(screen.getAllByText('Shopping Catuaí').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Shopping Catuaí Maringá').length).toBeGreaterThan(0)
     await tela.unmount()
   })
 
@@ -526,26 +664,29 @@ describe('tela 027 acompanhar encontro', ()=>{
     await tela.unmount()
   })
 
-  it('cancela com motivo, apaga o cache e oferece reagendar', async ()=>{
-    const m = await criarEncontro()
+  it('cancela com Idempotency-Key, apaga o cache e oferece reagendar', async ()=>{
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
+    const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
     await screen.findByTestId('rota')
     await fireEvent.press(screen.getByRole('button', {name: 'Cancelar encontro'}))
     expect(screen.getByText(/menos de 24 h/)).toBeTruthy()
-    expect(screen.getByRole('button', {name: 'Confirmar cancelamento'})).toBeDisabled()
-    await fireEvent.press(screen.getByRole('radio', {name: 'Não vou conseguir ir'}))
     await fireEvent.press(screen.getByRole('button', {name: 'Confirmar cancelamento'}))
     expect(await screen.findByText('Encontro cancelado')).toBeTruthy()
+    const post: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/cancel'))
+    expect(post[1].headers['Idempotency-Key']).toBeTruthy()
+    expect(post[1].body).toBeUndefined()
     expect(await lerEncontro(m.id)).toBeNull()
     expect(await buscar('routes', m.id)).toBeNull()
     await fireEvent.press(screen.getByRole('button', {name: 'Reagendar'}))
     expect(mockPush).toHaveBeenCalledWith('/encontro/agendar/o1')
+    espiao.mockRestore()
     await tela.unmount()
   })
 
   it('cheguei so libera na janela de tolerancia', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
     await screen.findByTestId('rota')
@@ -555,7 +696,7 @@ describe('tela 027 acompanhar encontro', ()=>{
   })
 
   it('faz check-in na janela', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mudarHorarioEncontro(m.id, 20 * 60000)
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
@@ -567,7 +708,7 @@ describe('tela 027 acompanhar encontro', ()=>{
   })
 
   it('check-in sem internet vai para a fila', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mudarHorarioEncontro(m.id, 20 * 60000)
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
@@ -584,7 +725,7 @@ describe('tela 027 acompanhar encontro', ()=>{
   })
 
   it('mostra nao compareceu depois da tolerancia', async ()=>{
-    const m = await criarEncontro()
+    const m = await criarConfirmado()
     mudarHorarioEncontro(m.id, -2 * 3600000)
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
