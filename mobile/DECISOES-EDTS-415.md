@@ -66,7 +66,7 @@ Só registrado aqui, nada foi decidido pelo grupo.
 
 | Assunto | Fontes | O que o app faz |
 |---|---|---|
-| Anti-sniping | Cabeçalho da ADR-15, RF-15 do `Requisitos_Steely.md` e protótipo 042: últimos 60 s, +120 s, sem teto. Anexo da ADR-15, RF-15 do documento original, BPMN e Jira EDTS-410: últimos 3 min, +3 min, no máximo 10 prorrogações. A `place_bid` da migration 0003 usa 3 min, sem teto. | Não fixa nada: lê `antiSniping.windowSeconds` e `extensionSeconds` da API. O mock usa 60 s e +120 s. |
+| Anti-sniping | Cabeçalho da ADR-15, RF-15 do `Requisitos_Steely.md` e protótipo 042: últimos 60 s, +120 s, sem teto. Anexo da ADR-15, RF-15 do documento original, BPMN e Jira EDTS-410: últimos 3 min, +3 min, no máximo 10 prorrogações. A `place_bid` da migration 0003 usa 3 min, sem teto. | Segue o backend da EDTS-410 (PR #18) e o alinhamento da EDTS-455 (PR #19): últimos 3 min, +3 min, até 10 prorrogações. A tela do leilão lê `antiSniping.windowSeconds`, `extensionSeconds` e `maxExtensions` da API; o mock e o texto do 042 usam 3 min. |
 | Incremento mínimo | ADR-15 e migration 0002: R$ 5,00 (500 centavos). RF-15 original: 3% do lance atual ou 10 moedas, o que for maior. Protótipo 043: R$ 20. | Mínimo de R$ 5,00 na criação; o vendedor escolhe o valor. O lance usa o `minNextBidCents` da API. |
 | Moeda do lance | RF-15 original: só moedas virtuais. Protótipo 042: reais simulados. Migration: `amount_cents`. | Centavos de real. As moedas aparecem só como a taxa de 5 para participar, que o app não cobra (veja abaixo). |
 | Status do leilão | ADR-15: `ACTIVE`. Migration 0002: `AGENDADO`, `ABERTO`, `ENCERRADO`, `CANCELADO` e `AGUARDANDO_RESGATE`. | Segue a migration. |

@@ -238,7 +238,7 @@ export default function CriarLeilao(){
         <View style={styles.opt}>
           <View style={{flex:1, gap:2}}>
             <Text style={styles.rotulo}>Prorrogação automática</Text>
-            <Text style={styles.caption}>Lance nos últimos 60 s soma +2 min</Text>
+            <Text style={styles.caption}>Lance nos últimos 3 min soma +3 min, até 10 vezes</Text>
           </View>
           <Switch value={prorrogar} onValueChange={setProrrogar} trackColor={{false: cores.borda, true: cores.verde}} thumbColor={cores.branco} accessibilityLabel="Prorrogação automática"/>
         </View>
