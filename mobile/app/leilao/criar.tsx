@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, TextInput, ScrollView, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, Switch } from 'react-native'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais, paraCentavos } from '../../src/RascunhoContext'
@@ -46,6 +46,7 @@ export default function CriarLeilao(){
   const [prorrogar, setProrrogar] = useState(true)
   const [carregando, setCarregando] = useState(true)
   const [enviando, setEnviando] = useState(false)
+  const travado = useRef(false)
   const [erro, setErro] = useState('')
   const [erros, setErros] = useState<any>({})
   const [erroApi, setErroApi] = useState('')
@@ -91,6 +92,8 @@ export default function CriarLeilao(){
 
     const inicio = inicioDe(abertura)
     const fim = new Date(inicio.getTime() + duracao * 86400000)
+    if(travado.current) return
+    travado.current = true
     setEnviando(true)
     try{
       const res = await chamar('/auctions', {method: 'POST', body: JSON.stringify({
@@ -103,6 +106,7 @@ export default function CriarLeilao(){
         antiSniping: prorrogar,
       })})
       const dados = await lerResposta(res)
+      travado.current = false
       setEnviando(false)
       if(res.ok){
         router.replace('/leilao/' + dados.id)
@@ -116,6 +120,7 @@ export default function CriarLeilao(){
         setErroApi(dados.detail || 'Não deu para criar o leilão.')
       }
     }catch(e){
+      travado.current = false
       setEnviando(false)
       setErroApi('Sem conexão. Seus dados continuam aqui, tente de novo.')
     }
