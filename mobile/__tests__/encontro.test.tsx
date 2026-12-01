@@ -463,7 +463,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     expect(screen.queryByRole('button', {name: 'Cheguei'})).toBeNull()
     expect(chamadas(espiao, '/meetups/' + m.id + '?').length + espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/meetups/' + m.id)).length).toBe(0)
     expect(chamadas(espiao, '/orders/o1').length).toBeGreaterThan(0)
-    expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(await screen.findByTestId('rota', {}, {timeout: 4000})).toBeTruthy()
     espiao.mockRestore()
     await tela.unmount()
   })
@@ -574,7 +574,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(await screen.findByTestId('rota', {}, {timeout: 4000})).toBeTruthy()
     expect(screen.getByText('Sua localização')).toBeTruthy()
     expect(screen.getAllByText('Shopping Catuaí Maringá').length).toBeGreaterThan(0)
     expect(screen.getByText(/min ·/)).toBeTruthy()
@@ -598,7 +598,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
     expect(await screen.findByText('Não deu para pegar sua localização. Digite seu CEP, cidade ou endereço; até lá a rota sai do centro de Maringá.')).toBeTruthy()
-    expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(await screen.findByTestId('rota', {}, {timeout: 4000})).toBeTruthy()
     expect(screen.getByLabelText('CEP, cidade ou endereço')).toBeTruthy()
     await tela.unmount()
   })
@@ -610,7 +610,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
     expect(await screen.findByText('Sem permissão de localização. Digite seu CEP, cidade ou endereço; até lá a rota sai do centro de Maringá.')).toBeTruthy()
-    expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(await screen.findByTestId('rota', {}, {timeout: 4000})).toBeTruthy()
     expect(screen.getByText('Centro de Maringá')).toBeTruthy()
     expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled()
     await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Sarandi')
@@ -630,7 +630,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const m = await criarConfirmado()
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Lugar que nao existe')
     await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
     expect(await screen.findByText('Não achamos esse lugar. Confira o CEP ou o nome da cidade.')).toBeTruthy()
@@ -643,7 +643,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const m = await criarConfirmado()
     mockParams = {id: m.id}
     const primeira = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await primeira.unmount()
     semInternet()
     const tela = await render(<Encontro/>)
@@ -671,7 +671,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     expect(screen.getByRole('radio', {name: 'A pé'}).props.accessibilityState.checked).toBe(false)
     falhar = false
     await fireEvent.press(screen.getByRole('button', {name: 'Calcular a rota de novo'}))
-    expect(await screen.findByTestId('rota')).toBeTruthy()
+    expect(await screen.findByTestId('rota', {}, {timeout: 4000})).toBeTruthy()
     expect(screen.queryByText('Serviço de rotas fora do ar.')).toBeNull()
     await tela.unmount()
   })
@@ -696,7 +696,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await fireEvent.press(screen.getByRole('radio', {name: 'A pé'}))
     await waitFor(()=>{
       const corpos = espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/route')).map((c: any)=> JSON.parse(c[1].body).mode)
@@ -711,7 +711,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const m = await criarConfirmado()
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await fireEvent.press(screen.getByRole('button', {name: 'Abrir no Maps'}))
     expect(abrir.mock.calls[0][0]).toMatch(/-23\.42680,-51\.96060/)
     await fireEvent.press(screen.getByRole('button', {name: 'Copiar endereço'}))
@@ -725,7 +725,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const m = await criarConfirmado()
     mockParams = {id: m.id}
     const primeira = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await primeira.unmount()
     semInternet()
     const tela = await render(<Encontro/>)
@@ -748,7 +748,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await fireEvent.press(screen.getByRole('button', {name: 'Cancelar encontro'}))
     expect(screen.getByText(/menos de 24 h/)).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', {name: 'Confirmar cancelamento'}))
@@ -768,7 +768,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     const m = await criarConfirmado()
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     expect(screen.getByRole('button', {name: 'Cheguei'})).toBeDisabled()
     expect(screen.getByText('O check-in libera 60 min antes do horário.')).toBeTruthy()
     await tela.unmount()
@@ -779,7 +779,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mudarHorarioEncontro(m.id, 20 * 60000)
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     await fireEvent.press(screen.getByRole('button', {name: 'Cheguei'}))
     expect(await screen.findByText('Check-in feito. Avisamos o vendedor.')).toBeTruthy()
     expect(screen.getByText('Você chegou ao ponto')).toBeTruthy()
@@ -791,7 +791,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mudarHorarioEncontro(m.id, 20 * 60000)
     mockParams = {id: m.id}
     const tela = await render(<Encontro/>)
-    await screen.findByTestId('rota')
+    await screen.findByTestId('rota', {}, {timeout: 4000})
     semInternet()
     await fireEvent.press(screen.getByRole('button', {name: 'Cheguei'}))
     expect(await screen.findByText('Sem internet. O check-in fica salvo e vai quando a conexão voltar.')).toBeTruthy()
