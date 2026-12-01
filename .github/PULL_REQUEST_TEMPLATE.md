@@ -21,4 +21,5 @@
 - [ ] Rodei `python3 ferramentas/verificar_links.py` e está tudo ✅
 - [ ] **Telas:** rodei `verificar_telas.py` e `conferir_telas.py` e as duas estão ✅
 - [ ] **Telas:** subi o HTML e o PNG, e a tela já está no Figma na posição do guia
+- [ ] **Mobile:** rodei `npx tsc --noEmit` e `npm test` em `mobile/` (o workflow `mobile.yml` roda os dois no PR)
 - [ ] Não há senhas, chaves, `.env` nem dados pessoais reais
