@@ -40,21 +40,17 @@ export async function rotasAvisos(caminho: string, metodo: string, body: any, ca
     const limite = Math.min(Number(q.limit) || 20, 50)
     let lista = avisos.slice().sort((a, b)=> b.createdAt.localeCompare(a.createdAt))
     if(q.category) lista = lista.filter(n => n.category == q.category)
-    if(q.unread == 'true') lista = lista.filter(n => !n.readAt)
     const inicio = q.cursor ? Number(q.cursor) || 0 : 0
     const pagina = lista.slice(inicio, inicio + limite)
     const temMais = inicio + limite < lista.length
-    return responder(200, {data: pagina, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais, unreadCount: naoLidas()}})
-  }
-
-  if(metodo == 'GET' && limpo == '/notifications/unread-count'){
-    return responder(200, {count: naoLidas()})
+    return responder(200, {data: pagina, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}, unreadCount: naoLidas()})
   }
 
   if(metodo == 'POST' && limpo == '/notifications/read-all'){
     const agora = new Date().toISOString()
+    const antes = naoLidas()
     avisos.forEach(n => { if(!n.readAt) n.readAt = agora })
-    return responder(200, {count: 0})
+    return responder(200, {updated: antes})
   }
 
   const ler = limpo.match(/^\/notifications\/(\w+)\/read$/)

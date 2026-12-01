@@ -102,7 +102,7 @@ export default function Notificacoes(){
       if(proximo) setLista(l => [...l, ...(dados.data || [])])
       else setLista(dados.data || [])
       setCursor(dados.meta && dados.meta.hasMore ? dados.meta.nextCursor : null)
-      if(dados.meta && dados.meta.unreadCount != undefined) setNaoLidas(dados.meta.unreadCount)
+      if(dados.unreadCount != undefined) setNaoLidas(dados.unreadCount)
       jaCarregou.current = true
     }catch(e){
       if(!jaCarregou.current) setErro('Sem conexão. Confira a internet.')

@@ -48,9 +48,9 @@ beforeEach(()=>{
 })
 
 async function contar(){
-  const res = await fetch(URL_API + '/notifications/unread-count')
+  const res = await fetch(URL_API + '/notifications?limit=1')
   const dados = await res.json()
-  return dados.count
+  return dados.unreadCount
 }
 
 it('lista as notificacoes agrupadas e destaca as nao lidas', async ()=>{
@@ -113,21 +113,29 @@ it('mostra erro sem internet e tenta de novo', async ()=>{
   expect(await screen.findByText('Nova proposta recebida')).toBeTruthy()
 })
 
-it('pagina a lista com cursor e filtra nao lidas', async ()=>{
+it('pagina a lista com cursor e manda unreadCount fora do meta, como a NotificationPage', async ()=>{
   const res = await fetch(URL_API + '/notifications?limit=3')
   const dados = await res.json()
   expect(dados.data.length).toBe(3)
   expect(dados.meta.hasMore).toBe(true)
+  expect(Object.keys(dados.meta).sort()).toEqual(['hasMore', 'limit', 'nextCursor'])
+  expect(dados.unreadCount).toBe(3)
   const res2 = await fetch(URL_API + '/notifications?limit=3&cursor=' + dados.meta.nextCursor)
   const dados2 = await res2.json()
   expect(dados2.data[0].id).not.toBe(dados.data[0].id)
-  const res3 = await fetch(URL_API + '/notifications?unread=true')
-  expect((await res3.json()).data.length).toBe(3)
+  const velha = await fetch(URL_API + '/notifications/unread-count')
+  expect(velha.status).not.toBe(200)
+  const todas = await fetch(URL_API + '/notifications/read-all', {method: 'POST'})
+  expect(await todas.json()).toEqual({updated: 3})
 })
 
-it('sino do feed mostra quantas nao lidas tem', async ()=>{
+it('sino do feed mostra quantas nao lidas tem pelo unreadCount da lista', async ()=>{
+  const espiao = jest.spyOn(globalThis, 'fetch')
   await render(<Inicio/>)
   expect(await screen.findByRole('button', {name: 'Notificações, 3 não lidas'})).toBeTruthy()
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/notifications?limit=1'))).toBe(true)
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('unread-count'))).toBe(false)
+  espiao.mockRestore()
 })
 
 it('so aceita rotas internas conhecidas no push', ()=>{
