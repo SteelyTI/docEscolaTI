@@ -51,6 +51,19 @@ export function rotaValida(url: any){
   return null
 }
 
+export function rotaDoAviso(aviso: any){
+  if(!aviso) return null
+  const tipo = aviso.referenceType
+  const id = aviso.referenceId
+  if(tipo == 'PROPOSAL') return '/propostas'
+  if(typeof id != 'string' || !/^[\w-]+$/.test(id)) return null
+  if(tipo == 'ORDER') return '/pedidos/' + id
+  if(tipo == 'MEETUP') return '/encontro/' + id
+  if(tipo == 'CHAT') return '/conversa/' + id
+  if(tipo == 'OFFER') return '/detalhes/' + id
+  return null
+}
+
 async function pedir(caminho: string, opcoes: any = {}){
   const access = await lerAccess()
   const h: any = {'Content-Type': 'application/json'}
