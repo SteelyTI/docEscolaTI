@@ -294,7 +294,7 @@ export default function Leilao(){
         setValor('')
         setLeilao(dados.auction)
         setAviso(dados.extended ? 'Lance aceito! Ele entrou no fim e o leilão foi prorrogado.' : 'Lance aceito! Você está na frente.')
-        await buscar()
+        await buscar().catch(()=> null)
       }else if(dados.code == 'CAPTCHA_REQUIRED'){
         if(__DEV__) setCaptcha(true)
         else setErroLance('Depois de 3 lances seguidos precisamos confirmar que você é humano. Dê esse lance pelo site por enquanto.')
@@ -302,10 +302,10 @@ export default function Leilao(){
         chave.current = ''
         if(dados.auction) setLeilao(dados.auction)
         setErroLance('Alguém deu um lance antes. O lance atual é R$ ' + reais(dados.auction ? dados.auction.currentPriceCents : 0) + '. Confira e tente de novo.')
-        await buscar()
+        await buscar().catch(()=> null)
       }else if(dados.code == 'AUCTION_ENDED'){
         setErroLance('Esse leilão já foi encerrado.')
-        await buscar()
+        await buscar().catch(()=> null)
       }else{
         setErroLance(dados.detail || 'Não deu para dar o lance.')
       }
