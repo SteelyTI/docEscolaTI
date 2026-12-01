@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
 import Login from '../app/login'
 import { SessaoProvider } from '../src/SessaoContext'
-import { resetarMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
+import { resetarMock, respostaMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
 import { lerAccess, lerChavePublica, apagarChaves } from '../src/secureStorage'
 import { KID_MOCK } from '../src/mockEntrega'
 
@@ -68,4 +68,33 @@ it('conta com 2fa pede o codigo', async ()=>{
   await fireEvent.changeText(screen.getByLabelText('Código de verificação'), CONTA_2FA.code)
   await fireEvent.press(screen.getByRole('button', {name: 'Confirmar código'}))
   await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/perfil'))
+})
+
+async function pedirExclusao(){
+  const res = await respostaMock('/me/deletion', 'POST', {confirmation: 'EXCLUIR', password: CONTA_TESTE.password, acknowledgeCoins: true}, {Authorization: 'Bearer access-mock'})
+  expect(res.status).toBe(202)
+}
+
+it('conta em carencia pode ser reativada no login e a exclusao e cancelada (ADR-07, STY010)', async ()=>{
+  await pedirExclusao()
+  await abrir()
+  await tentar(CONTA_TESTE.identifier, CONTA_TESTE.password)
+  expect(await screen.findByText(/Sua conta está em exclusão e será apagada em/)).toBeTruthy()
+  expect(mockReplace).not.toHaveBeenCalled()
+  await fireEvent.press(screen.getByRole('button', {name: 'Reativar minha conta'}))
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/perfil'))
+  expect(await lerAccess()).toMatch(/^access-mock/)
+  const depois = await respostaMock('/auth/login', 'POST', {identifier: CONTA_TESTE.identifier, password: CONTA_TESTE.password})
+  expect(depois.status).toBe(200)
+})
+
+it('reativar com a senha errada nao entra', async ()=>{
+  await pedirExclusao()
+  await abrir()
+  await tentar(CONTA_TESTE.identifier, CONTA_TESTE.password)
+  await screen.findByText('Reativar minha conta')
+  await fireEvent.changeText(screen.getByLabelText('Senha'), 'errada')
+  await fireEvent.press(screen.getByRole('button', {name: 'Reativar minha conta'}))
+  expect(await screen.findByText('E-mail, CPF ou senha incorretos.')).toBeTruthy()
+  expect(mockReplace).not.toHaveBeenCalled()
 })
