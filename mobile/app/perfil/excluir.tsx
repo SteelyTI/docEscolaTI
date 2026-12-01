@@ -69,7 +69,7 @@ export default function ExcluirConta(){
       <ScrollView contentContainerStyle={{padding:24, gap:12}} keyboardShouldPersistTaps="handled">
         <View style={styles.alerta}>
           <Ionicons name="warning-outline" size={20} color={cores.vermelho}/>
-          <Text style={[styles.texto, {flex:1}]}>Sua conta fica 30 dias em carência. Nesse tempo dá pra desistir falando com o suporte. Depois disso seus dados são apagados de vez.</Text>
+          <Text style={[styles.texto, {flex:1}]}>Sua conta fica 30 dias em carência. Se você entrar de novo nesse tempo, dá pra reativar a conta e a exclusão é cancelada. Depois disso seus dados são apagados de vez.</Text>
         </View>
         <Text style={styles.caption}>Não dá pra excluir com negociação, leilão ou reclamação em aberto. Os dados deste aparelho são apagados na hora.</Text>
 

@@ -163,6 +163,7 @@ export function lerQuery(caminho: string){
 }
 
 let falhasLogin = 0
+let carenciaAte: any = null
 let conta: any = {}
 let seguranca: any = {}
 
@@ -227,6 +228,7 @@ export function resetarMock(){
   propostas = propostasIniciais()
   cenarioScanner = 'AUTO_L5'
   falhasLogin = 0
+  carenciaAte = null
   conta = contaInicial()
   seguranca = segurancaInicial()
   resetarLeilao()
@@ -264,7 +266,15 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
       return erro(401, 'INVALID_CREDENTIALS', 'E-mail, CPF ou senha incorretos.')
     }
     falhasLogin = 0
+    if(carenciaAte) return responder(403, {type: 'about:blank', title: 'Conta em exclusão', status: 403, detail: 'Sua conta está em processo de exclusão.', code: 'ACCOUNT_IN_GRACE_PERIOD', effectiveAt: carenciaAte})
     if(body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'c1', method: 'APP'})
+    return responder(200, sessaoNova())
+  }
+
+  if(metodo == 'POST' && caminho == '/auth/reactivate'){
+    const certo = body && (body.identifier == CONTA_TESTE.identifier || body.identifier == CONTA_2FA.identifier) && body.password == CONTA_TESTE.password
+    if(!certo) return erro(401, 'INVALID_CREDENTIALS', 'E-mail, CPF ou senha incorretos.')
+    carenciaAte = null
     return responder(200, sessaoNova())
   }
 
@@ -355,7 +365,8 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(body.confirmation != 'EXCLUIR') return erro(422, 'VALIDATION_ERROR', 'Digite EXCLUIR em letras maiúsculas.')
     if(body.password != CONTA_TESTE.password) return erro(422, 'CURRENT_PASSWORD_INVALID', 'Senha atual incorreta.')
     if(conta.coins > 0 && !body.acknowledgeCoins) return responder(409, {type: 'about:blank', title: 'Você ainda tem moedas', status: 409, detail: 'Você ainda tem ' + conta.coins + ' moedas. Elas serão perdidas.', code: 'DELETION_BLOCKED', pending: [{kind: 'COINS', amount: conta.coins}]})
-    return responder(202, {effectiveAt: new Date(Date.now() + 30 * 86400000).toISOString()})
+    carenciaAte = new Date(Date.now() + 30 * 86400000).toISOString()
+    return responder(202, {effectiveAt: carenciaAte})
   }
 
   if(metodo == 'POST' && caminho == '/media'){
