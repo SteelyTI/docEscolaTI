@@ -4,6 +4,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { chamar, lerResposta } from '../../src/api'
 import { lerInfo } from '../../src/banco'
+import { useSessao } from '../../src/SessaoContext'
+import { meuPapel } from '../../src/encontro'
 import { cores, fontes } from '../../src/cores'
 
 export const TEMPO_PEDIDO = 5000
@@ -18,6 +20,7 @@ function comTempo(promessa: Promise<any>, ms: number){
 
 export default function Entrega(){
   const router = useRouter()
+  const sessao = useSessao()
   const params = useLocalSearchParams()
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) || ''
 
@@ -44,7 +47,7 @@ export default function Entrega(){
         setErro('Esse pedido não está esperando entrega.')
         return
       }
-      router.replace(dados.role == 'SELLER' ? '/entrega/scanner/' + id : '/entrega/qr/' + id)
+      router.replace(meuPapel(dados, sessao && sessao.usuario) == 'SELLER' ? '/entrega/scanner/' + id : '/entrega/qr/' + id)
     }catch(e){
       const guardado = await lerInfo('qr:' + id).catch(()=> null)
       if(!montado.current) return

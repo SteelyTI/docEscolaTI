@@ -1,4 +1,4 @@
-import { responder, erro, temDadoPessoal } from './mock'
+import { responder, erro, temDadoPessoal, lerQuery } from './mock'
 import { pegarPedido } from './mockPedidos'
 
 const DIA = 86400000
@@ -24,6 +24,7 @@ const TIPOS: any = {
 }
 
 const SOLUCOES = ['ESTORNO_TOTAL', 'TROCA']
+const ENCERRADAS = ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA']
 
 let evidencias: any[] = []
 let garantias: any[] = []
@@ -69,7 +70,11 @@ export function responderGarantia(id: string, aceita: boolean){
 }
 
 function resumo(p: any){
-  return {id: p.id, code: p.code, title: p.offerTitle, amountCents: p.amountCents, status: p.status, seller: p.seller, deliveredAt: p.deliveredAt}
+  return {id: p.id, code: p.number, title: p.offerTitle, amountCents: p.amountCents, status: p.status, seller: p.seller, deliveredAt: p.deliveredAt}
+}
+
+function disputaAberta(p: any){
+  return disputas.find(d => d.orderId == p.id && ENCERRADAS.indexOf(d.status) < 0)
 }
 
 function fimGarantia(p: any){
@@ -110,6 +115,7 @@ function evidenciaPublica(e: any){
 function elegibilidade(p: any){
   const prazo = checarPrazo(p)
   const ultima = garantias.filter(g => g.orderId == p.id).slice(-1)[0]
+  const aberta = disputaAberta(p)
   let codigo = null
   if(!p.deliveredAt) codigo = 'ORDER_NOT_DELIVERED'
   else if(fimGarantia(p).getTime() < Date.now()) codigo = 'WARRANTY_EXPIRED'
@@ -121,7 +127,7 @@ function elegibilidade(p: any){
     code: codigo,
     returnId: p.returnId,
     returnStatus: ultima ? publicaGarantia(ultima).status : null,
-    disputeId: p.disputeId,
+    disputeId: aberta ? aberta.id : null,
   }
 }
 
@@ -216,6 +222,16 @@ function publicaDisputa(d: any){
   }
 }
 
+function listarDisputas(caminho: string){
+  const q = lerQuery(caminho)
+  let lista = disputas.filter(d => {
+    const p = pegarPedido(d.orderId)
+    return p && (p.buyerId == 'u1' || p.sellerId == 'u1')
+  })
+  if(q.orderId) lista = lista.filter(d => d.orderId == q.orderId)
+  return responder(200, {data: lista.map(d => ({id: d.id, number: d.number, orderId: d.orderId, status: d.status, createdAt: d.createdAt}))})
+}
+
 function idempotente(cabecalho: any, rota: string, body: any){
   const chave = cabecalho['Idempotency-Key']
   if(!chave) return {resposta: erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Falta a chave de idempotência')}
@@ -238,7 +254,7 @@ function pedirGarantia(p: any, body: any, cabecalho: any){
   if(idem.resposta) return idem.resposta
   const prazo = checarPrazo(p)
   if(prazo) return prazo
-  if(p.disputeId) return erro(409, 'DISPUTE_ALREADY_OPEN', 'Disputa aberta', 'Esse pedido já tem uma disputa aberta.')
+  if(disputaAberta(p)) return erro(409, 'DISPUTE_ALREADY_OPEN', 'Disputa aberta', 'Esse pedido já tem uma disputa aberta.')
   if(garantiaAberta(p)) return erro(409, 'RETURN_ALREADY_OPEN', 'Garantia já pedida', 'Você já pediu garantia desse pedido. Acompanhe pelo protocolo.')
 
   const errosCampos: any[] = []
@@ -266,7 +282,7 @@ function pedirGarantia(p: any, body: any, cabecalho: any){
 function abrirDisputa(p: any, body: any, cabecalho: any){
   const idem = idempotente(cabecalho, '/disputes/' + p.id, body)
   if(idem.resposta) return idem.resposta
-  if(p.disputeId || disputas.find(d => d.orderId == p.id && ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA'].indexOf(d.status) < 0)){
+  if(disputaAberta(p)){
     return erro(409, 'DISPUTE_ALREADY_OPEN', 'Disputa já aberta', 'Esse pedido já tem uma disputa aberta.')
   }
   const prazo = checarPrazo(p)
@@ -307,8 +323,6 @@ function abrirDisputa(p: any, body: any, cabecalho: any){
     g.status = 'EM_DISPUTA'
     g.disputeId = nova.id
   }
-  p.status = 'DISPUTED'
-  p.disputeId = nova.id
   const resposta = {id: nova.id, number: nova.number, status: nova.status}
   chaves[idem.chave] = {corpo: idem.corpo, resposta: resposta}
   return responder(201, resposta)
@@ -337,6 +351,8 @@ export async function rotasDisputas(caminho: string, metodo: string, body: any, 
     if(!g) return erro(404, 'RETURN_NOT_FOUND', 'Protocolo não encontrado', 'Esse protocolo não existe ou não é seu.')
     return responder(200, publicaGarantia(g))
   }
+
+  if(metodo == 'GET' && (caminho == '/disputes' || caminho.startsWith('/disputes?'))) return listarDisputas(caminho)
 
   const disputa = caminho.match(/^\/disputes\/(\w+)(\/evidences)?$/)
   if(disputa){

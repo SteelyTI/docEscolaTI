@@ -173,7 +173,7 @@ export default function ConfirmarEntrega(){
           </View>
           <View style={{flex:1, gap:2}}>
             <Text style={styles.rotulo}>{pedido ? pedido.offerTitle : 'Pedido ' + id}</Text>
-            {pedido ? <Text style={styles.caption}>#{pedido.code} · <Text style={{color:cores.verde}}>R$ {reais(pedido.amountCents)}</Text></Text> : null}
+            {pedido ? <Text style={styles.caption}>#{pedido.number} · <Text style={{color:cores.verde}}>R$ {reais(pedido.amountCents)}</Text></Text> : null}
           </View>
           <View style={styles.selo}>
             <Ionicons name="lock-closed-outline" size={12} color={cores.verde}/>
