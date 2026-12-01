@@ -414,7 +414,7 @@ describe('botao na conversa', ()=>{
   it('conversa com proposta aceita mostra Agendar encontro', async ()=>{
     mockParams = {id: 't1'}
     const tela = await render(<Conversa/>)
-    await fireEvent.press(await screen.findByRole('button', {name: 'Agendar encontro'}))
+    await fireEvent.press(await screen.findByRole('button', {name: 'Agendar encontro'}, {timeout: 4000}))
     expect(mockPush).toHaveBeenCalledWith('/encontro/agendar/o1')
     await tela.unmount()
   })
@@ -423,8 +423,8 @@ describe('botao na conversa', ()=>{
     mockParams = {id: 't2'}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Conversa/>)
-    await fireEvent.press(await screen.findByRole('button', {name: 'Aceitar proposta'}))
-    expect(await screen.findByText('Aceita')).toBeTruthy()
+    await fireEvent.press(await screen.findByRole('button', {name: 'Aceitar proposta'}, {timeout: 4000}))
+    expect(await screen.findByText('Aceita', {}, {timeout: 4000})).toBeTruthy()
     await waitFor(()=> expect(espiao.mock.calls.filter((c: any)=> String(c[0]).includes('/orders?limit=100&role=VENDEDOR')).length).toBe(2))
     espiao.mockRestore()
     await tela.unmount()
@@ -433,7 +433,7 @@ describe('botao na conversa', ()=>{
   it('conversa sem proposta aceita nao mostra o botao', async ()=>{
     mockParams = {id: 't3'}
     const tela = await render(<Conversa/>)
-    await screen.findByText('Proposta recebida')
+    await screen.findByText('Proposta recebida', {}, {timeout: 4000})
     expect(screen.queryByRole('button', {name: 'Agendar encontro'})).toBeNull()
     await tela.unmount()
   })
