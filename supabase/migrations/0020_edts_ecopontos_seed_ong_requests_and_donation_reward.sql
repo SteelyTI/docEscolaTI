@@ -309,7 +309,7 @@ BEGIN
           FROM public.coin_ledger
          WHERE user_id = v_donation.donor_id
            AND (delta_available + delta_pending) > 0
-           AND entry_type IN ('SIGNUP_BONUS', 'SCANNER_REWARD', 'CAPTCHA_REWARD', 'REVIEW_REWARD', 'ECOPONTO_REWARD')
+           AND (entry_type IN ('SIGNUP_BONUS', 'SCANNER_REWARD', 'REVIEW_REWARD', 'ECOPONTO_REWARD') OR entry_type::text LIKE 'CAP%_REWARD')
            AND created_at >= date_trunc('month', NOW());
 
         v_coins_granted := LEAST(p_coins_reward, GREATEST(v_cap - v_month_minted, 0));
