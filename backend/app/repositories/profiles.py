@@ -16,6 +16,7 @@ FALLBACK_NAME = "Usuário Steely"
 class PublicProfile:
     display_name: str
     avatar_url: str | None = None
+    verified: bool = False  # KYC verificado (`users.kyc_verified`)
 
 
 class ProfileDirectory(Protocol):
@@ -47,8 +48,13 @@ class PostgresProfileDirectory:
         if not keys:
             return {}
         rows = await self.pool.fetch(
-            "SELECT user_id, display_name FROM public.profiles WHERE user_id = ANY($1::uuid[])",
+            "SELECT p.user_id, p.display_name, COALESCE(u.kyc_verified, false) AS verified"
+            "  FROM public.profiles p LEFT JOIN public.users u ON u.id = p.user_id"
+            " WHERE p.user_id = ANY($1::uuid[])",
             keys,
         )
         # `avatar_path` é um caminho no Storage; ainda não há upload de foto de perfil.
-        return {str(r["user_id"]): PublicProfile(r["display_name"]) for r in rows}
+        return {
+            str(r["user_id"]): PublicProfile(r["display_name"], verified=r["verified"])
+            for r in rows
+        }

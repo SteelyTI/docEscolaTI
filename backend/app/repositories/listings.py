@@ -44,6 +44,16 @@ class Listing:
     reserved_for: str | None = None
 
 
+@dataclass(frozen=True)
+class OfferActivity:
+    """O que acontece em volta de um anúncio, para o vendedor e para as travas de pausa."""
+
+    chats: int = 0
+    open_proposals: int = 0
+    has_negotiation: bool = False  # pedido em andamento (encontro agendado ou em custódia)
+    auction_id: str | None = None  # leilão agendado ou aberto
+
+
 @dataclass
 class NewListing:
     titulo: str
@@ -116,6 +126,13 @@ class ListingRepository(Protocol):
     ) -> tuple[bool, int]: ...
 
     async def favorites_of(self, user_id: str) -> list[Listing]: ...
+
+    async def by_seller(self, seller_id: str, *, only_active: bool) -> list[Listing]:
+        """Do mais novo para o mais antigo. `only_active` deixa só os ativos; sem ele vêm todos
+        menos os removidos."""
+
+    async def activity(self, listing_ids: list[str]) -> dict[str, OfferActivity]:
+        """Só entram os que têm alguma atividade; os outros ficam de fora."""
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -275,3 +292,13 @@ class InMemoryListingRepository:
             for listing_id, users in self._favorites.items()
             if user_id in users and self._items[listing_id].status != "REMOVIDA"
         ]
+
+    async def by_seller(self, seller_id: str, *, only_active: bool) -> list[Listing]:
+        wanted = (
+            (lambda i: i.status == "ATIVA") if only_active else (lambda i: i.status != "REMOVIDA")
+        )
+        found = [self._view(i) for i in self._items.values() if i.seller_id == seller_id and wanted(i)]
+        return sorted(found, key=lambda i: (i.created_at, i.id), reverse=True)
+
+    async def activity(self, listing_ids: list[str]) -> dict[str, OfferActivity]:
+        return {}  # sem banco não há chats, propostas, pedidos nem leilões ligados ao anúncio

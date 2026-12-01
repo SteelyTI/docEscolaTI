@@ -13,7 +13,13 @@ from datetime import datetime
 import asyncpg
 
 from app.core.errors import ProblemError
-from app.repositories.listings import Listing, NewListing, PhotoUpload, SearchFilters
+from app.repositories.listings import (
+    Listing,
+    NewListing,
+    OfferActivity,
+    PhotoUpload,
+    SearchFilters,
+)
 from app.repositories.users import ensure_account, user_uuid
 from app.schemas.anuncio import AnuncioPhotoItem
 from app.services.media_sanitizer import MAX_PHOTOS_PER_LISTING
@@ -453,6 +459,53 @@ class PostgresListingRepository:
                 "SELECT count(*) FROM public.offer_favorites WHERE offer_id = $1", key
             )
         return not removed, total
+
+    async def by_seller(self, seller_id: str, *, only_active: bool) -> list[Listing]:
+        seller = _uuid_or_none(seller_id)
+        if seller is None:
+            return []
+        status = "o.status = 'ATIVA'" if only_active else "o.status <> 'REMOVIDA'"
+        rows = await self.pool.fetch(
+            f"{_SELECT} {_FROM} WHERE o.seller_id = $1 AND {status}"
+            " ORDER BY o.created_at DESC, o.id DESC",
+            seller,
+        )
+        return [self._listing(r) for r in rows]
+
+    async def activity(self, listing_ids: list[str]) -> dict[str, OfferActivity]:
+        keys = [k for k in (_uuid_or_none(i) for i in listing_ids) if k is not None]
+        if not keys:
+            return {}
+        chats = await self.pool.fetch(
+            "SELECT offer_id, count(*) AS n FROM public.chat_threads"
+            " WHERE offer_id = ANY($1::uuid[]) GROUP BY offer_id",
+            keys,
+        )
+        proposals = await self.pool.fetch(
+            "SELECT offer_id, count(*) AS n FROM public.proposals"
+            " WHERE offer_id = ANY($1::uuid[]) AND status = 'PENDENTE' GROUP BY offer_id",
+            keys,
+        )
+        orders = await self.pool.fetch(
+            "SELECT DISTINCT offer_id FROM escrow.orders WHERE offer_id = ANY($1::uuid[])"
+            " AND status IN ('CREATED', 'AWAITING_MEETUP', 'IN_CUSTODY', 'DISPUTED')",
+            keys,
+        )
+        auctions = await self.pool.fetch(
+            "SELECT offer_id, id FROM public.auctions WHERE offer_id = ANY($1::uuid[])"
+            " AND status IN ('AGENDADO', 'ABERTO')",
+            keys,
+        )
+        found: dict[str, dict] = {}
+        for r in chats:
+            found.setdefault(str(r["offer_id"]), {})["chats"] = r["n"]
+        for r in proposals:
+            found.setdefault(str(r["offer_id"]), {})["open_proposals"] = r["n"]
+        for r in orders:
+            found.setdefault(str(r["offer_id"]), {})["has_negotiation"] = True
+        for r in auctions:
+            found.setdefault(str(r["offer_id"]), {})["auction_id"] = str(r["id"])
+        return {i: OfferActivity(**v) for i, v in found.items()}
 
     async def favorites_of(self, user_id: str) -> list[Listing]:
         user = _uuid_or_none(user_id)
