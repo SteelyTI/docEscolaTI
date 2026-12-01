@@ -364,7 +364,7 @@ describe('botao na conversa', ()=>{
     const tela = await render(<Conversa/>)
     await fireEvent.press(await screen.findByRole('button', {name: 'Aceitar proposta'}))
     expect(await screen.findByText('Aceita')).toBeTruthy()
-    await waitFor(()=> expect(espiao.mock.calls.filter((c: any)=> String(c[0]).includes('/orders?chatId=t2')).length).toBe(2))
+    await waitFor(()=> expect(espiao.mock.calls.filter((c: any)=> String(c[0]).includes('/orders?limit=100&role=VENDEDOR')).length).toBe(2))
     espiao.mockRestore()
     await tela.unmount()
   })
