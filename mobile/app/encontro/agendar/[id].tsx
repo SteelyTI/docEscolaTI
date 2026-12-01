@@ -205,7 +205,7 @@ export default function Agendar(){
       <ScrollView contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
         <View style={styles.info}>
           <Ionicons name="shield-checkmark-outline" size={16} color={cores.verde} style={{marginTop:1}}/>
-          <Text style={[styles.small, {flex:1}]}>Pedido <Text style={{color:cores.branco}}>#{pedido.number || pedido.code}</Text> com pagamento reservado. Escolha um ponto seguro para vistoria e entrega. O vendedor confirma o encontro em até 24 h.</Text>
+          <Text style={[styles.small, {flex:1}]}>Pedido <Text style={{color:cores.branco}}>#{pedido.number}</Text> com pagamento reservado. Escolha um ponto seguro para vistoria e entrega. O vendedor confirma o encontro em até 24 h.</Text>
         </View>
 
         {existente ? (

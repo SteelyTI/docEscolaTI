@@ -27,11 +27,11 @@ function pedidosIniciais(){
   const agora = Date.now()
   const dia = 86400000
   return [
-    {id: 'o1', code: 'STY-4829', offerId: 'v1', offerTitle: 'Placa de vídeo 8GB GDDR6', amountCents: 156200, buyerId: 'u1', sellerId: 's1', seller: {id: 's1', displayName: 'Lucas M.', trustScore: 92}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'AWAITING_MEETUP', paymentMethod: 'PIX_SANDBOX', meetupId: 'm1', meetupAt: new Date(agora + dia).toISOString(), meetupPlace: 'Ponto seguro · Shopping Catuaí', createdAt: new Date(agora - 2 * dia).toISOString(), deliveredAt: null, custodyReleasesAt: null, disputeId: null, returnId: null},
-    {id: 'o2', code: 'STY-4711', offerId: 'v6', offerTitle: 'SSD NVMe 1TB', amountCents: 31000, buyerId: 'u1', sellerId: 's2', seller: {id: 's2', displayName: 'Ana P.', trustScore: 88}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'IN_CUSTODY', paymentMethod: 'PIX_SANDBOX', meetupId: 'm2', meetupAt: new Date(agora - 2 * dia).toISOString(), meetupPlace: 'Ponto seguro · Praça da Catedral', createdAt: new Date(agora - 4 * dia).toISOString(), deliveredAt: new Date(agora - 2 * dia).toISOString(), custodyReleasesAt: new Date(agora + 5 * dia).toISOString(), disputeId: null, returnId: null},
-    {id: 'o3', code: 'STY-4590', offerId: 'v3', offerTitle: 'Memória RAM 16GB DDR4', amountCents: 18000, buyerId: 'u1', sellerId: 's3', seller: {id: 's3', displayName: 'Bruno K.', trustScore: 81}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'COMPLETED', paymentMethod: 'PIX_SANDBOX', meetupId: 'm3', meetupAt: new Date(agora - 20 * dia).toISOString(), meetupPlace: 'Ponto seguro · UniCesumar', createdAt: new Date(agora - 22 * dia).toISOString(), deliveredAt: new Date(agora - 20 * dia).toISOString(), custodyReleasesAt: new Date(agora - 13 * dia).toISOString(), disputeId: null, returnId: null},
-    {id: 'o4', code: 'STY-4502', offerId: 'v5', offerTitle: 'Fonte 650W 80 Plus', amountCents: 27000, buyerId: 'u1', sellerId: 's1', seller: {id: 's1', displayName: 'Lucas M.', trustScore: 92}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'DISPUTED', paymentMethod: 'PIX_SANDBOX', meetupId: 'm4', meetupAt: new Date(agora - 6 * dia).toISOString(), meetupPlace: 'Ponto seguro · Shopping Catuaí', createdAt: new Date(agora - 8 * dia).toISOString(), deliveredAt: new Date(agora - 6 * dia).toISOString(), custodyReleasesAt: new Date(agora + 1 * dia).toISOString(), disputeId: 'd142', returnId: null},
-    {id: 'o5', code: 'STY-4833', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', amountCents: 155000, buyerId: 'c1', sellerId: 'u1', seller: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, buyer: {id: 'c1', displayName: 'Marina C.', trustScore: 92}, status: 'AWAITING_MEETUP', paymentMethod: 'PIX_SANDBOX', meetupId: 'm5', meetupAt: new Date(agora + 3 * 3600000).toISOString(), meetupPlace: 'Ponto seguro · Shopping Catuaí', createdAt: new Date(agora - dia).toISOString(), deliveredAt: null, custodyReleasesAt: null, disputeId: null, returnId: null},
+    {id: 'o1', number: 'STY-4829', offerId: 'v1', offerTitle: 'Placa de vídeo 8GB GDDR6', amountCents: 156200, buyerId: 'u1', sellerId: 's1', seller: {id: 's1', displayName: 'Lucas M.', trustScore: 92}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'AWAITING_MEETUP', paymentMethod: 'PIX_SANDBOX', meetupId: 'm1', meetupAt: new Date(agora + dia).toISOString(), meetupPlace: 'Ponto seguro · Shopping Catuaí', createdAt: new Date(agora - 2 * dia).toISOString(), deliveredAt: null, custodyReleasesAt: null, returnId: null},
+    {id: 'o2', number: 'STY-4711', offerId: 'v6', offerTitle: 'SSD NVMe 1TB', amountCents: 31000, buyerId: 'u1', sellerId: 's2', seller: {id: 's2', displayName: 'Ana P.', trustScore: 88}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'IN_CUSTODY', paymentMethod: 'PIX_SANDBOX', meetupId: 'm2', meetupAt: new Date(agora - 2 * dia).toISOString(), meetupPlace: 'Ponto seguro · Praça da Catedral', createdAt: new Date(agora - 4 * dia).toISOString(), deliveredAt: new Date(agora - 2 * dia).toISOString(), custodyReleasesAt: new Date(agora + 5 * dia).toISOString(), returnId: null},
+    {id: 'o3', number: 'STY-4590', offerId: 'v3', offerTitle: 'Memória RAM 16GB DDR4', amountCents: 18000, buyerId: 'u1', sellerId: 's3', seller: {id: 's3', displayName: 'Bruno K.', trustScore: 81}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'COMPLETED', paymentMethod: 'PIX_SANDBOX', meetupId: 'm3', meetupAt: new Date(agora - 20 * dia).toISOString(), meetupPlace: 'Ponto seguro · UniCesumar', createdAt: new Date(agora - 22 * dia).toISOString(), deliveredAt: new Date(agora - 20 * dia).toISOString(), custodyReleasesAt: new Date(agora - 13 * dia).toISOString(), returnId: null},
+    {id: 'o4', number: 'STY-4502', offerId: 'v5', offerTitle: 'Fonte 650W 80 Plus', amountCents: 27000, buyerId: 'u1', sellerId: 's1', seller: {id: 's1', displayName: 'Lucas M.', trustScore: 92}, buyer: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, status: 'IN_CUSTODY', paymentMethod: 'PIX_SANDBOX', meetupId: 'm4', meetupAt: new Date(agora - 6 * dia).toISOString(), meetupPlace: 'Ponto seguro · Shopping Catuaí', createdAt: new Date(agora - 8 * dia).toISOString(), deliveredAt: new Date(agora - 6 * dia).toISOString(), custodyReleasesAt: new Date(agora + 1 * dia).toISOString(), returnId: null},
+    {id: 'o5', number: 'STY-4833', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', amountCents: 155000, buyerId: 'c1', sellerId: 'u1', seller: {id: 'u1', displayName: 'Usuário Teste', trustScore: 95}, buyer: {id: 'c1', displayName: 'Marina C.', trustScore: 92}, status: 'AWAITING_MEETUP', paymentMethod: 'PIX_SANDBOX', meetupId: 'm5', meetupAt: new Date(agora + 3 * 3600000).toISOString(), meetupPlace: 'Ponto seguro · Shopping Catuaí', createdAt: new Date(agora - dia).toISOString(), deliveredAt: null, custodyReleasesAt: null, returnId: null},
   ]
 }
 
@@ -95,7 +95,7 @@ function publico(p: any){
   const venda = p.itemCents || p.amountCents
   return {
     id: p.id,
-    number: p.code,
+    number: p.number,
     offerId: p.offerId,
     offerTitle: p.offerTitle,
     buyerId: p.buyerId,
@@ -115,8 +115,6 @@ function publico(p: any){
     createdAt: p.createdAt,
     deliveredAt: p.deliveredAt,
     completedAt: p.status == 'COMPLETED' ? liberaEm(p) : null,
-    role: p.buyerId == 'u1' ? 'BUYER' : 'SELLER',
-    disputeId: p.disputeId || null,
   }
 }
 
@@ -214,7 +212,7 @@ async function comprar(body: any, cabecalho: any){
   contador++
   const novo = {
     id: 'n' + contador,
-    code: 'STY-' + (4900 + contador),
+    number: 'STY-' + (4900 + contador),
     offerId: a.id,
     offerTitle: a.title,
     itemCents: a.priceCents,
@@ -233,7 +231,6 @@ async function comprar(body: any, cabecalho: any){
     createdAt: new Date().toISOString(),
     deliveredAt: null,
     custodyReleasesAt: null,
-    disputeId: null,
     returnId: null,
   }
   pedidos.unshift(novo)

@@ -68,6 +68,10 @@ async function pegar(caminho: string){
   return {status: res.status, dados: await res.json()}
 }
 
+function ultimaLista(espiao: any){
+  return espiao.mock.calls.map((c: any)=> String(c[0])).filter((u: string)=> u.includes('/orders?')).pop()
+}
+
 function dois(n: number){
   return String(n).padStart(2, '0')
 }
@@ -75,7 +79,7 @@ function dois(n: number){
 function copiarO2(){
   const base = pegarPedido('o2')
   for(let i = 0; i < 12; i++){
-    listarPedidos().push({...base, id: 'x' + i, code: 'STY-1' + dois(i), createdAt: new Date(Date.now() - (30 + i) * DIA).toISOString()})
+    listarPedidos().push({...base, id: 'x' + i, number: 'STY-1' + dois(i), createdAt: new Date(Date.now() - (30 + i) * DIA).toISOString()})
   }
 }
 
@@ -100,7 +104,7 @@ describe('mock de /checkout e /orders (contrato da EDTS-411)', ()=>{
   it('cria o pedido com os campos do OrderOut e entra na lista', async ()=>{
     const r = await comprar(pix('v3', 26000), 'k1')
     expect(r.status).toBe(201)
-    expect(Object.keys(r.dados).filter(k => k != 'role' && k != 'disputeId').sort()).toEqual(CAMPOS_PEDIDO)
+    expect(Object.keys(r.dados).sort()).toEqual(CAMPOS_PEDIDO)
     expect(Object.keys(r.dados.escrow).sort()).toEqual(CAMPOS_CUSTODIA)
     expect(r.dados.status).toBe('AWAITING_MEETUP')
     expect(r.dados.escrow.status).toBe('RETIDO')
@@ -194,6 +198,17 @@ describe('mock de /checkout e /orders (contrato da EDTS-411)', ()=>{
     expect(p2.dados.data.length).toBe(2)
     expect(p2.dados.meta.hasMore).toBe(false)
     expect(p2.dados.meta.nextCursor).toBeNull()
+  })
+
+  it('pedido segue o OrderOut do backend sem role, disputeId e code', async ()=>{
+    for(const id of ['o1', 'o2', 'o3', 'o4', 'o5']){
+      const r = await pegar('/orders/' + id)
+      expect(Object.keys(r.dados).sort()).toEqual(CAMPOS_PEDIDO)
+      expect(['AWAITING_MEETUP', 'IN_CUSTODY', 'COMPLETED']).toContain(r.dados.status)
+    }
+    const lista = await pegar('/orders?role=VENDEDOR')
+    expect(Object.keys(lista.dados.data[0]).sort()).toEqual(CAMPOS_PEDIDO)
+    expect(lista.dados.data[0].sellerId).toBe('u1')
   })
 
   it('detalhe calcula a custodia a partir da entrega e esconde pedido dos outros', async ()=>{
@@ -462,7 +477,7 @@ describe('meus pedidos (030)', ()=>{
     await fireEvent.press(screen.getByRole('tab', {name: 'Vendas'}))
     expect(await screen.findByText('Placa de vídeo genérica 8GB', {}, longo)).toBeTruthy()
     expect(screen.queryByText('SSD NVMe 1TB')).toBeNull()
-    expect(String(espiao.mock.calls[espiao.mock.calls.length - 1][0])).toContain('role=VENDEDOR')
+    expect(ultimaLista(espiao)).toContain('role=VENDEDOR')
     espiao.mockRestore()
     await screen.unmount()
   })
@@ -482,6 +497,17 @@ describe('meus pedidos (030)', ()=>{
     await fireEvent.press(screen.getByRole('tab', {name: 'Vendas'}))
     await fireEvent.press(await screen.findByRole('button', {name: 'Validar entrega'}, longo))
     expect(mockPush).toHaveBeenCalledWith('/entrega/o5')
+    await screen.unmount()
+  })
+
+  it('pedido com disputa aberta aparece em disputa pela lista de disputas', async ()=>{
+    mockParams = {}
+    const espiao = jest.spyOn(globalThis, 'fetch')
+    await render(<Pedidos/>)
+    expect(await screen.findByRole('button', {name: /Pedido STY-4502, Fonte 650W 80 Plus, Em disputa/}, longo)).toBeTruthy()
+    expect(screen.getByRole('button', {name: /Pedido STY-4711, SSD NVMe 1TB, Em custódia/})).toBeTruthy()
+    expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/disputes'))).toBe(true)
+    espiao.mockRestore()
     await screen.unmount()
   })
 
@@ -529,7 +555,7 @@ describe('meus pedidos (030)', ()=>{
     const espiao = jest.spyOn(globalThis, 'fetch')
     await focar()
     await waitFor(()=> expect(espiao).toHaveBeenCalled(), longo)
-    const url = String(espiao.mock.calls[espiao.mock.calls.length - 1][0])
+    const url = ultimaLista(espiao)
     expect(url).toContain('role=VENDEDOR')
     expect(url).toContain('status=AWAITING_MEETUP')
     expect(await screen.findByText('Placa de vídeo genérica 8GB', {}, longo)).toBeTruthy()
@@ -643,6 +669,8 @@ describe('detalhes do pedido (031)', ()=>{
     mockParams = {id: 'o4'}
     await render(<DetalhePedido/>)
     expect(await screen.findByText('Bloqueado', {}, longo)).toBeTruthy()
+    expect(screen.queryByRole('button', {name: 'Abrir disputa'})).toBeNull()
+    expect(screen.queryByRole('button', {name: 'Solicitar garantia'})).toBeNull()
     await fireEvent.press(screen.getByRole('button', {name: 'Ver disputa'}))
     expect(mockPush).toHaveBeenCalledWith('/disputa/d142')
     await screen.unmount()

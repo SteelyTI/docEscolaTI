@@ -8,6 +8,7 @@ import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
 const DIA = 86400000
+const ENCERRADAS = ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA']
 
 function dois(n: number){
   return String(n).padStart(2, '0')
@@ -36,6 +37,17 @@ function comCentavos(cents: number){
 
 function evento(p: any, codigo: string){
   return (p.timeline || []).find((t: any)=> t.code == codigo)
+}
+
+async function buscarDisputa(pedidoId: string){
+  try{
+    const res = await chamar('/disputes?orderId=' + pedidoId)
+    if(!res.ok) return null
+    const dados = await lerResposta(res)
+    return (dados.data || []).find((d: any)=> ENCERRADAS.indexOf(d.status) < 0) || null
+  }catch(e){
+    return null
+  }
 }
 
 function etapas(p: any){
@@ -70,6 +82,7 @@ export default function DetalhePedido(){
   const idValido = !!id && /^[A-Za-z0-9-]+$/.test(id)
 
   const [pedido, setPedido] = useState<any>(null)
+  const [disputa, setDisputa] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
   const [atualizando, setAtualizando] = useState(false)
   const [erro, setErro] = useState('')
@@ -85,8 +98,10 @@ export default function DetalhePedido(){
     try{
       const res = await chamar('/orders/' + id)
       const dados = await lerResposta(res)
-      if(res.ok) setPedido(dados)
-      else if(res.status == 404) setErro('Pedido não encontrado.')
+      if(res.ok){
+        setDisputa(await buscarDisputa(id))
+        setPedido(dados)
+      }else if(res.status == 404) setErro('Pedido não encontrado.')
       else setErro(dados.detail || 'erro ao abrir o pedido')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -147,7 +162,7 @@ export default function DetalhePedido(){
     custodiaTitulo = 'Valor reservado'
     custodiaSelo = 'Reservado'
     custodiaTexto = comprador ? 'Entra em custódia na entrega, quando o vendedor ler o seu QR Code. Depois disso são 7 dias de garantia.' : 'Entra em custódia quando você ler o QR Code do comprador na entrega. Você recebe 7 dias depois, se ele não abrir uma disputa.'
-  }else if(p.escrow.status == 'RETIDO' && p.status == 'DISPUTED'){
+  }else if(p.escrow.status == 'RETIDO' && disputa){
     custodiaSelo = 'Bloqueado'
     custodiaTexto = 'A liberação está parada até a decisão da disputa.'
   }else if(p.escrow.status == 'RETIDO' && liberaEm){
@@ -163,16 +178,16 @@ export default function DetalhePedido(){
     custodiaSelo = 'Estornado'
     custodiaTexto = 'O valor voltou para o comprador.'
   }
-  const bloqueado = p.status == 'DISPUTED'
+  const bloqueado = !!disputa
 
   const acoes: any[] = []
   if(p.status == 'AWAITING_MEETUP' && comprador) acoes.push({texto: 'Meu QR de entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id})
   if(p.status == 'AWAITING_MEETUP' && !comprador) acoes.push({texto: 'Validar entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id})
-  if(p.status == 'IN_CUSTODY' && comprador){
+  if(p.status == 'IN_CUSTODY' && comprador && !disputa){
     acoes.push({texto: 'Abrir disputa', rota: '/disputa/abrir/' + p.id, secundario: true})
     acoes.push({texto: 'Solicitar garantia', icone: 'shield-outline', rota: '/garantia/' + p.id})
   }
-  if(p.status == 'DISPUTED' && p.disputeId) acoes.push({texto: 'Ver disputa', icone: 'warning-outline', rota: '/disputa/' + p.disputeId})
+  if(disputa) acoes.push({texto: 'Ver disputa', icone: 'warning-outline', rota: '/disputa/' + disputa.id})
   if(p.status == 'COMPLETED' && comprador) acoes.push({texto: 'Avaliar compra · em breve', emBreve: true})
 
   return (

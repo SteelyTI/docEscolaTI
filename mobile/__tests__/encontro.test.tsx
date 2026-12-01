@@ -25,6 +25,10 @@ jest.mock('expo-router', ()=> {
   }
 })
 
+jest.mock('../src/SessaoContext', ()=> ({
+  useSessao: ()=> ({usuario: {id: 'u1', displayName: 'Usuário Teste'}}),
+}))
+
 const original = globalThis.fetch
 
 beforeEach(async ()=>{
@@ -225,6 +229,13 @@ describe('regras locais', ()=>{
     expect(meuPapel(pedido, {id: 'u1'})).toBe('SELLER')
     expect(meuPapel(pedido, {id: 'c1'})).toBe('BUYER')
     expect(montarEncontro(m, pedido, {id: 'u1'})).toEqual(expect.objectContaining({orderCode: 'STY-1', role: 'SELLER', chatId: null}))
+  })
+
+  it('papel sai do buyerId e do sellerId, nao de um role que venha no pedido', ()=>{
+    const pedido: any = {id: 'o9', number: 'STY-2', buyerId: 'u1', sellerId: 's1', role: 'SELLER'}
+    expect(meuPapel(pedido, {id: 'u1'})).toBe('BUYER')
+    expect(meuPapel(pedido, {id: 's1'})).toBe('SELLER')
+    expect(meuPapel(pedido, null)).toBe('BUYER')
   })
 
   it('horarios saem do app em dias seguintes sem domingo', ()=>{
