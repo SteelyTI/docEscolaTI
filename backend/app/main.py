@@ -16,6 +16,7 @@ from app.core.config import API_PREFIX, Settings, get_settings
 from app.core.correlation import CorrelationIdMiddleware
 from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
+from app.idempotency.postgres_store import PostgresIdempotencyStore
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
 from app.repositories.chat import PostgresChatRepository
@@ -45,10 +46,15 @@ logger = logging.getLogger("steely")
 SWEEP_SECONDS = 60
 
 
-async def _sweep_database(services: Services) -> None:
+async def _sweep_database(
+    services: Services, idempotency: PostgresIdempotencyStore | None = None
+) -> None:
     """Prazos de negociação, encontro e custódia no banco; faz o papel do `pg_cron` (ADR-16)."""
     while True:
-        for job in (services.proposals.expire_due, services.sales.run_jobs):
+        jobs = [services.proposals.expire_due, services.sales.run_jobs]
+        if idempotency is not None:
+            jobs.append(idempotency.purge_expired)
+        for job in jobs:
             try:
                 await job()
             except Exception:  # uma falha não pode encerrar a varredura
@@ -121,7 +127,12 @@ def create_app(
                 app.state.captcha_gate,
                 clock,
             )
-        sweep = asyncio.create_task(_sweep_database(app.state.services))
+        # Chaves de idempotência no banco, salvo se um armazém foi passado de fora (testes).
+        persistent = None
+        if idempotency_store is None:
+            persistent = PostgresIdempotencyStore(pool, settings.idempotency_ttl_hours * 3600)
+            app.state.idempotency_store = persistent
+        sweep = asyncio.create_task(_sweep_database(app.state.services, persistent))
         try:
             yield
         finally:
