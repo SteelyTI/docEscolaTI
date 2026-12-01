@@ -622,7 +622,7 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     expirarPropostas()
     let lista = propostas.filter(p => papel == 'VENDEDOR' ? p.sellerId == 'u1' : p.buyerId == 'u1')
     if(q.status) lista = lista.filter(p => p.status == q.status)
-    if(q.offerId) lista = lista.filter(p => p.offerId == q.offerId)
+    if(q.offer_id) lista = lista.filter(p => p.offerId == q.offer_id)
     lista.sort((a, b)=> String(b.createdAt).localeCompare(String(a.createdAt)))
     const inicio = Number(q.cursor) || 0
     const temMais = inicio + limite < lista.length

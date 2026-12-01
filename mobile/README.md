@@ -48,9 +48,9 @@ Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/)
 | `app/garantia` | Solicitar garantia (032) e acompanhar (033). |
 | `app/disputa` | Abrir disputa (034) e acompanhar (035). |
 | `app/esg` | Impacto ESG (050) e doação para ONG (051). |
-| `app/perfil` | Meu perfil e editar perfil (052 e 053), senha, 2FA e sessões (054) e excluir conta (056). |
+| `app/perfil` | Editar perfil (053), senha, segurança e sessões, dois fatores (054) e excluir conta (056). O perfil (052) é a aba `app/(abas)/perfil.tsx`. |
 | `app/login.tsx`, `app/notificacoes.tsx` | Login e central de notificações (002). |
-| `src` | Chamada à API (`api.ts`, com renovação de sessão e limite de 15 s), banco local (`banco/`, expo-sqlite), fila offline (`sincronizar.ts`), chaves e tokens (`secureStorage.ts`), endereço da API (`config.ts`), mapa e encontro (`mapa.ts` e `encontro.ts`), limpeza dos dados antigos (`limpeza.ts`), QR de entrega (`qr.ts` e `entrega.ts`), push (`notificacoes.ts`), Realtime do leilão (`tempoReal.ts`), fotos e vídeo (`foto.ts`, `video.ts`), sessão e rascunho (Context) e o mock da API (`mock*.ts`). |
+| `src` | Chamada à API (`api.ts`, com renovação de sessão e limite de 15 s), banco local (`banco/`, expo-sqlite), fila offline (`sincronizar.ts`), chaves e tokens (`secureStorage.ts`), endereço da API (`config.ts`), mapa e encontro (`mapa.ts` e `encontro.ts`), limpeza dos dados antigos (`limpeza.ts`), QR de entrega (`qr.ts` e `entrega.ts`), push (`notificacoes.ts`), Realtime do leilão (`tempoReal.ts`), fotos e vídeo (`foto.ts`, `video.ts`), sessão e rascunho (Context), componentes de tela (`Topo.tsx`, `CampoLugar.tsx` e `Recaptura.tsx`; o `EmBreve.tsx` não é usado hoje) e o mock da API (`mock*.ts`). |
 | `__tests__` | Testes com Jest e Testing Library. |
 
 ### Como rodar
