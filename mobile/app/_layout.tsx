@@ -6,11 +6,10 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-g
 import { RascunhoProvider } from '../src/RascunhoContext'
 import { SessaoProvider, useSessao } from '../src/SessaoContext'
 import { USAR_MOCK } from '../src/api'
-import { ligarMock } from '../src/mock'
 import { ligarAvisos } from '../src/notificacoes'
 import { cores } from '../src/cores'
 
-if(USAR_MOCK) ligarMock()
+if(__DEV__ && USAR_MOCK) require('../src/mock').ligarMock()
 
 function Guarda(){
   const {usuario, carregando} = useSessao()

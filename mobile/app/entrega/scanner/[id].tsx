@@ -7,7 +7,6 @@ import { verificarQr } from '../../../src/qr'
 import { guardarLido } from '../../../src/entrega'
 import { useSessao } from '../../../src/SessaoContext'
 import { USAR_MOCK } from '../../../src/api'
-import { emitirToken } from '../../../src/mockEntrega'
 import { cores, fontes } from '../../../src/cores'
 
 export default function Scanner(){
@@ -168,8 +167,8 @@ export default function Scanner(){
               <Text style={styles.textobranco}>Validar</Text>
             </TouchableOpacity>
           </View>
-          {USAR_MOCK ? (
-            <TouchableOpacity onPress={()=> setCodigo(emitirToken(id).token)} accessibilityRole="button" hitSlop={8}>
+          {__DEV__ && USAR_MOCK ? (
+            <TouchableOpacity onPress={()=> setCodigo(require('../../../src/mockEntrega').emitirToken(id).token)} accessibilityRole="button" hitSlop={8}>
               <Text style={[styles.caption, {color:cores.verde}]}>Usar QR de teste do comprador (mock)</Text>
             </TouchableOpacity>
           ) : null}
