@@ -22,7 +22,106 @@ API REST que concentra as regras de negócio do Steely. Toda escrita e toda leit
 | [ADR-17](../02-adrs/md/ADR-17_Estrategia_de_Testes.md) | Estratégia de testes |
 | [ADR-02](../02-adrs/md/ADR-02_Censura_de_Dados_Pessoais_e_Contatos.md) | Censura de dados pessoais no chat |
 | [ADR-03](../02-adrs/md/ADR-03_Escrow_Simulado.md) | Escrow e retenção de 7 dias |
+| [ADR-10](../02-adrs/md/ADR-10_Ledger_de_Moedas.md) | Ledger de moedas com saldo materializado e lotes FIFO |
+| [ADR-23](../02-adrs/md/ADR-23_Offline_First.md) | Leitura offline do QR Code |
+| [ADR-24](../02-adrs/md/ADR-24_Armazenamento_Seguro_no_Dispositivo.md) | Chave pública Ed25519 no aparelho |
+| [ADR-21](../02-adrs/md/ADR-21_Integracao_de_Captcha.md) | Cloudflare Turnstile a partir da 3ª falha de login |
 
-## Código
+Pagamento, desconto em moedas e teto mensal seguem o adendo `EDTS-455` (branch `chore/EDTS-455-alinhamento-adr-der-codigo`).
 
-*Ainda não adicionado a este repositório.*
+## Estrutura
+
+```
+backend/
+├── app/
+│   ├── main.py              # create_app(): prefixo /api/v1, middlewares, handlers
+│   ├── api/                 # um arquivo por módulo (wallet, orders, chat…)
+│   │   └── v1/              # __init__.py: router da v1; endpoints/: ESG, DaaS, ONG, LGPD
+│   ├── services/            # regras de negócio; content_moderation.py é o filtro do chat
+│   ├── domain/              # entidades e armazenamento em memória
+│   ├── core/                # config (env), correlation-id, erros RFC 9457, paginação
+│   ├── security/            # jwt.py, turnstile.py (ADR-21), qr_signature.py (Ed25519)
+│   └── idempotency/         # middleware e armazenamento (ADR-14, retenção 72 h)
+├── openapi/openapi.snapshot.json   # contrato OpenAPI 3.1 versionado (ADR-13)
+├── scripts/export_openapi.py
+└── tests/
+```
+
+## Como rodar
+
+Requer Python 3.12. Copie `.env.example` para `.env` e ajuste.
+
+```bash
+cd backend
+python -m venv .venv
+pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+
+Swagger UI em `/api/v1/docs`, Redoc em `/api/v1/redoc` e o contrato em `/api/v1/openapi.json`.
+
+```bash
+pytest
+python scripts/export_openapi.py          # atualiza o snapshot após mudar rota ou schema
+python scripts/export_openapi.py --check  # o CI falha se o snapshot estiver desatualizado
+```
+
+## O que a fundação entrega
+
+- **Erros RFC 9457** (`application/problem+json`) com `type`, `title`, `status`, `detail`, `instance`, `code`, `correlationId` e `errors[]`; levante `ProblemError(status, "CODIGO", detalhe)`.
+- **`X-Correlation-Id`** em toda resposta (gerado se o cliente não enviar).
+- **JWT do Supabase Auth**: dependência `get_current_user`, com JWKS (`SUPABASE_JWKS_URL`) ou segredo HS256.
+- **Turnstile**: `CaptchaGate.check(...)` no login exige o captcha depois de `TURNSTILE_FAILURE_THRESHOLD` falhas (padrão 3) e falha fechada se a Cloudflare não responder.
+- **`Idempotency-Key`**: UUID v4 obrigatório nos POSTs listados em `PROTECTED_POST_PATTERNS` (`app/idempotency/middleware.py`); replay com `Idempotent-Replayed: true`, `422 IDEMPOTENCY_KEY_REUSED`, `409 IDEMPOTENCY_IN_PROGRESS`.
+
+## Carteira, negociação e entrega
+
+Caminhos sob `/api/v1`. 🔑 exige `Idempotency-Key`.
+
+| Telas | Rotas |
+|---|---|
+| 038–040 Carteira | `GET /wallet` · `GET /wallet/statement` · `GET /wallet/coins/lots` · 🔑 `POST /wallet/deposits` · 🔑 `POST /wallet/withdrawals` |
+| 023, 024 Propostas | `POST /offers/{id}/proposals` · `GET /proposals` · `GET /proposals/{id}` · `POST /proposals/{id}/counter`, `accept`, `reject` |
+| 022 Chat | `POST /chats` · `GET /chats` · `GET /chats/{id}` · `GET` e `POST /chats/{id}/messages` |
+| 028–031, 027 Pedidos | `GET /checkout/preview?offer_id=` · 🔑 `POST /checkout` · `GET /orders` · `GET /orders/{id}` |
+| 025 Agendamento | `GET /safe-points` · `POST /orders/{id}/meetups` · `POST /meetups/{id}/confirm`, `cancel` |
+| 020, 026 QR Code | `POST /orders/{id}/qr-code` · `GET /qr/public-key` · 🔑 `POST /orders/{id}/delivery-confirmation` |
+| 002 Notificações | `GET /notifications` · `POST /notifications/read-all` · `POST /notifications/{id}/read` |
+
+Fluxo: proposta aceita (ou compra direta) → checkout no gateway retém o valor → encontro confirmado → comprador gera o QR → vendedor lê → 7 dias de custódia → liberação.
+
+- **Pagamento:** PIX ou cartão em gateway **sandbox** (`PIX_SANDBOX`, `CARTAO_SANDBOX`). A custódia informa `gatewayProvider`, `gatewayTransactionId` e `custodyReleaseStatus` (`AGUARDANDO_QR` → `EM_GARANTIA_7D` → `LIBERADO_GATEWAY`). O gateway é simulado dentro da API (`app/services/gateway.py`): nenhum provedor é chamado.
+- **Desconto em moedas:** campo `coinsDiscount` do checkout, até 15% do valor ou 500 moedas, o que for menor (ADR-10; 1 moeda = R$ 0,01). O vendedor recebe o valor cheio e a plataforma cobre a diferença. `expectedAmountCents` é o total já com desconto.
+- **Carteira:** reais (centavos) e moedas são contabilidades separadas; moeda nunca vira dinheiro (RB-09). Todo gasto consome primeiro o lote que vence antes. Teto de 200 moedas por dia e 3.000 por mês.
+- **Chat:** antes da reserva, telefone, e-mail, link, CPF/CNPJ, CEP, rede social ou chave PIX devolvem `422 PII_OR_CONTACT_DETECTED`; nada é gravado e o log guarda só o tipo detectado. Conta como reserva a proposta aceita (mesmo antes do pagamento) ou a compra paga.
+- **Custódia:** o prazo começa quando o **servidor** recebe a confirmação da entrega. Disputa aberta bloqueia a liberação.
+- **QR Code:** JWS `EdDSA` com validade de 1 h antes a 1 h depois do encontro. Leitura offline feita na janela é aceita se sincronizada em até 72 h.
+
+Para experimentar no Swagger: `DEMO_SEED=true` no `.env` cria dois anúncios fictícios (ids em `app/services/demo_seed.py`).
+
+### Onde o código diverge dos documentos (a equipe precisa confirmar)
+
+| Ponto | Documento diz | O código faz |
+|---|---|---|
+| Contato no chat | ADR-02 e RB-15: mascarar com `***`; tarefa EDTS-411: código `PII_DETECTED_IN_MESSAGE` | Rejeita com `422 PII_OR_CONTACT_DETECTED` (ADR-13 e diagrama de classes) |
+| Momento da retenção | ADR-03: custódia a partir da leitura do QR | O valor é retido no checkout (telas 028 e 029) e o prazo começa na leitura |
+| Gateway | TAP (não escopo) e diagrama de classes: custódia em schema próprio, sem gateway | Gateway sandbox simulado (adendo EDTS-455) |
+| Teto mensal de moedas | Texto do ADR-10 e diagrama de classes: 2.000 | 3.000 (adendo EDTS-455) |
+| Tela 026 | O comprador lê o QR e o valor é liberado na hora | O vendedor lê o QR do comprador (ADR-23) e há 7 dias de custódia (ADR-03) |
+| Tela 028 | Paga com saldo da carteira; 180 moedas = R$ 18,00 | Só PIX e cartão; 180 moedas = R$ 1,80 |
+| Tela 039 | Depósito na carteira | Funciona, mas o saldo depositado não paga compras (só pode ser sacado) |
+| Tela 025 | Tolerância de 20 min | 1 h antes e depois (PRM-24) |
+| QR na janela do encontro | STY027-RN03: o comprador pode gerar outro | Com a janela aberta o código não muda, para não anular leitura offline |
+
+Valores sem regra definida, ajustáveis por variável de ambiente: cashback de 50 moedas por compra, reserva aceita e não paga por 48 h, depósito de até R$ 50.000,00. Também por escolha da equipe: o desconto em moedas é bancado pela plataforma.
+
+## Pendências conhecidas
+
+- **Tudo está em memória** (carteira, pedidos, chat, tentativas de login, idempotência): os dados somem ao reiniciar e o app só pode rodar com **um processo**. Não usar com dados que precisem durar.
+- Integração com o provedor real do sandbox (Asaas, Mercado Pago ou Stripe), com chaves de teste e confirmação por webhook.
+- Para o PostgreSQL, as migrações ainda não têm carteira em reais, propostas, notificações nem preço mínimo do anúncio; `escrow.escrow_accounts.custody_releases_at` precisa aceitar nulo; e a coluna do subsídio da plataforma não existe. A API usa `PIX_SANDBOX` e `CARTAO_SANDBOX`, o banco usa `PIX` e `CARTAO`.
+- As tarefas de prazo (`pg_cron`, ADR-16) são simuladas a cada requisição de negócio (`Services.run_due_jobs`).
+- Os anúncios vêm de um cadastro interno (`OfferService`); as rotas de ofertas são de outra tarefa (EDTS-373).
+- Não implementados: Realtime e anexos do chat, bloqueio entre usuários, encerrar chat (STY024), fila de moderação (STY052), disputa, devolução e estorno, cancelamento de pedido, proposta de lote com vários itens, agenda do vendedor, rastreamento de envio por transportadora, bônus do Scanner IA (+20 moedas), resgate de moedas, push.
+- `GET /api/v1/health` devolve `not_configured` até existirem as conexões Core e DaaS.
+- Rate limit (`slowapi`), rotas de autenticação e `internal/jobs` ficam para as próximas tarefas.
