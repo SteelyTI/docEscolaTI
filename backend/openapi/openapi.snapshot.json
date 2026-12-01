@@ -857,6 +857,10 @@
           "offer": {
             "$ref": "#/components/schemas/ChatOffer"
           },
+          "other": {
+            "$ref": "#/components/schemas/ChatParticipant",
+            "description": "A outra pessoa da conversa"
+          },
           "proposal": {
             "anyOf": [
               {
@@ -889,6 +893,7 @@
         "required": [
           "id",
           "offer",
+          "other",
           "buyerId",
           "sellerId",
           "contactsReleased",
@@ -898,6 +903,35 @@
           "updatedAt"
         ],
         "title": "ChatOut",
+        "type": "object"
+      },
+      "ChatParticipant": {
+        "properties": {
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatarurl"
+          },
+          "displayName": {
+            "title": "Displayname",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "title": "ChatParticipant",
         "type": "object"
       },
       "CheckoutIn": {
@@ -2101,6 +2135,21 @@
       },
       "Me": {
         "properties": {
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatarurl"
+          },
+          "displayName": {
+            "title": "Displayname",
+            "type": "string"
+          },
           "email": {
             "anyOf": [
               {
@@ -2123,7 +2172,8 @@
         },
         "required": [
           "id",
-          "role"
+          "role",
+          "displayName"
         ],
         "title": "Me",
         "type": "object"
@@ -9471,6 +9521,121 @@
         "summary": "Usuário do token",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/meetups/{meetup_id}": {
+      "get": {
+        "description": "Só o comprador e o vendedor do pedido. Serve a quem abre o encontro pelo chat, sem ter o pedido em mãos.",
+        "operationId": "get_meetup_api_v1_meetups__meetup_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meetup_id",
+            "required": true,
+            "schema": {
+              "title": "Meetup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhe do encontro",
+        "tags": [
+          "entrega"
         ]
       }
     },

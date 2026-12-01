@@ -121,6 +121,9 @@ class Sales(Protocol):
         self, user_id: str, meetup_id: str, *, accept_unsafe_place: bool
     ) -> Meetup: ...
 
+    async def get_meetup(self, user_id: str, meetup_id: str) -> Meetup:
+        """Só quem faz parte do pedido enxerga o encontro."""
+
     async def cancel_meetup(self, user_id: str, meetup_id: str) -> Meetup: ...
 
     async def generate_qr(self, user_id: str, order_id: str) -> QrCode: ...
@@ -263,6 +266,9 @@ class MemorySales:
         return self.services.meetups.confirm(
             user_id, meetup_id, accept_unsafe_place=accept_unsafe_place
         )
+
+    async def get_meetup(self, user_id: str, meetup_id: str) -> Meetup:
+        return self.services.meetups.get(user_id, meetup_id)
 
     async def cancel_meetup(self, user_id: str, meetup_id: str) -> Meetup:
         return self.services.meetups.cancel(user_id, meetup_id)

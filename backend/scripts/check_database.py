@@ -42,6 +42,7 @@ from app.repositories.listings import NewListing, PhotoUpload, SearchFilters
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
 from app.repositories.notifications import PostgresNotificationRepository
+from app.repositories.profiles import PostgresProfileDirectory
 from app.repositories.proposals import NewProposal, PostgresProposalRepository
 from app.schemas.anuncio import AnuncioPhotoItem
 from app.services import Services
@@ -411,6 +412,13 @@ async def check_sales(
 
     meetup = await schedule(first.order.id, buyer)
     expect(meetup.safe_point_id == "catuai-maringa", "agendar o encontro")
+    expect((await sales.get_meetup(seller, meetup.id)).id == meetup.id, "detalhe do encontro")
+    expect(await refused("NOT_FOUND", sales.get_meetup(rival, meetup.id)), "encontro só das partes")
+    names = await PostgresProfileDirectory(pool).get_many([seller, buyer, "nao-e-uuid"])
+    expect(
+        names[seller].display_name == "Conta T." and set(names) == {seller, buyer},
+        "nome público a partir do perfil",
+    )
     expect(
         await refused("MEETUP_ALREADY_ACTIVE", schedule(first.order.id, buyer)),
         "um encontro ativo por pedido",

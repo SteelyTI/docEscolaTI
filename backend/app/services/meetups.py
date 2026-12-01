@@ -53,6 +53,9 @@ class MeetupService:
             raise not_found("Agendamento")
         return meetup, order
 
+    def get(self, user_id: str, meetup_id: str) -> Meetup:
+        return self._get(user_id, meetup_id)[0]
+
     def create(
         self,
         user_id: str,

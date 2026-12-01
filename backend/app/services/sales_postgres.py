@@ -513,6 +513,21 @@ class PostgresSales:
         )
         meetup.status = status
 
+    async def get_meetup(self, user_id: str, meetup_id: str) -> Meetup:
+        key = _key(meetup_id, "Agendamento")
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                f"SELECT {_MEETUP_COLUMNS} FROM escrow.meetups WHERE id = $1", key
+            )
+            if row is None:
+                raise not_found("Agendamento")
+            order = await conn.fetchrow(
+                "SELECT buyer_id, seller_id FROM escrow.orders WHERE id = $1", row["order_id"]
+            )
+        if order is None or user_id not in (str(order["buyer_id"]), str(order["seller_id"])):
+            raise not_found("Agendamento")
+        return _meetup(row)
+
     async def confirm_meetup(
         self, user_id: str, meetup_id: str, *, accept_unsafe_place: bool
     ) -> Meetup:

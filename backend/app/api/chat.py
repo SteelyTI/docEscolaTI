@@ -9,6 +9,7 @@ from app.api.deps import Cursor, Limit, Svc, User
 from app.api.proposals import ProposalOut, proposal_out
 from app.core.schemas import CamelModel, Page, RequestModel, paginate
 from app.domain.models import ChatThread, OfferStatus
+from app.repositories.profiles import FALLBACK_NAME
 from app.services import Services
 
 router = APIRouter(prefix="/chats", tags=["chat"])
@@ -38,9 +39,16 @@ class ChatOffer(CamelModel):
     status: OfferStatus
 
 
+class ChatParticipant(CamelModel):
+    id: str
+    display_name: str
+    avatar_url: str | None = None
+
+
 class ChatOut(CamelModel):
     id: str
     offer: ChatOffer
+    other: ChatParticipant = Field(description="A outra pessoa da conversa")
     buyer_id: str
     seller_id: str
     contacts_released: bool = Field(description="Verdadeiro depois da reserva entre as partes")
@@ -59,7 +67,29 @@ def _message_out(message) -> MessageOut:
     )
 
 
-async def _chat_out(services: Services, user_id: str, thread: ChatThread) -> ChatOut:
+def _other_id(user_id: str, thread: ChatThread) -> str:
+    return thread.seller_id if user_id == thread.buyer_id else thread.buyer_id
+
+
+async def _others(
+    services: Services, user_id: str, threads: list[ChatThread]
+) -> dict[str, ChatParticipant]:
+    """Os nomes de uma vez só, para a lista de conversas não consultar um por um."""
+    ids = list({_other_id(user_id, t) for t in threads})
+    found = await services.profiles.get_many(ids)
+    return {
+        i: ChatParticipant(
+            id=i,
+            display_name=found[i].display_name if i in found else FALLBACK_NAME,
+            avatar_url=found[i].avatar_url if i in found else None,
+        )
+        for i in ids
+    }
+
+
+async def _chat_out(
+    services: Services, user_id: str, thread: ChatThread, others: dict[str, ChatParticipant]
+) -> ChatOut:
     chat = services.chat
     offer = await chat.offers.get(thread.offer_id)
     messages = await chat.messages(thread)
@@ -68,6 +98,7 @@ async def _chat_out(services: Services, user_id: str, thread: ChatThread) -> Cha
     return ChatOut(
         id=thread.id,
         offer=ChatOffer.model_validate(offer),
+        other=others[_other_id(user_id, thread)],
         buyer_id=thread.buyer_id, seller_id=thread.seller_id,
         contacts_released=chat.contacts_released(thread, offer, has_order),
         read_only=chat.is_read_only(offer, has_order),
@@ -86,18 +117,22 @@ async def open_chat(body: ChatIn, user: User, services: Svc, response: Response)
     thread, created = await services.chat.open(user.id, user.email, body.offer_id)
     if not created:
         response.status_code = 200
-    return await _chat_out(services, user.id, thread)
+    return await _chat_out(services, user.id, thread, await _others(services, user.id, [thread]))
 
 
 @router.get("", response_model=Page[ChatOut], summary="Minhas conversas")
 async def list_chats(user: User, services: Svc, cursor: Cursor = None, limit: Limit = 20):
     page, meta = paginate(await services.chat.list_for(user.id), cursor, limit)
-    return Page[ChatOut](data=[await _chat_out(services, user.id, t) for t in page], meta=meta)
+    others = await _others(services, user.id, page)
+    return Page[ChatOut](
+        data=[await _chat_out(services, user.id, t, others) for t in page], meta=meta
+    )
 
 
 @router.get("/{chat_id}", response_model=ChatOut, summary="Detalhe da conversa")
 async def get_chat(chat_id: str, user: User, services: Svc):
-    return await _chat_out(services, user.id, await services.chat.get(user.id, chat_id))
+    thread = await services.chat.get(user.id, chat_id)
+    return await _chat_out(services, user.id, thread, await _others(services, user.id, [thread]))
 
 
 @router.get(

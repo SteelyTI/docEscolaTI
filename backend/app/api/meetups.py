@@ -115,6 +115,15 @@ async def create_meetup(order_id: str, body: MeetupIn, user: User, services: Svc
     return MeetupOut.model_validate(meetup)
 
 
+@router.get(
+    "/meetups/{meetup_id}", response_model=MeetupOut, summary="Detalhe do encontro",
+    description="Só o comprador e o vendedor do pedido. Serve a quem abre o encontro pelo chat, "
+    "sem ter o pedido em mãos.",
+)
+async def get_meetup(meetup_id: str, user: User, services: Svc):
+    return MeetupOut.model_validate(await services.sales.get_meetup(user.id, meetup_id))
+
+
 @router.post(
     "/meetups/{meetup_id}/confirm", response_model=MeetupOut,
     summary="Confirmar encontro (vendedor)",
