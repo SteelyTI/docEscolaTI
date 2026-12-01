@@ -1,40 +1,53 @@
 import { responder, erro, lerQuery } from './mock'
+import { rotasPedidos } from './mockPedidos'
 
 const TOLERANCIA = 60
-const DURACAO = 60
-const HORAS = [10, 14, 18]
+const HORAS_CONFIRMAR = 24
 const MINUTO = 60000
+const HORA = 3600000
 
-const PONTOS = [
-  {id: 'sp1', kind: 'PONTO_SEGURO', name: 'Ponto Seguro · Shopping Catuaí Maringá', shortName: 'Shopping Catuaí', details: 'Piso L2 · Bancada monitorada com tomada 110V/220V', address: 'Av. Colombo, s/n · Piso L2, Maringá – PR', latitude: -23.4268, longitude: -51.9606},
-  {id: 'sp2', kind: 'ECOPONTO', name: 'Ecoponto Homologado · UniCesumar', shortName: 'UniCesumar', details: 'Av. Guedner, 1610 · Bloco 7 · Vistoria técnica assistida', address: 'Av. Guedner, 1610 · Bloco 7, Maringá – PR', latitude: -23.4431, longitude: -51.9196},
-  {id: 'sp3', kind: 'PONTO_SEGURO', name: 'Ponto Seguro · Terminal Urbano', shortName: 'Terminal Urbano', details: 'Sala da guarda municipal · Câmeras 24 h', address: 'Av. Tamandaré, s/n · Terminal Urbano, Maringá – PR', latitude: -23.4237, longitude: -51.9381},
+export const PONTOS_SEGUROS = [
+  {id: 'catuai-maringa', name: 'Ponto Seguro · Shopping Catuaí Maringá', address: 'Piso L2 · Bancada monitorada com tomada 110V/220V'},
+  {id: 'ecoponto-unicesumar', name: 'Ecoponto Homologado · UniCesumar', address: 'Av. Guedner, 1610 · Bloco 7 · Vistoria técnica assistida'},
 ]
+
+const POSICOES: any = {
+  'catuai-maringa': {lat: -23.4268, lng: -51.9606},
+  'ecoponto-unicesumar': {lat: -23.4431, lng: -51.9196},
+}
+
+const CENTRO = {lat: -23.4205, lng: -51.9333}
 
 const VELOCIDADE: any = {DRIVE: 8.3, WALK: 1.3, TRANSIT: 5}
 
+const CAMPOS_ENTRADA = ['scheduledAt', 'safePointId', 'customPlace', 'acceptUnsafePlace', 'notes']
+
 let pedidos: any[] = []
 let encontros: any[] = []
-let ocupados: string[] = []
 let chaves: any = {}
 let contador = 1
 
 function pedidosIniciais(){
   return [
     {id: 'o1', code: 'STY-4829', chatId: 't1', offerId: 'v1', title: 'Placa de vídeo 8GB GDDR6', buyerId: 'u1', sellerId: 's1', sellerName: 'Lucas M.', buyerName: 'Você', neighborhood: 'Zona 7', amountCents: 156200, status: 'AWAITING_MEETUP', proposal: {id: 'p0', status: 'ACEITA', amountCents: 156200}},
+    {id: 'o5', code: 'STY-4833', chatId: null, offerId: 'a1', title: 'Placa de vídeo genérica 8GB', buyerId: 'c1', sellerId: 'u1', sellerName: 'Você', buyerName: 'Marina C.', neighborhood: 'Bairro Centro', amountCents: 155000, status: 'AWAITING_MEETUP', proposal: null},
+  ]
+}
+
+function encontrosIniciais(){
+  const agora = Date.now()
+  const quando = new Date(agora + 2 * 86400000)
+  quando.setHours(14, 0, 0, 0)
+  return [
+    {id: 'mt1', seq: 1, orderId: 'o5', safePointId: 'catuai-maringa', placeName: PONTOS_SEGUROS[0].name, placeAddress: PONTOS_SEGUROS[0].address, scheduledAt: quando.toISOString(), status: 'PENDENTE', confirmBy: new Date(Math.min(quando.getTime(), agora + HORAS_CONFIRMAR * HORA)).toISOString(), notes: null, checkIns: {buyer: null, seller: null}},
   ]
 }
 
 export function resetarEncontro(){
   pedidos = pedidosIniciais()
-  encontros = []
-  ocupados = []
+  encontros = encontrosIniciais()
   chaves = {}
   contador = 1
-}
-
-export function ocuparHorario(inicio: string){
-  ocupados.push(new Date(inicio).toISOString())
 }
 
 export function mudarHorarioEncontro(id: string, ms: number){
@@ -42,121 +55,129 @@ export function mudarHorarioEncontro(id: string, ms: number){
   if(m) m.scheduledAt = new Date(Date.now() + ms).toISOString()
 }
 
-function ativo(m: any){
-  return m.status == 'AGENDADO'
+export function mudarStatusEncontro(id: string, status: string){
+  const m = encontros.find(x => x.id == id)
+  if(m) m.status = status
 }
 
-function atualizar(m: any){
-  const fim = new Date(m.scheduledAt).getTime() + m.toleranceMinutes * MINUTO
-  if(m.status == 'AGENDADO' && Date.now() > fim && !m.checkIns.buyer && !m.checkIns.seller){
-    m.status = 'NAO_COMPARECEU'
-    m.updatedAt = new Date().toISOString()
-  }
+function ativo(m: any){
+  return m.status == 'PENDENTE' || m.status == 'CONFIRMADO'
+}
+
+function expirar(m: any){
+  if(m.status == 'PENDENTE' && new Date(m.confirmBy).getTime() <= Date.now()) m.status = 'EXPIRADO'
 }
 
 function publico(m: any){
-  atualizar(m)
-  const p = pedidos.find(x => x.id == m.orderId)
-  const endereco = ativo(m)
+  expirar(m)
   return {
     id: m.id,
     orderId: m.orderId,
-    orderCode: p.code,
-    chatId: p.chatId,
-    title: p.title,
-    amountCents: p.amountCents,
-    role: p.buyerId == 'u1' ? 'BUYER' : 'SELLER',
-    counterpart: {id: p.sellerId, displayName: p.sellerName},
-    originNeighborhood: p.neighborhood,
-    status: m.status,
+    safePointId: m.safePointId,
+    placeName: m.placeName,
+    placeAddress: m.placeAddress,
     scheduledAt: m.scheduledAt,
-    durationMinutes: DURACAO,
-    toleranceMinutes: m.toleranceMinutes,
-    safePoint: {
-      id: m.safePoint.id,
-      kind: m.safePoint.kind,
-      name: m.safePoint.name,
-      shortName: m.safePoint.shortName,
-      details: m.safePoint.details,
-      address: endereco ? m.safePoint.address : null,
-      latitude: m.safePoint.latitude,
-      longitude: m.safePoint.longitude,
-    },
+    status: m.status,
+    confirmBy: m.confirmBy,
+    notes: m.notes,
     checkIns: {...m.checkIns},
-    cancellation: m.cancellation,
-    createdAt: m.createdAt,
-    updatedAt: m.updatedAt,
   }
 }
 
-function dias(){
-  const lista = []
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  while(lista.length < 4){
-    d.setDate(d.getDate() + 1)
-    if(d.getDay() != 0) lista.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))
-  }
-  return lista
+function doPedido(id: string){
+  const lista = encontros.filter(x => x.orderId == id)
+  if(lista.length == 0) return null
+  return lista.reduce((a, b)=> b.seq > a.seq ? b : a)
 }
 
-function lerData(texto: string){
-  const m = String(texto || '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if(!m) return null
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+function invalido(detalhe: string, campo: string){
+  return responder(422, {type: 'about:blank', title: 'Dados inválidos', status: 422, detail: detalhe, code: 'VALIDATION_ERROR', correlationId: 'mock', errors: [{field: campo, message: detalhe}]})
 }
 
-function ocupado(inicio: string){
-  if(ocupados.includes(inicio)) return true
-  return encontros.some(m => ativo(m) && new Date(m.scheduledAt).toISOString() == inicio)
+function comFuso(texto: any){
+  return typeof texto == 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(texto)
 }
 
-function horarios(data: Date){
-  return HORAS.map(h =>{
-    const ini = new Date(data)
-    ini.setHours(h, 0, 0, 0)
-    const fim = new Date(ini.getTime() + DURACAO * MINUTO)
-    const iso = ini.toISOString()
-    return {
-      startsAt: iso,
-      endsAt: fim.toISOString(),
-      label: String(h).padStart(2, '0') + ':00 – ' + String(h + 1).padStart(2, '0') + ':00',
-      available: ini.getTime() > Date.now() && !ocupado(iso),
-    }
-  })
+function texto(v: any){
+  return typeof v == 'string' ? v.trim() : ''
 }
 
-function foraDoHorario(inicio: Date){
-  const ini = inicio.getHours() * 60 + inicio.getMinutes()
-  return ini < 8 * 60 || ini + DURACAO > 20 * 60
-}
-
-function criar(p: any, body: any, cabecalho: any){
-  const chave = cabecalho['Idempotency-Key']
-  if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Falta a chave de idempotência')
-  const corpo = JSON.stringify(body || {})
-  if(chaves[chave]){
-    if(chaves[chave].corpo != corpo) return erro(422, 'IDEMPOTENCY_KEY_REUSED', 'Chave já usada', 'Essa chave já foi usada em outro agendamento.')
-    return responder(201, publico(chaves[chave].encontro))
+function criar(p: any, body: any){
+  const corpo = body || {}
+  const sobra = Object.keys(corpo).find(k => !CAMPOS_ENTRADA.includes(k))
+  if(sobra) return invalido('Campo desconhecido.', sobra)
+  if(!comFuso(corpo.scheduledAt)) return invalido('Informe a data e a hora com fuso.', 'scheduledAt')
+  const lugar = corpo.customPlace
+  if(!!corpo.safePointId == !!lugar) return invalido('Informe safePointId ou customPlace (um dos dois).', 'safePointId')
+  if(corpo.notes != null && String(corpo.notes).length > 300) return invalido('Observação com mais de 300 caracteres.', 'notes')
+  let nome = ''
+  let endereco = ''
+  if(lugar){
+    if(typeof lugar != 'object' || Object.keys(lugar).some(k => k != 'name' && k != 'address')) return invalido('Campo desconhecido.', 'customPlace')
+    nome = texto(lugar.name)
+    endereco = texto(lugar.address)
+    if(nome.length < 3 || nome.length > 200) return invalido('O nome do local precisa de 3 a 200 letras.', 'customPlace.name')
+    if(endereco.length < 5 || endereco.length > 300) return invalido('O endereço precisa de 5 a 300 letras.', 'customPlace.address')
   }
 
-  const ponto = PONTOS.find(x => x.id == (body && body.safePointId))
-  const inicio = new Date(body && body.startsAt)
-  if(!ponto) return responder(422, {type: 'about:blank', title: 'Dados inválidos', status: 422, detail: 'Escolha um ponto seguro.', code: 'VALIDATION_ERROR', correlationId: 'mock', errors: [{field: 'safePointId', message: 'Escolha um ponto seguro'}]})
-  if(isNaN(inicio.getTime())) return responder(422, {type: 'about:blank', title: 'Dados inválidos', status: 422, detail: 'Escolha um horário.', code: 'VALIDATION_ERROR', correlationId: 'mock', errors: [{field: 'startsAt', message: 'Escolha um horário'}]})
-  if(inicio.getTime() <= Date.now()) return responder(422, {type: 'about:blank', title: 'Dados inválidos', status: 422, detail: 'Esse horário já passou.', code: 'VALIDATION_ERROR', correlationId: 'mock', errors: [{field: 'startsAt', message: 'Horário no passado'}]})
-  if(foraDoHorario(inicio)) return responder(422, {type: 'about:blank', title: 'Dados inválidos', status: 422, detail: 'Os encontros acontecem entre 08h e 20h.', code: 'VALIDATION_ERROR', correlationId: 'mock', errors: [{field: 'startsAt', message: 'Fora do horário dos pontos seguros'}]})
-
-  const atual = encontros.find(m => m.orderId == p.id && ativo(m))
-  if(atual) return responder(409, {type: 'about:blank', title: 'Encontro já marcado', status: 409, detail: 'Esse pedido já tem um encontro marcado.', code: 'MEETUP_ALREADY_SCHEDULED', correlationId: 'mock', meetupId: atual.id})
-  if(ocupado(inicio.toISOString())) return erro(409, 'SLOT_TAKEN', 'Horário ocupado', 'Esse horário acabou de ser reservado. Escolha outro.')
+  if(p.buyerId != 'u1') return erro(403, 'FORBIDDEN', 'Proibido', 'O agendamento é solicitado pelo comprador.')
+  if(p.status != 'AWAITING_MEETUP') return erro(409, 'CONFLICT', 'Conflito', 'A entrega deste pedido já foi confirmada.')
+  const inicio = new Date(corpo.scheduledAt)
+  if(inicio.getTime() <= Date.now()) return erro(422, 'VALIDATION_ERROR', 'Dados inválidos', 'Escolha um horário no futuro.')
+  if(corpo.safePointId){
+    const ponto = PONTOS_SEGUROS.find(x => x.id == corpo.safePointId)
+    if(!ponto) return erro(404, 'NOT_FOUND', 'Não encontrado', 'Ponto seguro não encontrado(a).')
+    nome = ponto.name
+    endereco = ponto.address
+  }else if(!corpo.acceptUnsafePlace){
+    return erro(422, 'UNSAFE_PLACE_NOT_ACCEPTED', 'Local fora dos pontos seguros', 'Local fora dos pontos seguros: confirme que aceita o risco (STY025-RN06).')
+  }
+  const atual = doPedido(p.id)
+  if(atual){
+    expirar(atual)
+    if(ativo(atual)) return erro(409, 'MEETUP_ALREADY_ACTIVE', 'Encontro já marcado', 'Cancele o agendamento atual antes de criar outro.')
+  }
 
   contador++
-  const agora = new Date().toISOString()
-  const novo = {id: 'mt' + contador, orderId: p.id, safePoint: ponto, scheduledAt: inicio.toISOString(), toleranceMinutes: TOLERANCIA, status: 'AGENDADO', checkIns: {buyer: null, seller: null}, cancellation: null, createdAt: agora, updatedAt: agora}
+  const agora = Date.now()
+  const novo = {
+    id: 'mt' + contador,
+    seq: contador,
+    orderId: p.id,
+    safePointId: corpo.safePointId || null,
+    placeName: nome,
+    placeAddress: endereco,
+    scheduledAt: inicio.toISOString(),
+    status: 'PENDENTE',
+    confirmBy: new Date(Math.min(inicio.getTime(), agora + HORAS_CONFIRMAR * HORA)).toISOString(),
+    notes: corpo.notes ? String(corpo.notes).trim() : null,
+    checkIns: {buyer: null, seller: null},
+  }
   encontros.push(novo)
-  chaves[chave] = {corpo: corpo, encontro: novo}
   return responder(201, publico(novo))
+}
+
+function pegar(id: string){
+  const m = encontros.find(x => x.id == id)
+  const p = m ? pedidos.find(x => x.id == m.orderId) : null
+  if(!m || !p || (p.buyerId != 'u1' && p.sellerId != 'u1')) return null
+  return {m: m, p: p}
+}
+
+function confirmar(m: any, p: any, body: any){
+  if(p.sellerId != 'u1') return erro(403, 'FORBIDDEN', 'Proibido', 'A confirmação é feita pelo vendedor.')
+  expirar(m)
+  if(m.status != 'PENDENTE') return erro(409, 'CONFLICT', 'Conflito', 'O agendamento está ' + m.status.toLowerCase() + '.')
+  if(!m.safePointId && !(body && body.acceptUnsafePlace)) return erro(422, 'UNSAFE_PLACE_NOT_ACCEPTED', 'Local fora dos pontos seguros', 'Local fora dos pontos seguros: confirme que aceita o risco (STY025-RN06).')
+  m.status = 'CONFIRMADO'
+  return responder(200, publico(m))
+}
+
+function cancelar(m: any){
+  expirar(m)
+  if(!ativo(m)) return erro(409, 'CONFLICT', 'Conflito', 'O agendamento está ' + m.status.toLowerCase() + '.')
+  m.status = 'CANCELADO'
+  return responder(200, publico(m))
 }
 
 function distancia(a: any, b: any){
@@ -169,14 +190,15 @@ function distancia(a: any, b: any){
 }
 
 function rota(m: any, body: any){
-  if(!ativo(m)) return erro(409, 'MEETUP_NOT_ACTIVE', 'Encontro sem rota', 'A rota só sai para encontro agendado.')
+  expirar(m)
+  if(!ativo(m)) return erro(409, 'MEETUP_NOT_ACTIVE', 'Encontro sem rota', 'A rota só sai para encontro pendente ou confirmado.')
   const lat = Number(body && body.originLat)
   const lng = Number(body && body.originLng)
   const modo = body && body.mode
   if(!VELOCIDADE[modo]) return erro(422, 'VALIDATION_ERROR', 'Modo inválido', 'Use DRIVE, WALK ou TRANSIT.')
   if(isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return erro(422, 'VALIDATION_ERROR', 'Origem inválida')
   const origem = {lat: lat, lng: lng}
-  const destino = {lat: m.safePoint.latitude, lng: m.safePoint.longitude}
+  const destino = POSICOES[m.safePointId] || CENTRO
   const pontos = []
   for(let i = 0; i <= 6; i++){
     const t = i / 6
@@ -190,88 +212,67 @@ function rota(m: any, body: any){
     mode: modo,
     polyline: pontos,
     steps: [
-      {instruction: 'Siga em direção ao ' + m.safePoint.shortName, distanceMeters: Math.round(metros * 0.6)},
-      {instruction: 'Chegue ao ' + m.safePoint.name, distanceMeters: metros - Math.round(metros * 0.6)},
+      {instruction: 'Siga em direção ao ' + m.placeName, distanceMeters: Math.round(metros * 0.6)},
+      {instruction: 'Chegue ao ' + m.placeName, distanceMeters: metros - Math.round(metros * 0.6)},
     ],
   })
 }
 
+function checkIn(m: any, p: any, cabecalho: any){
+  const chave = cabecalho['Idempotency-Key']
+  if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Falta a chave de idempotência')
+  if(chaves[chave]) return responder(200, publico(chaves[chave]))
+  expirar(m)
+  if(m.status != 'CONFIRMADO') return erro(409, 'MEETUP_NOT_CONFIRMED', 'Encontro não confirmado', 'O check-in só vale para encontro confirmado.')
+  const horario = new Date(m.scheduledAt).getTime()
+  const agora = Date.now()
+  if(Math.abs(agora - horario) > TOLERANCIA * MINUTO) return erro(409, 'MEETUP_WINDOW_CLOSED', 'Fora da janela', 'O check-in só vale 60 min antes ou depois do horário.')
+  m.checkIns[p.sellerId == 'u1' ? 'seller' : 'buyer'] = new Date(agora).toISOString()
+  chaves[chave] = m
+  return responder(200, publico(m))
+}
+
 export async function rotasEncontro(caminho: string, metodo: string, body: any, cabecalho: any = {}): Promise<any>{
+  if(metodo == 'GET' && caminho == '/safe-points') return responder(200, {data: PONTOS_SEGUROS.map(x => ({...x}))})
+
   if(metodo == 'GET' && caminho.startsWith('/orders?') && lerQuery(caminho).chatId){
     const q = lerQuery(caminho)
     const lista = pedidos.filter(p => (p.buyerId == 'u1' || p.sellerId == 'u1') && (!q.chatId || p.chatId == q.chatId)).map(p =>{
-      const m = encontros.find(x => x.orderId == p.id && ativo(x))
-      return {...p, meetupId: m ? m.id : null}
+      const m = doPedido(p.id)
+      if(m) expirar(m)
+      return {...p, meetupId: m && ativo(m) ? m.id : null}
     })
     return responder(200, {data: lista, meta: {nextCursor: null, limit: 20, hasMore: false}})
   }
 
-  const pedido = caminho.match(/^\/orders\/(\w+)\/(meetup-slots|meetups)(\?.*)?$/)
-  if(pedido){
-    const p = pedidos.find(x => x.id == pedido[1])
-    if(!p || (p.buyerId != 'u1' && p.sellerId != 'u1')) return erro(404, 'NOT_FOUND', 'Pedido não encontrado')
-    if(metodo == 'GET' && pedido[2] == 'meetup-slots'){
-      const q = lerQuery(caminho)
-      const lista = dias()
-      const escolhido = q.date || lista[0]
-      const data = lerData(escolhido)
-      if(!data) return erro(422, 'VALIDATION_ERROR', 'Data inválida', 'Use o formato AAAA-MM-DD.')
-      const m = encontros.find(x => x.orderId == p.id && ativo(x))
-      return responder(200, {
-        data: {
-          order: {id: p.id, code: p.code, title: p.title, amountCents: p.amountCents, counterpart: {id: p.sellerId, displayName: p.sellerName}},
-          date: escolhido,
-          days: lista,
-          slots: horarios(data),
-          safePoints: PONTOS.map(x => ({id: x.id, kind: x.kind, name: x.name, shortName: x.shortName, details: x.details, latitude: x.latitude, longitude: x.longitude})),
-          meetupId: m ? m.id : null,
-        },
-        meta: {toleranceMinutes: TOLERANCIA, durationMinutes: DURACAO, openingHour: '08:00', closingHour: '20:00'},
-      })
-    }
-    if(metodo == 'POST' && pedido[2] == 'meetups') return criar(p, body, cabecalho)
-    return null
+  const detalhe = caminho.match(/^\/orders\/(\w+)$/)
+  if(metodo == 'GET' && detalhe && detalhe[1] != 'checkout'){
+    const res = await rotasPedidos(caminho, metodo, body, cabecalho)
+    if(!res || res.status != 200) return res
+    const dados = await res.json()
+    const m = doPedido(detalhe[1])
+    dados.meetup = m ? publico(m) : (dados.meetup || null)
+    return responder(200, dados)
   }
 
-  const encontro = caminho.match(/^\/meetups\/(\w+)(\/(route|cancel|check-in))?$/)
+  const novo = caminho.match(/^\/orders\/(\w+)\/meetups$/)
+  if(novo && metodo == 'POST'){
+    const p = pedidos.find(x => x.id == novo[1])
+    if(!p || (p.buyerId != 'u1' && p.sellerId != 'u1')) return erro(404, 'NOT_FOUND', 'Não encontrado', 'Pedido não encontrado(a).')
+    return criar(p, body)
+  }
+
+  const encontro = caminho.match(/^\/meetups\/(\w+)(\/(confirm|cancel|route|check-in))?$/)
   if(!encontro) return null
-  const m = encontros.find(x => x.id == encontro[1])
-  if(!m) return erro(404, 'MEETUP_NOT_FOUND', 'Encontro não encontrado', 'Esse encontro não existe.')
+  const achado = pegar(encontro[1])
+  if(!achado) return erro(404, 'NOT_FOUND', 'Não encontrado', 'Agendamento não encontrado(a).')
+  const { m, p } = achado
 
   if(metodo == 'GET' && !encontro[3]) return responder(200, publico(m))
-
-  if(metodo == 'POST' && encontro[3] == 'route'){
-    atualizar(m)
-    return rota(m, body)
-  }
-
-  if(metodo == 'POST' && encontro[3] == 'cancel'){
-    atualizar(m)
-    if(!ativo(m)) return erro(409, 'MEETUP_INVALID_STATUS', 'Não dá para cancelar', 'Esse encontro já foi encerrado.')
-    if(m.checkIns.buyer && m.checkIns.seller) return erro(409, 'MEETUP_STARTED', 'Encontro já começou', 'Os dois já chegaram. Se deu problema, abra uma reclamação.')
-    if(!body || !body.reason) return erro(422, 'VALIDATION_ERROR', 'Informe o motivo')
-    const tardio = new Date(m.scheduledAt).getTime() - Date.now() < 24 * 3600000
-    m.status = 'CANCELADO'
-    m.cancellation = {reason: body.reason, late: tardio, cancelledBy: 'u1', cancelledAt: new Date().toISOString()}
-    m.updatedAt = new Date().toISOString()
-    return responder(200, publico(m))
-  }
-
-  if(metodo == 'POST' && encontro[3] == 'check-in'){
-    const chave = cabecalho['Idempotency-Key']
-    if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Falta a chave de idempotência')
-    if(chaves[chave]) return responder(200, publico(chaves[chave].encontro))
-    atualizar(m)
-    if(!ativo(m)) return erro(409, 'MEETUP_INVALID_STATUS', 'Encontro encerrado', 'Esse encontro não está mais ativo.')
-    const horario = new Date(m.scheduledAt).getTime()
-    const agora = Date.now()
-    if(Math.abs(agora - horario) > m.toleranceMinutes * MINUTO) return erro(409, 'CHECKIN_OUT_OF_WINDOW', 'Fora da janela', 'O check-in só vale 60 min antes ou depois do horário.')
-    const dono = pedidos.find(x => x.id == m.orderId)
-    m.checkIns[dono && dono.sellerId == 'u1' ? 'seller' : 'buyer'] = new Date(agora).toISOString()
-    m.updatedAt = new Date(agora).toISOString()
-    chaves[chave] = {corpo: JSON.stringify(body || {}), encontro: m}
-    return responder(200, publico(m))
-  }
-
+  if(metodo != 'POST') return null
+  if(encontro[3] == 'confirm') return confirmar(m, p, body)
+  if(encontro[3] == 'cancel') return cancelar(m)
+  if(encontro[3] == 'route') return rota(m, body)
+  if(encontro[3] == 'check-in') return checkIn(m, p, cabecalho)
   return null
 }

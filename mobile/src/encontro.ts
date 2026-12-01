@@ -14,11 +14,20 @@ export const MODOS = [
 ]
 
 export const NOMES_STATUS: any = {
-  AGENDADO: 'Agendado',
+  PENDENTE: 'Aguardando vendedor',
+  CONFIRMADO: 'Confirmado',
   EM_ANDAMENTO: 'Janela aberta',
   CONCLUIDO: 'Concluído',
   CANCELADO: 'Cancelado',
+  EXPIRADO: 'Expirado',
   NAO_COMPARECEU: 'Não compareceu',
+}
+
+export const AVISOS_ENCONTRO: any = {
+  MEETUP_ALREADY_ACTIVE: 'Esse pedido já tem um encontro marcado. Cancele o atual antes de marcar outro.',
+  UNSAFE_PLACE_NOT_ACCEPTED: 'Esse local não é um ponto seguro. Marque que aceita o risco para continuar.',
+  MEETUP_IN_PROGRESS: 'A janela do encontro já começou. Agora só o vendedor pode cancelar.',
+  FORBIDDEN: 'Você não pode fazer isso neste encontro.',
 }
 
 export function arredondar(n: number){
@@ -29,18 +38,38 @@ export function statusEncontro(m: any, agora = Date.now()){
   const tolerancia = (m.toleranceMinutes || TOLERANCIA_MINUTOS) * 60000
   const horario = new Date(m.scheduledAt).getTime()
   let chave = m.status
-  if(m.status == 'AGENDADO'){
+  if(m.status == 'PENDENTE' && m.confirmBy && agora >= new Date(m.confirmBy).getTime()) chave = 'EXPIRADO'
+  if(m.status == 'CONFIRMADO'){
     const alguem = m.checkIns && (m.checkIns.buyer || m.checkIns.seller)
     if(agora > horario + tolerancia && !alguem) chave = 'NAO_COMPARECEU'
     else if(agora >= horario - tolerancia) chave = 'EM_ANDAMENTO'
   }
-  const ativo = chave == 'AGENDADO' || chave == 'EM_ANDAMENTO'
+  const ativo = chave == 'PENDENTE' || chave == 'CONFIRMADO' || chave == 'EM_ANDAMENTO'
   return {
     chave: chave,
     texto: NOMES_STATUS[chave] || chave,
     ativo: ativo,
+    confirmado: chave == 'CONFIRMADO' || chave == 'EM_ANDAMENTO',
     podeChegar: chave == 'EM_ANDAMENTO' && agora <= horario + tolerancia,
     abreEm: horario - tolerancia,
+  }
+}
+
+export function meuPapel(pedido: any, usuario: any){
+  if(pedido && pedido.role) return pedido.role
+  if(pedido && usuario && usuario.id && pedido.sellerId == usuario.id) return 'SELLER'
+  return 'BUYER'
+}
+
+export function montarEncontro(meetup: any, pedido: any, usuario: any){
+  const p = pedido || {}
+  const outro = p.counterpart || (meuPapel(p, usuario) == 'SELLER' ? p.buyer : p.seller)
+  return {
+    ...meetup,
+    orderCode: p.number || p.code || meetup.orderCode || '',
+    role: pedido ? meuPapel(p, usuario) : meetup.role || 'BUYER',
+    counterpartName: outro && outro.displayName ? outro.displayName : meetup.counterpartName || '',
+    chatId: p.threadId || p.chatId || meetup.chatId || null,
   }
 }
 
@@ -93,7 +122,7 @@ export async function salvarEncontro(m: any){
   await salvar('appointments', {
     id: m.id,
     order_id: m.orderId,
-    meeting_point_id: m.safePoint ? m.safePoint.id : null,
+    meeting_point_id: m.safePointId || null,
     status: m.status,
     marcado_para: new Date(m.scheduledAt).getTime(),
     expira_em: validadeEncontro(m, agora),
@@ -181,5 +210,30 @@ export function novaChave(){
     const r = Math.random() * 16 | 0
     const v = c == 'x' ? r : (r & 0x3 | 0x8)
     return v.toString(16)
+  })
+}
+
+export const HORAS_ENCONTRO = [10, 14, 18]
+
+export function diasLivres(agora = new Date()){
+  const lista: string[] = []
+  const d = new Date(agora)
+  d.setHours(0, 0, 0, 0)
+  while(lista.length < 4){
+    d.setDate(d.getDate() + 1)
+    if(d.getDay() != 0) lista.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))
+  }
+  return lista
+}
+
+export function horariosDoDia(dia: string, agora = Date.now()){
+  const p = dia.split('-').map(Number)
+  return HORAS_ENCONTRO.map(h =>{
+    const ini = new Date(p[0], p[1] - 1, p[2], h, 0, 0, 0)
+    return {
+      scheduledAt: ini.toISOString(),
+      label: String(h).padStart(2, '0') + ':00 – ' + String(h + 1).padStart(2, '0') + ':00',
+      available: ini.getTime() > agora,
+    }
   })
 }
