@@ -2,15 +2,31 @@
 
 [← Início](../README.md)
 
-Scripts SQL do banco do Steely.
+Scripts SQL, migrations oficiais e snapshots de schemas dos projetos Supabase do Steely.
 
 | | |
 |---|---|
 | **Tecnologia** | PostgreSQL 15+ gerenciado pelo Supabase |
-| **Projetos** | 2 projetos separados: **Core** (operação) e **DaaS** (dados analíticos anonimizados) |
-| **Extensões** | PostGIS (raio geográfico), pg_trgm (busca textual), pg_cron + pg_net (rotinas agendadas), RLS (segurança por linha) |
+| **Projeto 1 — Core (`steely-core`)** | `pgcesickiyritaurcfkv` (`sa-east-1`) — Schemas `public`, `private`, `escrow`, `audit`, `esg`, `daas`, PostGIS, `pg_cron`, `pg_net` e RLS ativo em 100% das tabelas |
+| **Projeto Auxiliar (`Escola de TI`)** | `yrbemlwmmyeqfwzjaksr` (`us-east-2`) — Schema inicial de Chat, Ofertas e Agendamentos (`public`: 6 tabelas) |
 
 No celular, o cache offline usa SQLite (WatermelonDB) — ver [mobile/](../mobile/).
+
+---
+
+## Migrations & Snapshots Versionados
+
+### 1. Migrations Oficiais do Projeto Core (`supabase/migrations/`)
+- [`0001_edts_378_core_public_private.sql`](../supabase/migrations/0001_edts_378_core_public_private.sql) — Setup Supabase Core, PostGIS/pgcrypto, schemas `public` e `private` (17 tabelas + RLS)
+- [`0002_edts_376_ofertas_leiloes_chat_storage.sql`](../supabase/migrations/0002_edts_376_ofertas_leiloes_chat_storage.sql) — Ofertas, Leilões, Chat Cego e 3 Buckets Privados (`offers-media`, `disputes-laudos`, `chat-attachments`)
+- [`0003_edts_412_escrow_coin_ledger_place_bid.sql`](../supabase/migrations/0003_edts_412_escrow_coin_ledger_place_bid.sql) — Schema `escrow`, `coin_ledger` append-only com FIFO 12m e `private.place_bid()` (Anti-Sniping 3 min)
+- [`0004_sprint15_011_audit_sha256_arbitragem_lgpd.sql`](../supabase/migrations/0004_sprint15_011_audit_sha256_arbitragem_lgpd.sql) — Schema `audit` (cadeia SHA-256), Dupla Aprovação `> R$ 500` e Anonimização LGPD 30d
+- [`0005_sprint14_017_esg_daas_pg_cron_outbox.sql`](../supabase/migrations/0005_sprint14_017_esg_daas_pg_cron_outbox.sql) — Schema `esg`, `daas` (`k >= 30`, `>= 3` vendedores), 5 jobs `pg_cron` e `private.outbox_events`
+
+### 2. Snapshot do Projeto Supabase `Escola de TI` (`yrbemlwmmyeqfwzjaksr`)
+- [`supabase_escola_de_ti_yrbemlwmmyeqfwzjaksr.sql`](supabase_escola_de_ti_yrbemlwmmyeqfwzjaksr.sql) — DDL das 6 tabelas ativas no schema `public` (`usuarios`, `ofertas`, `salas_chat`, `mensagens`, `janelas_disponibilidade`, `agendamentos`).
+
+---
 
 ## Decisões que se aplicam aqui
 
@@ -26,7 +42,3 @@ No celular, o cache offline usa SQLite (WatermelonDB) — ver [mobile/](../mobil
 ## Modelo de dados
 
 O DER do modelo atual (66 tabelas) está em [DER_Modelo_de_Dados.md](../01-planejamento/DER_Modelo_de_Dados.md). A versão de junho/2026, do produto anterior, está em [docs/historico/diagramas](../docs/historico/diagramas/).
-
-## Código
-
-*Ainda não adicionado a este repositório.*

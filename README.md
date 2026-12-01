@@ -111,3 +111,15 @@ Veja [CONTRIBUTING.md](CONTRIBUTING.md) para regras de branches (`tipo/EDTS-123-
 |---|---|---|
 | **1º semestre** (mar–jun/2026, Sprints 1–6) | Plataforma de doação e coleta de sucata eletrônica (Doador, Coletor, Instituição) | `UC-01` a `UC-18`, `RF-01` a `RF-21` |
 | **2º semestre** (ago–nov/2026, Sprints 7–16) | Marketplace de hardware com Scanner IA, leilões, moedas e escrow | `STY001` a `STY058`, `RF-01` a `RF-22` (v2.0) |
+
+
+---
+
+## 🔗 Artefatos Externos & Infraestrutura (Scanner IA, Modelos e Supabase)
+
+| Recurso | Referência / Link | Descrição |
+|---|---|---|
+| **Modelos Scanner IA (ONNX / PyTorch)** | [huggingface.co/FabriThomas/SteelyScanner](https://huggingface.co/FabriThomas/SteelyScanner) | Pesos oficiais (`ocr`, `trained_v3`, `trained_v4` e especialistas por componente), baixáveis via [`scanner/scripts/download_hf_models.py`](scanner/scripts/download_hf_models.py) |
+| **Repositório de Treino & Dataset (Scanner)** | [github.com/FabriThomas/steelyScanner](https://github.com/FabriThomas/steelyScanner) | Pipelines de coleta, notebooks Colab A100, benchmarks e relatórios (código do microserviço consolidado em [`scanner/`](scanner/README.md)) |
+| **Supabase Core (`steely-core`)** | Projeto `pgcesickiyritaurcfkv` (`sa-east-1`) | Banco principal com schemas `public`, `private`, `escrow`, `audit`, `esg`, `daas` e `pg_cron` ([`supabase/config.toml`](supabase/config.toml)) |
+| **Supabase `Escola de TI`** | Projeto `yrbemlwmmyeqfwzjaksr` (`us-east-2`) | Schema de protótipo de Chat/Agendamentos documentado em [`database/supabase_escola_de_ti_yrbemlwmmyeqfwzjaksr.sql`](database/supabase_escola_de_ti_yrbemlwmmyeqfwzjaksr.sql) |
