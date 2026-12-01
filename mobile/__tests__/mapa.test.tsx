@@ -9,7 +9,7 @@ import Ecoponto from '../app/mapa/ecoponto/[id]'
 import Buscar from '../app/(abas)/buscar'
 import { resetarMock, respostaMock } from '../src/mock'
 import { pegarDescartes } from '../src/mockMapa'
-import { arredondar, limparCacheMapa, pegarLocalizacao, lerCache, salvarCache, buscarPontos, contextoCache, linkRota } from '../src/mapa'
+import { arredondar, limparCacheMapa, pegarLocalizacao, lerCache, salvarCache, buscarPontos, contextoCache, linkRota, procurarLugar, esquecerLugar, lugarDaSessao, localSemPedir, pontosNoMapa, posicaoDoLugar } from '../src/mapa'
 import { abrirBanco, tirarVencidos } from '../src/banco'
 
 const mockPush = jest.fn()
@@ -33,6 +33,7 @@ beforeEach(async ()=>{
   resetarMock()
   jest.clearAllMocks()
   mockParams = {}
+  esquecerLugar()
   await limparCacheMapa()
 })
 
@@ -70,13 +71,17 @@ describe('rotas do mock', ()=>{
     expect((await pedir('/ecopoints?lat=-123&lng=-51.933&radiusKm=10')).status).toBe(422)
     expect((await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=0')).dados.title).toBe('Raio inválido')
     expect((await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=10&type=LIXAO')).dados.title).toBe('Tipo inválido')
-    expect((await pedir('/safe-points?lat=-23.4205&lng=-51.9333&radiusKm=10')).dados.title).toBe('Localização precisa demais')
+    expect((await pedir('/ecopoints?lat=-23.4205&lng=-51.9333&radiusKm=10')).dados.title).toBe('Localização precisa demais')
   })
 
-  it('lista pontos seguros de encontro', async ()=>{
-    const r = await pedir('/safe-points?lat=-23.42&lng=-51.933&radiusKm=5')
-    expect(r.dados.data.map((p: any)=> p.name)).toEqual(['Praça da Catedral', 'Delegacia Centro', 'Terminal Urbano', 'Shopping Catuaí'])
-    expect(r.dados.data[0]).toEqual(expect.objectContaining({kind: 'PRACA', verified: true}))
+  it('pontos seguros vem do GET /safe-points do backend e a posicao sai do app', async ()=>{
+    const r = await pedir('/safe-points')
+    expect(r.dados.data.map((p: any)=> Object.keys(p).sort())).toEqual([['address', 'id', 'name'], ['address', 'id', 'name']])
+    const lista = await pontosNoMapa(r.dados.data, {lat: -23.42, lng: -51.933})
+    expect(lista.map((p: any)=> p.id)).toEqual(['catuai-maringa', 'ecoponto-unicesumar'])
+    expect(lista[0]).toEqual(expect.objectContaining({lat: -23.4268, lng: -51.9606, distanceKm: 2.9}))
+    expect(await posicaoDoLugar(null, 'Praça em Sarandi')).toEqual({lat: -23.4441, lng: -51.8739})
+    expect(await posicaoDoLugar(null, 'Lugar nenhum')).toBeNull()
   })
 
   it('anuncios no mapa tem posicao aproximada do bairro e contagem por bairro', async ()=>{
@@ -129,6 +134,31 @@ describe('localizacao', ()=>{
     loc.getCurrentPositionAsync.mockRejectedValueOnce(new Error('gps'))
     loc.getLastKnownPositionAsync.mockResolvedValueOnce(null)
     expect(await pegarLocalizacao()).toEqual({lat: -23.42, lng: -51.933, aproximada: true, motivo: 'erro'})
+  })
+
+  it('procura o lugar digitado com geocodeAsync e guarda na sessao (STY020)', async ()=>{
+    expect(await procurarLugar('ab')).toEqual({erro: 'Digite um CEP, cidade ou endereço.'})
+    expect(await procurarLugar('Lugar nenhum')).toEqual({erro: 'Não achamos esse lugar. Confira o CEP ou o nome da cidade.'})
+    expect(lugarDaSessao()).toBeNull()
+    loc.geocodeAsync.mockRejectedValueOnce(new Error('sem servico'))
+    expect((await procurarLugar('Sarandi')).erro).toBe('Não deu para procurar esse lugar agora. Tente de novo.')
+    const l = await procurarLugar('87020-025')
+    expect(loc.geocodeAsync).toHaveBeenLastCalledWith('87020-025, Brasil')
+    expect(l).toEqual({lat: -23.425, lng: -51.939, aproximada: false, manual: true, nome: '87020-025'})
+    expect(loc.requestForegroundPermissionsAsync).not.toHaveBeenCalled()
+    loc.requestForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+    expect(await pegarLocalizacao()).toEqual({...l, motivo: 'negado'})
+    expect(await pegarLocalizacao()).toEqual({lat: -23.42, lng: -51.933, aproximada: false})
+  })
+
+  it('local sem pedir permissao usa o GPS liberado ou o lugar digitado', async ()=>{
+    expect(await localSemPedir()).toEqual({lat: -23.42, lng: -51.933, aproximada: false})
+    expect(loc.requestForegroundPermissionsAsync).not.toHaveBeenCalled()
+    loc.getForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+    expect(await localSemPedir()).toBeNull()
+    await procurarLugar('Sarandi')
+    loc.getForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+    expect(await localSemPedir()).toEqual(expect.objectContaining({manual: true, nome: 'Sarandi'}))
   })
 
   it('GPS que nao responde no prazo volta com motivo tempo', async ()=>{
@@ -192,12 +222,19 @@ describe('tela 049 ecopontos', ()=>{
     abrir.mockRestore()
   })
 
-  it('sem permissao usa o centro de Maringa e avisa', async ()=>{
+  it('sem permissao usa o centro de Maringa ate digitar um lugar', async ()=>{
     loc.requestForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+    const espiao = jest.spyOn(globalThis, 'fetch')
     await render(<Ecopontos/>)
-    expect(await screen.findByText('Usando o centro de Maringá')).toBeTruthy()
+    expect(await screen.findByText('Sem localização. Usando o centro de Maringá até você digitar um lugar.')).toBeTruthy()
     expect(await screen.findByText('6 pontos no raio')).toBeTruthy()
     expect(screen.getByLabelText('Centro de Maringá')).toBeTruthy()
+    await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Sarandi')
+    await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
+    expect(await screen.findByText('Sem GPS. Usando Sarandi.')).toBeTruthy()
+    expect(screen.getByLabelText('Sarandi')).toBeTruthy()
+    await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/ecopoints?lat=-23.444&lng=-51.874'))).toBe(true))
+    espiao.mockRestore()
   })
 
   it('categoria que nao e item da lista nao vira filtro', async ()=>{
@@ -421,8 +458,9 @@ describe('tela 019 filtro por localizacao', ()=>{
     await render(<Mapa/>)
     await screen.findByText('13 anúncios no raio')
     await fireEvent(screen.getByLabelText('Mostrar pontos seguros e ecopontos'), 'valueChange', true)
-    expect(await screen.findByLabelText('Shopping Catuaí')).toBeTruthy()
-    expect(screen.getByText('5 locais homologados para teste presencial')).toBeTruthy()
+    expect(await screen.findByLabelText('Ponto Seguro · Shopping Catuaí Maringá')).toBeTruthy()
+    expect(screen.getByLabelText('Ecoponto Homologado · UniCesumar')).toBeTruthy()
+    expect(screen.getByText('2 locais homologados para teste presencial')).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', {name: 'Ver ecopontos'}))
     expect(mockPush).toHaveBeenCalledWith('/mapa/ecopontos')
   })
@@ -460,12 +498,27 @@ describe('tela 019 filtro por localizacao', ()=>{
     espiao.mockRestore()
   })
 
-  it('sem permissao mostra o centro de Maringa', async ()=>{
+  it('sem permissao mostra o centro de Maringa e aceita CEP ou cidade (STY020)', async ()=>{
     loc.requestForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+    const espiao = jest.spyOn(globalThis, 'fetch')
     await render(<Mapa/>)
-    expect(await screen.findByText('Usando o centro de Maringá')).toBeTruthy()
+    expect(await screen.findByText('Sem localização. Usando o centro de Maringá até você digitar um lugar.')).toBeTruthy()
     expect(screen.getByText('Centro de Maringá – PR')).toBeTruthy()
     await waitFor(()=> expect(screen.getByText('13 anúncios no raio')).toBeTruthy())
+    await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Sarandi')
+    await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
+    expect(await screen.findByText('Sem GPS. Usando Sarandi.')).toBeTruthy()
+    expect(screen.getAllByText('Sarandi').length).toBeGreaterThan(0)
+    await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/offers/map?lat=-23.444&lng=-51.874'))).toBe(true))
+    espiao.mockRestore()
+  })
+
+  it('lugar digitado vale para a sessao e o mapa abre direto nele', async ()=>{
+    await procurarLugar('Sarandi')
+    loc.requestForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+    await render(<Mapa/>)
+    expect(await screen.findByText('Sem GPS. Usando Sarandi.')).toBeTruthy()
+    expect(screen.queryByText('Sem localização. Usando o centro de Maringá até você digitar um lugar.')).toBeNull()
   })
 })
 
@@ -473,6 +526,30 @@ it('a busca tem o atalho para o mapa', async ()=>{
   await render(<Buscar/>)
   await fireEvent.press(screen.getByRole('button', {name: 'Ver no mapa'}))
   expect(mockPush).toHaveBeenCalledWith('/mapa')
+})
+
+it('a busca manda a posicao do GPS ja liberado sem pedir permissao', async ()=>{
+  const espiao = jest.spyOn(globalThis, 'fetch')
+  await render(<Buscar/>)
+  await waitFor(()=> expect(loc.getCurrentPositionAsync).toHaveBeenCalled())
+  await fireEvent.press(screen.getByRole('button', {name: 'Ver Processador'}))
+  await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/offers/search') && String(c[0]).includes('&lat=-23.42&lng=-51.933'))).toBe(true))
+  expect(loc.requestForegroundPermissionsAsync).not.toHaveBeenCalled()
+  espiao.mockRestore()
+})
+
+it('sem GPS a busca aceita CEP ou cidade nos filtros (STY020)', async ()=>{
+  loc.getForegroundPermissionsAsync.mockResolvedValueOnce({status: 'denied', granted: false})
+  const espiao = jest.spyOn(globalThis, 'fetch')
+  await render(<Buscar/>)
+  await fireEvent.press(screen.getByRole('button', {name: 'Filtros'}))
+  expect(await screen.findByText('centro de Maringá (sem GPS)')).toBeTruthy()
+  await fireEvent.changeText(screen.getByLabelText('CEP, cidade ou endereço'), 'Maringá, PR')
+  await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
+  expect(await screen.findByText('Maringá, PR')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', {name: 'Aplicar filtros'}))
+  await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/offers/search') && String(c[0]).includes('&lat=-23.425&lng=-51.939'))).toBe(true))
+  espiao.mockRestore()
 })
 
 describe('cache do mapa', ()=>{

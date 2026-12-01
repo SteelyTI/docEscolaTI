@@ -3,7 +3,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import MapView, { Marker, Circle } from 'react-native-maps'
-import { pegarLocalizacao, buscarPontos, contextoCache, dataCache, km, regiaoMapa, linkRota, RAIOS } from '../../src/mapa'
+import { pegarLocalizacao, buscarPontos, contextoCache, dataCache, km, regiaoMapa, linkRota, nomeDoLocal, RAIOS } from '../../src/mapa'
+import CampoLugar from '../../src/CampoLugar'
 import { cores, fontes } from '../../src/cores'
 
 const TIPOS = [
@@ -148,14 +149,16 @@ export default function Ecopontos(){
         </View>
       ) : null}
 
-      {local && local.aproximada ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Usando o centro de Maringá</Text> : null}
+      {local && local.aproximada ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Sem localização. Usando o centro de Maringá até você digitar um lugar.</Text> : null}
+      {local && local.manual ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Sem GPS. Usando {local.nome}.</Text> : null}
+      {local && local.motivo ? <CampoLugar aoAchar={setLocal}/> : null}
       {salvoEm ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Mostrando dados salvos de {dataCache(salvoEm)}</Text> : null}
 
       <View style={styles.mapa}>
         {local ? (
           <MapView ref={mapa} testID="mapa" style={{flex:1}} initialRegion={regiaoMapa(local.lat, local.lng, raio)} showsPointsOfInterests={false} toolbarEnabled={false}>
             <Circle center={{latitude: local.lat, longitude: local.lng}} radius={raio * 1000} strokeColor="rgba(29,219,106,0.45)" fillColor="rgba(29,219,106,0.04)"/>
-            <Marker coordinate={{latitude: local.lat, longitude: local.lng}} title={local.aproximada ? 'Centro de Maringá' : 'Você'} pinColor={cores.verde}/>
+            <Marker coordinate={{latitude: local.lat, longitude: local.lng}} title={nomeDoLocal(local)} pinColor={cores.verde}/>
             {lista.map((p, i)=> (
               <Marker key={p.id + (p.id == selecionado ? '-sel' : '')} coordinate={{latitude: p.lat, longitude: p.lng}} title={p.name} description={km(p.distanceKm)} onPress={()=> escolher(p)} tracksViewChanges={false}>
                 <View style={[styles.pino, p.id == selecionado && styles.pinosel]}>
@@ -204,6 +207,7 @@ export default function Ecopontos(){
       {topo}
       <FlatList
         testID="ecopontos"
+        keyboardShouldPersistTaps="handled"
         data={carregando || erro ? [] : lista}
         keyExtractor={(p)=> p.id}
         contentContainerStyle={{paddingHorizontal:24, paddingBottom:24, gap:10}}

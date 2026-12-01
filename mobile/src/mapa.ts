@@ -36,11 +36,41 @@ export function comPrazo(promessa: Promise<any>, ms: number){
   return Promise.race([promessa, prazo]).finally(()=> clearTimeout(relogio))
 }
 
-export async function pegarLocalizacao(){
-  const regiao = {lat: arredondar(CENTRO.lat), lng: arredondar(CENTRO.lng), aproximada: true}
+let lugarDigitado: any = null
+
+export function lugarDaSessao(){
+  return lugarDigitado
+}
+
+export function esquecerLugar(){
+  lugarDigitado = null
+}
+
+export async function procurarLugar(texto: string): Promise<any>{
+  const limpo = String(texto || '').trim()
+  if(limpo.length < 3) return {erro: 'Digite um CEP, cidade ou endereço.'}
+  const busca = /^\d{5}-?\d{3}$/.test(limpo) ? limpo + ', Brasil' : limpo
+  let achados: any[] = []
+  try{
+    achados = await Location.geocodeAsync(busca)
+  }catch(e){
+    return {erro: 'Não deu para procurar esse lugar agora. Tente de novo.'}
+  }
+  const primeiro = (achados || []).find(a => a && Number.isFinite(a.latitude) && Number.isFinite(a.longitude))
+  if(!primeiro) return {erro: 'Não achamos esse lugar. Confira o CEP ou o nome da cidade.'}
+  lugarDigitado = {lat: arredondar(primeiro.latitude), lng: arredondar(primeiro.longitude), aproximada: false, manual: true, nome: limpo}
+  return lugarDigitado
+}
+
+function semGps(motivo: string){
+  if(lugarDigitado) return {...lugarDigitado, motivo: motivo}
+  return {lat: arredondar(CENTRO.lat), lng: arredondar(CENTRO.lng), aproximada: true, motivo: motivo}
+}
+
+export async function pegarLocalizacao(): Promise<any>{
   try{
     const permissao = await Location.requestForegroundPermissionsAsync()
-    if(permissao.status != 'granted') return {...regiao, motivo: 'negado'}
+    if(permissao.status != 'granted') return semGps('negado')
     let pos: any = null
     let motivo = 'erro'
     try{
@@ -49,11 +79,68 @@ export async function pegarLocalizacao(){
       if(e && e.message == 'demorou') motivo = 'tempo'
       pos = await Location.getLastKnownPositionAsync()
     }
-    if(!pos || !pos.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) return {...regiao, motivo: motivo}
+    if(!pos || !pos.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) return semGps(motivo)
     return {lat: arredondar(pos.coords.latitude), lng: arredondar(pos.coords.longitude), aproximada: false}
   }catch(e){
-    return {...regiao, motivo: 'erro'}
+    return semGps('erro')
   }
+}
+
+export async function localSemPedir(): Promise<any>{
+  try{
+    const permissao = await Location.getForegroundPermissionsAsync()
+    if(permissao.status == 'granted'){
+      const pos: any = await comPrazo(Location.getCurrentPositionAsync({accuracy: Location.Accuracy.Balanced}), 8000)
+      if(pos && pos.coords && Number.isFinite(pos.coords.latitude) && Number.isFinite(pos.coords.longitude)){
+        return {lat: arredondar(pos.coords.latitude), lng: arredondar(pos.coords.longitude), aproximada: false}
+      }
+    }
+  }catch(e){
+  }
+  return lugarDigitado
+}
+
+export function nomeDoLocal(l: any){
+  if(!l) return 'Centro de Maringá'
+  if(l.manual) return l.nome
+  if(l.aproximada) return 'Centro de Maringá'
+  return 'Você'
+}
+
+export const POSICAO_PONTOS: any = {
+  'catuai-maringa': {lat: -23.4268, lng: -51.9606},
+  'ecoponto-unicesumar': {lat: -23.4431, lng: -51.9196},
+}
+
+export function distanciaKm(lat1: number, lng1: number, lat2: number, lng2: number){
+  const r = 6371
+  const rad = Math.PI / 180
+  const dLat = (lat2 - lat1) * rad
+  const dLng = (lng2 - lng1) * rad
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2
+  return Math.round(r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10
+}
+
+export async function posicaoDoLugar(id: any, endereco: any): Promise<any>{
+  if(id && POSICAO_PONTOS[id]) return POSICAO_PONTOS[id]
+  if(!endereco) return null
+  try{
+    const achados: any[] = await Location.geocodeAsync(endereco)
+    const primeiro = (achados || []).find(a => a && Number.isFinite(a.latitude) && Number.isFinite(a.longitude))
+    if(primeiro) return {lat: primeiro.latitude, lng: primeiro.longitude}
+  }catch(e){
+  }
+  return null
+}
+
+export async function pontosNoMapa(lista: any[], local: any){
+  const saida: any[] = []
+  for(const p of lista){
+    const pos = await posicaoDoLugar(p.id, p.address)
+    if(!pos) continue
+    saida.push({...p, lat: pos.lat, lng: pos.lng, distanceKm: distanciaKm(local.lat, local.lng, pos.lat, pos.lng)})
+  }
+  return saida.sort((a, b)=> a.distanceKm - b.distanceKm)
 }
 
 export function contextoCache(lat: number, lng: number, raio: number, filtro = ''){

@@ -76,6 +76,11 @@ jest.mock('expo-location', ()=> ({
   getForegroundPermissionsAsync: jest.fn(async ()=> ({status: 'granted', granted: true})),
   getCurrentPositionAsync: jest.fn(async ()=> ({coords: {latitude: -23.4205, longitude: -51.9333}})),
   getLastKnownPositionAsync: jest.fn(async ()=> null),
+  geocodeAsync: jest.fn(async (texto)=>{
+    if(/sarandi/i.test(texto)) return [{latitude: -23.4441, longitude: -51.8739}]
+    if(/87020|maring/i.test(texto)) return [{latitude: -23.4253, longitude: -51.9386}]
+    return []
+  }),
 }))
 
 jest.mock('expo-clipboard', ()=> ({
