@@ -1,0 +1,4500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Steely Scanner IA // Vision Curation & Telemetry Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+:root {
+  --bg-base: #090B10;
+  --bg-surface: #11151F;
+  --bg-surface-elevated: #161B26;
+  --bg-surface-overlay: #1A2130;
+  --border-subtle: #1C2230;
+  --border-strong: #2A3449;
+  --border-active: #00F0FF;
+
+  --accent-cyan: #00F0FF;
+  --accent-cyan-dim: rgba(0, 240, 255, 0.15);
+  --accent-amber: #FFB800;
+  --accent-amber-dim: rgba(255, 184, 0, 0.15);
+  --accent-purple: #A855F7;
+  --accent-purple-dim: rgba(168, 85, 247, 0.15);
+  --accent-emerald: #10B981;
+  --accent-emerald-dim: rgba(16, 185, 129, 0.15);
+  --accent-rose: #F43F5E;
+  --accent-rose-dim: rgba(244, 63, 94, 0.15);
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+  --text-dim: #475569;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-x: hidden;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.tnum {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(9, 11, 16, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-cyan);
+}
+
+/* Common Utilities */
+.glass-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.badge-cyan { background: var(--accent-cyan-dim); color: var(--accent-cyan); border: 1px solid rgba(0, 240, 255, 0.3); }
+.badge-amber { background: var(--accent-amber-dim); color: var(--accent-amber); border: 1px solid rgba(255, 184, 0, 0.3); }
+.badge-purple { background: var(--accent-purple-dim); color: var(--accent-purple); border: 1px solid rgba(168, 85, 247, 0.3); }
+.badge-emerald { background: var(--accent-emerald-dim); color: var(--accent-emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
+.badge-rose { background: var(--accent-rose-dim); color: var(--accent-rose); border: 1px solid rgba(244, 63, 94, 0.3); }
+.badge-gray { background: rgba(148, 163, 184, 0.1); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+
+/* Primary Command Bar Header */
+header.command-bar {
+  height: 56px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+  z-index: 40;
+}
+
+.brand-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(168, 85, 247, 0.2));
+  border: 1px solid var(--accent-cyan);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-cyan);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+}
+.brand-title {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.brand-subtitle {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--accent-cyan);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.status-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+}
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-emerald);
+  box-shadow: 0 0 8px var(--accent-emerald);
+  animation: pulseAnim 2s infinite ease-in-out;
+}
+.pulse-dot.disconnected {
+  background: var(--accent-rose);
+  box-shadow: 0 0 8px var(--accent-rose);
+}
+.pulse-dot.warning {
+  background: var(--accent-amber);
+  box-shadow: 0 0 8px var(--accent-amber);
+}
+@keyframes pulseAnim {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+.provider-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.provider-select-wrapper {
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 3px 8px;
+  gap: 6px;
+}
+.provider-select-wrapper select {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+.provider-select-wrapper select option {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+.btn-icon {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-icon:hover {
+  background: var(--bg-surface-overlay);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.worker-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.worker-status-badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--accent-emerald);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+.worker-status-badge.stopped {
+  background: rgba(100, 116, 139, 0.1);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+.worker-status-badge.running {
+  background: rgba(0, 240, 255, 0.15);
+  color: var(--accent-cyan);
+  border-color: rgba(0, 240, 255, 0.4);
+  animation: pulseAnim 1.5s infinite;
+}
+.worker-status-badge.paused {
+  background: rgba(255, 184, 0, 0.15);
+  color: var(--accent-amber);
+  border-color: rgba(255, 184, 0, 0.4);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+  outline: none;
+  user-select: none;
+}
+.btn-primary {
+  background: var(--accent-cyan);
+  color: #000;
+  font-weight: 700;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
+}
+.btn-primary:hover {
+  background: #33f3ff;
+  box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
+}
+.btn-success {
+  background: var(--accent-emerald);
+  color: #000;
+  font-weight: 700;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.25);
+}
+.btn-success:hover {
+  background: #34d399;
+}
+.btn-warning {
+  background: var(--accent-amber);
+  color: #000;
+  font-weight: 700;
+}
+.btn-warning:hover {
+  background: #fcd34d;
+}
+.btn-danger {
+  background: var(--accent-rose);
+  color: #fff;
+  font-weight: 700;
+}
+.btn-danger:hover {
+  background: #fb7185;
+}
+.btn-outline {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+.btn-outline:hover {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+}
+
+/* Sub-header Telemetry & 60/30/10 Mix Strip */
+.telemetry-strip {
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 16px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.token-metrics-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.metric-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+}
+.metric-value {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+.sparkline-container {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border-subtle);
+}
+.sparkline-svg {
+  width: 100px;
+  height: 24px;
+  overflow: visible;
+}
+
+/* 60/30/10 Dataset Mix Bar */
+.dataset-mix-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 320px;
+}
+.mix-bar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+}
+.mix-bar-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mix-badges-row {
+  display: flex;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.mix-stacked-bar {
+  height: 8px;
+  background: var(--bg-surface-elevated);
+  border-radius: 4px;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+.mix-seg {
+  height: 100%;
+  transition: width 0.3s ease;
+  position: relative;
+}
+.mix-seg-mounted { background: var(--accent-cyan); }
+.mix-seg-bare { background: var(--accent-amber); }
+.mix-seg-box { background: var(--accent-emerald); }
+.mix-seg-noise { background: var(--accent-rose); }
+
+/* Tab Switcher Bar */
+.tab-nav-bar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+.tab-buttons {
+  display: flex;
+  gap: 2px;
+}
+.tab-btn {
+  padding: 10px 18px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-heading);
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+}
+.tab-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.02);
+}
+.tab-btn.active {
+  color: var(--accent-cyan);
+  border-bottom-color: var(--accent-cyan);
+  background: rgba(0, 240, 255, 0.03);
+}
+.tab-badge {
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: var(--bg-surface-elevated);
+  color: var(--text-muted);
+}
+.tab-btn.active .tab-badge {
+  background: var(--accent-cyan-dim);
+  color: var(--accent-cyan);
+}
+
+/* Workspace Content Container */
+main.workspace-root {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.workspace-tab {
+  display: none;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+.workspace-tab.active {
+  display: flex;
+}
+
+/* ========================================================
+   TAB 1: LIVE STREAM & TRIAGE STUDIO (3-Column Layout)
+   ======================================================== */
+.studio-container {
+  display: grid;
+  grid-template-columns: 310px 1fr 380px;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* Left Queue Rail */
+.queue-rail {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.queue-header {
+  padding: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-surface-elevated);
+}
+.queue-search-row {
+  display: flex;
+  gap: 6px;
+}
+.input-dark {
+  background: var(--bg-base);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: var(--font-sans);
+  outline: none;
+  width: 100%;
+  transition: border-color 0.15s ease;
+}
+.input-dark:focus {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 6px rgba(0, 240, 255, 0.2);
+}
+.queue-filters-row {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.filter-chip {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.filter-chip.active {
+  background: var(--accent-cyan-dim);
+  color: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+  font-weight: 600;
+}
+.queue-toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+.toggle-switch-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.toggle-switch-label input[type="checkbox"] {
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
+}
+
+.queue-list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.queue-card {
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  position: relative;
+}
+.queue-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-overlay);
+  transform: translateX(2px);
+}
+.queue-card.active {
+  border-color: var(--accent-cyan);
+  background: rgba(0, 240, 255, 0.05);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.15);
+}
+.queue-card.is-processing {
+  border-color: var(--accent-cyan);
+  animation: pulseBorder 1.5s infinite;
+}
+@keyframes pulseBorder {
+  0%, 100% { border-color: var(--accent-cyan); box-shadow: 0 0 8px rgba(0, 240, 255, 0.3); }
+  50% { border-color: rgba(0, 240, 255, 0.2); box-shadow: none; }
+}
+.queue-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 4px;
+  background: #000;
+  border: 1px solid var(--border-subtle);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.queue-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.queue-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.queue-stem {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queue-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-approved { background: var(--accent-emerald); box-shadow: 0 0 6px var(--accent-emerald); }
+.dot-discarded { background: var(--accent-rose); box-shadow: 0 0 6px var(--accent-rose); }
+.dot-pending { background: var(--accent-amber); }
+.dot-unclassified { background: var(--text-dim); }
+.dot-processing { background: var(--accent-cyan); animation: pulseAnim 1s infinite; }
+
+.queue-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+}
+.queue-model-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Center Vision Viewport */
+.viewport-center {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #07080D;
+  position: relative;
+  overflow: hidden;
+}
+.viewport-toolbar {
+  height: 48px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.viewport-item-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.viewport-filename {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.viewport-layer-selector {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+.layer-btn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.layer-btn.active.layer-comp { background: var(--accent-cyan-dim); color: var(--accent-cyan); border-color: var(--accent-cyan); }
+.layer-btn.active.layer-case { background: rgba(148, 163, 184, 0.2); color: #94a3b8; border-color: #94a3b8; }
+.layer-btn.active.layer-gpu { background: rgba(16, 185, 129, 0.2); color: #10b981; border-color: #10b981; }
+.layer-btn.active.layer-cooler { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: #38bdf8; }
+.layer-btn.active.layer-fans { background: rgba(244, 63, 94, 0.2); color: #f43f5e; border-color: #f43f5e; }
+.layer-btn.active.layer-stick { background: var(--accent-amber-dim); color: var(--accent-amber); border-color: var(--accent-amber); }
+.layer-btn.active.layer-sock { background: var(--accent-purple-dim); color: var(--accent-purple); border-color: var(--accent-purple); }
+.layer-btn.active.layer-ram { background: var(--accent-cyan-dim); color: var(--accent-cyan); border-color: var(--accent-cyan); }
+.layer-btn.active.layer-cmos { background: var(--accent-amber-dim); color: var(--accent-amber); border-color: var(--accent-amber); }
+.layer-btn.active.layer-ioshield { background: rgba(232, 121, 249, 0.2); color: #e879f9; border-color: #e879f9; }
+.layer-btn.active.layer-pcie { background: rgba(99, 102, 241, 0.2); color: #6366f1; border-color: #6366f1; }
+.layer-btn.active.layer-atx24 { background: rgba(249, 115, 22, 0.2); color: #f97316; border-color: #f97316; }
+.layer-btn.active.layer-m2 { background: rgba(20, 184, 166, 0.2); color: #14b8a6; border-color: #14b8a6; }
+.layer-btn.active.layer-all { background: var(--bg-surface-overlay); color: var(--text-primary); border-color: var(--border-strong); }
+
+/* Main Vision Stage & Canvas Container */
+.vision-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  padding: 16px;
+  user-select: none;
+  background: radial-gradient(circle at center, #111522 0%, #07080D 80%);
+}
+
+.image-canvas-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: 0 0 30px rgba(0, 0, 0, 0.8), 0 0 1px 1px var(--border-subtle);
+  border-radius: 4px;
+  line-height: 0;
+}
+
+.vision-main-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 270px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Overlay Layer for Bounding Boxes */
+.bbox-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+/* Bounding Box Styling */
+.bbox-box {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: auto;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.bbox-box.comp-box {
+  border: 2px solid var(--accent-cyan);
+  background: rgba(0, 240, 255, 0.12);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+}
+.bbox-box.case-box {
+  border: 2px solid #94a3b8;
+  background: rgba(148, 163, 184, 0.12);
+  box-shadow: 0 0 10px rgba(148, 163, 184, 0.25);
+}
+.bbox-box.gpu-box {
+  border: 2px solid #10b981;
+  background: rgba(16, 185, 129, 0.15);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.3);
+}
+.bbox-box.cooler-box {
+  border: 2px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.15);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+}
+.bbox-box.fans-box {
+  border: 2px solid #f43f5e;
+  background: rgba(244, 63, 94, 0.15);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.3);
+}
+.bbox-box.stick-box {
+  border: 2px solid var(--accent-amber);
+  background: rgba(255, 184, 0, 0.15);
+  box-shadow: 0 0 12px rgba(255, 184, 0, 0.3);
+}
+.bbox-box.sock-box {
+  border: 2px solid var(--accent-purple);
+  background: rgba(168, 85, 247, 0.15);
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
+}
+.bbox-box.ioshield-box {
+  border: 2px solid #e879f9;
+  background: rgba(232, 121, 249, 0.15);
+  box-shadow: 0 0 12px rgba(232, 121, 249, 0.3);
+}
+.bbox-box.ram-left-box {
+  border: 2px solid #06b6d4;
+  background: rgba(6, 182, 212, 0.15);
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.3);
+}
+.bbox-box.ram-right-box {
+  border: 2px solid #00f0ff;
+  background: rgba(0, 240, 255, 0.15);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+}
+.bbox-box.pcie-box {
+  border: 2px solid #6366f1;
+  background: rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.3);
+}
+.bbox-box.atx24-box {
+  border: 2px solid #f97316;
+  background: rgba(249, 115, 22, 0.15);
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.3);
+}
+.bbox-box.m2-box {
+  border: 2px solid #14b8a6;
+  background: rgba(20, 184, 166, 0.15);
+  box-shadow: 0 0 12px rgba(20, 184, 166, 0.3);
+}
+
+/* Sci-Fi HUD Corner Brackets */
+.hud-bracket {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-color: inherit;
+}
+.hud-tl { top: -2px; left: -2px; border-top: 3px solid; border-left: 3px solid; }
+.hud-tr { top: -2px; right: -2px; border-top: 3px solid; border-right: 3px solid; }
+.hud-bl { bottom: -2px; left: -2px; border-bottom: 3px solid; border-left: 3px solid; }
+.hud-br { bottom: -2px; right: -2px; border-bottom: 3px solid; border-right: 3px solid; }
+
+.bbox-tag {
+  position: absolute;
+  top: -22px;
+  left: -2px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  border-radius: 2px 2px 0 0;
+  white-space: nowrap;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.comp-box .bbox-tag { background: var(--accent-cyan); color: #000; }
+.stick-box .bbox-tag { background: var(--accent-amber); color: #000; }
+.sock-box .bbox-tag { background: var(--accent-purple); color: #fff; }
+
+/* Laser Scanline Animation */
+.laser-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 5%, var(--accent-cyan) 50%, transparent 95%);
+  box-shadow: 0 0 16px 2px var(--accent-cyan), 0 0 30px var(--accent-cyan);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+.laser-scanline.scanning {
+  opacity: 1;
+  animation: laserSweep 2.2s infinite ease-in-out;
+}
+@keyframes laserSweep {
+  0% { top: 0%; opacity: 0.2; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: 100%; opacity: 0.2; }
+}
+
+/* Live Drawing Box Preview */
+.drawing-box-preview {
+  position: absolute;
+  border: 2px dashed #fff;
+  background: rgba(255, 255, 255, 0.15);
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* Bottom Hotkey & Action Bar */
+.viewport-bottom-bar {
+  height: 54px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.action-buttons-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.btn-hotkey {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+.kbd-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.btn-approve {
+  background: var(--accent-emerald);
+  color: #000;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
+}
+.btn-approve:hover {
+  background: #34d399;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.4);
+}
+.btn-discard {
+  background: var(--accent-rose);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.25);
+}
+.btn-discard:hover {
+  background: #fb7185;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.4);
+}
+.btn-reclassify {
+  background: var(--bg-surface-elevated);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+.btn-reclassify:hover {
+  background: var(--accent-cyan-dim);
+}
+
+/* Right Inspector & High-DPI Crops Panel */
+.inspector-panel {
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+}
+.inspector-section {
+  padding: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inspector-title {
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.form-label {
+  font-size: 11px;
+  font-family: var(--font-heading);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.select-dark {
+  background: var(--bg-base);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+.select-dark:focus {
+  border-color: var(--accent-cyan);
+}
+
+/* High-DPI Crop Cards */
+.crop-cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.crop-card {
+  background: var(--bg-base);
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.crop-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.crop-card-header {
+  padding: 6px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.crop-preview-box {
+  height: 90px;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+.crop-preview-box img {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+.crop-empty-badge {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+/* OCR Code Block */
+.ocr-box {
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #A5F3FC;
+  max-height: 110px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.4;
+  position: relative;
+}
+
+/* Model Reasoning Drawer Accordion */
+.accordion-header {
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  user-select: none;
+}
+.accordion-body {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+.accordion-body.open {
+  display: flex;
+}
+.reasoning-box {
+  background: #05060A;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  max-height: 140px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+/* ========================================================
+   TAB 2: DATASET GALLERY & CROP MATRIX
+   ======================================================== */
+.gallery-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+.gallery-filter-bar {
+  padding: 12px 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.filter-bar-row1 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.filter-bar-row2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.gallery-view-mode-switch {
+  display: flex;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 2px;
+}
+.view-mode-btn {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.view-mode-btn.active {
+  background: var(--bg-surface-elevated);
+  color: var(--accent-cyan);
+  font-weight: 600;
+}
+
+.gallery-scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+.gallery-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: all 0.2s ease;
+}
+.gallery-card:hover {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  transform: translateY(-2px);
+}
+.gallery-card-thumb-wrap {
+  width: 100%;
+  height: 160px;
+  background: #000;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gallery-card-thumb {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.gallery-card-hover-actions {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 11, 16, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.gallery-card:hover .gallery-card-hover-actions {
+  opacity: 1;
+}
+.gallery-card-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gallery-card-title {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  justify-content: space-between;
+}
+.gallery-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ========================================================
+   TAB 3: TELEMETRY & LAB ANALYTICS
+   ======================================================== */
+.telemetry-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  padding: 20px;
+  gap: 20px;
+}
+.telemetry-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.mix-progress-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+.mix-card-target-val {
+  font-size: 28px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+.recommendation-banner {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.08), rgba(16, 185, 129, 0.08));
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 8px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.recommendation-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent-cyan-dim);
+  color: var(--accent-cyan);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.analytics-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.chart-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chart-panel-title {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+.dist-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dist-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.dist-bar-bg {
+  height: 8px;
+  background: var(--bg-surface-elevated);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.dist-bar-fill {
+  height: 100%;
+  background: var(--accent-cyan);
+  border-radius: 4px;
+}
+
+/* Live WebSocket Event Console */
+.ws-console-panel {
+  background: #05060A;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--font-mono);
+}
+.ws-console-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 8px;
+}
+.ws-log-stream {
+  height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+.log-line {
+  display: flex;
+  gap: 8px;
+  line-height: 1.4;
+}
+.log-time { color: var(--text-dim); }
+.log-type { font-weight: 700; }
+.log-msg { color: var(--text-primary); }
+
+/* ========================================================
+   MODALS & DIALOGS
+   ======================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+}
+.modal-backdrop.open {
+  display: flex;
+}
+.modal-window {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  width: 100%;
+  max-width: 560px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 20px rgba(0, 240, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modalFadeIn 0.2s ease-out;
+}
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.modal-header {
+  padding: 14px 18px;
+  background: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.modal-title {
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.modal-footer {
+  padding: 12px 18px;
+  background: var(--bg-surface-elevated);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Hotkey Rebinding Keycap */
+.hotkey-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+.hotkey-cap-btn {
+  padding: 4px 12px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--accent-cyan);
+  cursor: pointer;
+}
+.hotkey-cap-btn.listening {
+  background: var(--accent-amber-dim);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+  animation: pulseAnim 1s infinite;
+}
+
+/* Lightbox Modal */
+.lightbox-window {
+  max-width: 90vw;
+  max-height: 90vh;
+  background: rgba(9, 11, 16, 0.95);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.lightbox-img-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: hidden;
+}
+.lightbox-img-wrap img {
+  max-width: 85vw;
+  max-height: 78vh;
+  object-fit: contain;
+}
+
+/* Toast Notification Center */
+.toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 200;
+  pointer-events: none;
+}
+.toast-msg {
+  background: var(--bg-surface-overlay);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent-cyan);
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  animation: toastSlideIn 0.25s ease-out;
+  pointer-events: auto;
+}
+.toast-msg.success { border-left-color: var(--accent-emerald); }
+.toast-msg.error { border-left-color: var(--accent-rose); }
+.toast-msg.warning { border-left-color: var(--accent-amber); }
+@keyframes toastSlideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+  </style>
+</head>
+<body>
+
+  <!-- TOP PRIMARY COMMAND BAR -->
+  <header class="command-bar">
+    <div class="brand-section">
+      <div class="brand-logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="14.31" y1="8" x2="20.05" y2="17.94"></line>
+          <line x1="9.69" y1="8" x2="21.17" y2="8"></line>
+          <line x1="7.38" y1="12" x2="13.12" y2="2.06"></line>
+          <line x1="9.69" y1="16" x2="3.95" y2="6.06"></line>
+          <line x1="14.31" y1="16" x2="2.83" y2="16"></line>
+          <line x1="16.62" y1="12" x2="10.88" y2="21.94"></line>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">
+          STEELY SCANNER IA
+          <span class="brand-subtitle">// VISION CURATION & TELEMETRY LAB</span>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <div class="pill" id="pill-ws">
+          <div class="pulse-dot" id="ws-dot"></div>
+          <span id="ws-text">WS CONNECTED</span>
+        </div>
+        <div class="pill" id="pill-health" title="Click to ping LLM provider" style="cursor: pointer;" onclick="app.pingProvider()">
+          <span style="color: var(--accent-cyan);">⚡</span>
+          <span id="health-latency" class="tnum">-- ms</span>
+          <span id="health-model" style="color: var(--text-dim);">[offline]</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Provider Selector & Settings -->
+    <div class="provider-controls">
+      <div class="provider-select-wrapper">
+        <span style="color: var(--text-muted); font-size: 11px;">PROVIDER:</span>
+        <select id="select-provider-quick" onchange="app.changeProvider(this.value)">
+          <option value="proxy">Local Proxy (gemini-3.8-flash-low)</option>
+          <option value="deepseek">DeepSeek API (deepseek-flash)</option>
+          <option value="colab">Colab / vLLM (Qwen3.8-27B-FP8)</option>
+        </select>
+      </div>
+      <button class="btn-icon" title="Provider & API Settings" onclick="app.openSettingsModal()">
+        <i data-lucide="settings" style="width: 16px; height: 16px;"></i>
+      </button>
+    </div>
+
+    <!-- Worker Batch Controls -->
+    <div class="worker-batch-actions">
+      <div id="worker-badge" class="worker-status-badge stopped">IDLE</div>
+      
+      <label style="display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-secondary); cursor: pointer;">
+        <input type="checkbox" id="chk-only-unclassified" checked style="accent-color: var(--accent-cyan);">
+        Only Unclassified
+      </label>
+
+      <button id="btn-batch-start" class="btn btn-primary" onclick="app.startBatch()">
+        <i data-lucide="play" style="width: 14px; height: 14px;"></i>
+        Start Batch
+      </button>
+      <button id="btn-batch-pause" class="btn btn-outline" onclick="app.pauseBatch()" title="Pause / Resume Worker">
+        <i data-lucide="pause" style="width: 14px; height: 14px;"></i>
+      </button>
+      <button id="btn-batch-stop" class="btn btn-outline" onclick="app.stopBatch()" title="Stop Worker Batch">
+        <i data-lucide="square" style="width: 14px; height: 14px;"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- SUB-HEADER: TOKEN & LATENCY TELEMETRY + 60/30/10 TARGET MIX STRIP -->
+  <div class="telemetry-strip">
+    <!-- Telemetry Readouts -->
+    <div class="token-metrics-group">
+      <div class="metric-item">
+        <span class="metric-label">Input Tokens</span>
+        <span id="metric-in-tokens" class="metric-value tnum">0</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Output Tokens</span>
+        <span id="metric-out-tokens" class="metric-value tnum">0</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Total Tokens</span>
+        <span id="metric-total-tokens" class="metric-value tnum" style="color: var(--accent-cyan);">0</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Avg Tokens / Img</span>
+        <span id="metric-avg-tokens" class="metric-value tnum" style="color: var(--accent-amber);">0</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Avg Latency</span>
+        <span id="metric-avg-latency" class="metric-value tnum" style="color: var(--accent-emerald);">0 ms</span>
+      </div>
+      <!-- SVG Sparkline -->
+      <div class="sparkline-container" title="Recent Classification Latency Sparkline">
+        <svg id="svg-sparkline" class="sparkline-svg" viewBox="0 0 100 24">
+          <path id="sparkline-path" fill="none" stroke="var(--accent-cyan)" stroke-width="1.8" d="M 0,12 L 100,12"></path>
+        </svg>
+      </div>
+    </div>
+
+    <!-- 60 / 30 / 10 Target Mix Bar -->
+    <div class="dataset-mix-group">
+      <div class="mix-bar-header">
+        <span class="mix-bar-title">
+          <i data-lucide="pie-chart" style="width: 13px; height: 13px; color: var(--accent-cyan);"></i>
+          Dataset 60 / 30 / 10 Mix Target
+        </span>
+        <div class="mix-badges-row">
+          <span style="color: var(--accent-cyan);">Mounted: <b id="mix-pct-mounted" class="tnum">0%</b> (60%)</span>
+          <span style="color: var(--accent-amber);">Bare: <b id="mix-pct-bare" class="tnum">0%</b> (30%)</span>
+          <span style="color: var(--accent-emerald);">Box: <b id="mix-pct-box" class="tnum">0%</b> (10%)</span>
+          <span id="mix-badge-noise" class="badge badge-rose tnum" style="display: none;">Noise: <span id="mix-pct-noise">0%</span></span>
+        </div>
+      </div>
+      <div class="mix-stacked-bar">
+        <div id="mix-seg-mounted" class="mix-seg mix-seg-mounted" style="width: 0%;" title="Mounted in PC"></div>
+        <div id="mix-seg-bare" class="mix-seg mix-seg-bare" style="width: 0%;" title="Bare Hardware"></div>
+        <div id="mix-seg-box" class="mix-seg mix-seg-box" style="width: 0%;" title="Retail Box"></div>
+        <div id="mix-seg-noise" class="mix-seg mix-seg-noise" style="width: 0%;" title="Screenshot Noise"></div>
+      </div>
+    </div>
+
+    <!-- Batch Progress Ring / Readout -->
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div class="metric-item" style="text-align: right;">
+        <span class="metric-label">Batch Progress</span>
+        <span class="metric-value tnum"><span id="batch-done-count">0</span> / <span id="batch-total-count">0</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB NAVIGATION BAR -->
+  <nav class="tab-nav-bar">
+    <div class="tab-buttons">
+      <button class="tab-btn active" onclick="app.switchTab('studio')">
+        <i data-lucide="crosshair" style="width: 15px; height: 15px;"></i>
+        Interactive Triage Studio
+        <span class="tab-badge" id="tab-badge-studio">LIVE</span>
+      </button>
+      <button class="tab-btn" onclick="app.switchTab('gallery')">
+        <i data-lucide="grid" style="width: 15px; height: 15px;"></i>
+        Dataset Gallery & Crop Matrix
+        <span class="tab-badge" id="tab-badge-gallery">0</span>
+      </button>
+      <button class="tab-btn" onclick="app.switchTab('telemetry')">
+        <i data-lucide="bar-chart-2" style="width: 15px; height: 15px;"></i>
+        Telemetry & Analytics Breakdown
+      </button>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px;" onclick="app.openHotkeysModal()">
+        <i data-lucide="keyboard" style="width: 14px; height: 14px;"></i>
+        Hotkeys
+      </button>
+    </div>
+  </nav>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace-root">
+
+    <!-- VIEW 1: TRIAGE STUDIO -->
+    <section id="tab-studio" class="workspace-tab active">
+      <div class="studio-container">
+
+        <!-- Left Queue Rail -->
+        <aside class="queue-rail">
+          <div class="queue-header">
+            <div class="queue-search-row">
+              <input type="text" id="queue-search-input" class="input-dark" placeholder="Filter stem, brand, model..." oninput="app.onQueueSearch(this.value)">
+            </div>
+            <div style="display: flex; gap: 6px; align-items: center; margin-top: 4px; margin-bottom: 4px;">
+              <span style="font-size: 10px; font-family: var(--font-mono); color: var(--text-dim);">RUN:</span>
+              <select id="queue-run-filter" class="input-dark" style="padding: 2px 6px; font-size: 11px; font-family: var(--font-mono); border-radius: 4px; flex: 1;" onchange="app.setQueueRunFilter(this.value)">
+                <option value="all">All Harvest Runs</option>
+              </select>
+            </div>
+            <div class="queue-filters-row">
+              <div class="filter-chip active" data-status="all" onclick="app.setQueueStatusFilter('all')">All</div>
+              <div class="filter-chip" data-status="pending" onclick="app.setQueueStatusFilter('pending')">Pending</div>
+              <div class="filter-chip" data-status="approved" onclick="app.setQueueStatusFilter('approved')">Approved</div>
+              <div class="filter-chip" data-status="discarded" onclick="app.setQueueStatusFilter('discarded')">Discarded</div>
+              <div class="filter-chip" data-status="unclassified" onclick="app.setQueueStatusFilter('unclassified')">Unclassified</div>
+            </div>
+            <div class="queue-toggle-row">
+              <label class="toggle-switch-label">
+                <input type="checkbox" id="chk-follow-stream" checked onchange="app.toggleFollowStream(this.checked)">
+                Follow Live Stream
+              </label>
+              <span id="queue-count-readout" class="tnum" style="color: var(--text-dim);">0 items</span>
+            </div>
+          </div>
+
+          <div class="queue-list-scroll" id="queue-items-container">
+            <!-- Dynamic Queue Cards Rendered Here -->
+          </div>
+        </aside>
+
+        <!-- Center Vision Viewport -->
+        <section class="viewport-center">
+          <div class="viewport-toolbar">
+            <div class="viewport-item-title">
+              <span id="view-stem-title" class="viewport-filename">No image selected</span>
+              <span id="view-res-badge" class="badge badge-gray tnum">0 x 0 px</span>
+              <span id="view-status-badge" class="badge badge-cyan">PENDING</span>
+              <div id="run-version-selector-wrap" style="display:none; align-items:center; gap:4px; margin-left: 8px;">
+                <span style="font-size: 10px; font-family: var(--font-mono); color: var(--text-dim);">RUN:</span>
+                <select id="select-item-run-version" class="input-dark" style="padding: 2px 6px; font-size: 11px; font-family: var(--font-mono); border-radius: 4px; max-width: 170px;" onchange="app.switchItemRunVersion(this.value)">
+                </select>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <!-- Bounding Box Layer Select -->
+              <div class="viewport-layer-selector">
+                <button class="layer-btn active layer-all" id="layer-btn-all" onclick="app.setActiveLayer('all')">All</button>
+                <button class="layer-btn layer-comp" id="layer-btn-comp" onclick="app.setActiveLayer('component_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent-cyan);"></span>
+                  Component
+                </button>
+                <button class="layer-btn layer-case" id="layer-btn-case" onclick="app.setActiveLayer('case_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#94a3b8;"></span>
+                  Case
+                </button>
+                <button class="layer-btn layer-gpu" id="layer-btn-gpu" onclick="app.setActiveLayer('gpu_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#10b981;"></span>
+                  GPU
+                </button>
+                <button class="layer-btn layer-cooler" id="layer-btn-cooler" onclick="app.setActiveLayer('cooler_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#38bdf8;"></span>
+                  Cooler
+                </button>
+                <button class="layer-btn layer-fans" id="layer-btn-fans" onclick="app.setActiveLayer('fans_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#f43f5e;"></span>
+                  Fans
+                </button>
+                <button class="layer-btn layer-ram" id="layer-btn-ram" onclick="app.setActiveLayer('ram_bank_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent-cyan);"></span>
+                  RAM
+                </button>
+                <button class="layer-btn layer-sock" id="layer-btn-sock" onclick="app.setActiveLayer('socket_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent-purple);"></span>
+                  Socket
+                </button>
+                <button class="layer-btn layer-cmos" id="layer-btn-cmos" onclick="app.setActiveLayer('cmos_battery_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent-amber);"></span>
+                  CMOS
+                </button>
+                <button class="layer-btn layer-ioshield" id="layer-btn-ioshield" onclick="app.setActiveLayer('io_shield_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#e879f9;"></span>
+                  I/O
+                </button>
+                <button class="layer-btn layer-pcie" id="layer-btn-pcie" onclick="app.setActiveLayer('pcie_x16_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#6366f1;"></span>
+                  PCIe
+                </button>
+                <button class="layer-btn layer-atx24" id="layer-btn-atx24" onclick="app.setActiveLayer('atx_24pin_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#f97316;"></span>
+                  24-Pin
+                </button>
+                <button class="layer-btn layer-m2" id="layer-btn-m2" onclick="app.setActiveLayer('m2_slot_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#14b8a6;"></span>
+                  M.2
+                </button>
+                <button class="layer-btn layer-stick" id="layer-btn-stick" onclick="app.setActiveLayer('sticker_crop')">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent-amber);"></span>
+                  Sticker
+                </button>
+              </div>
+
+              <button class="btn btn-outline" style="font-size: 11px; padding: 4px 8px;" onclick="app.triggerRecrop()" title="Save updated bounding boxes and re-slice full-res crops">
+                <i data-lucide="crop" style="width: 13px; height: 13px; color: var(--accent-cyan);"></i>
+                Save & Re-Crop
+              </button>
+            </div>
+          </div>
+
+          <!-- Main Interactive Vision Stage -->
+          <div class="vision-stage" id="vision-stage-container">
+            <div class="image-canvas-wrapper" id="image-canvas-wrapper">
+              <img id="main-viewport-img" class="vision-main-img" src="" alt="Sample Preview" onload="app.onMainImageLoaded()">
+              
+              <!-- Laser Scanline Animation Element -->
+              <div id="laser-scanline" class="laser-scanline"></div>
+
+              <!-- Interactive Bounding Box Overlay -->
+              <div id="bbox-overlay" class="bbox-overlay" onmousedown="app.onOverlayMouseDown(event)">
+                <!-- SVG / HTML boxes rendered dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Action & Hotkey Bar -->
+          <div class="viewport-bottom-bar">
+            <div class="action-buttons-group">
+              <button class="btn-hotkey btn-discard" onclick="app.actionDiscard()">
+                <span class="kbd-badge" id="kbd-badge-discard">←</span>
+                Discard Sample
+              </button>
+              <button class="btn-hotkey btn-approve" onclick="app.actionApprove()">
+                <span class="kbd-badge" id="kbd-badge-approve">→</span>
+                Approve Sample
+              </button>
+              <button class="btn-hotkey btn-reclassify" onclick="app.actionReclassify()">
+                <span class="kbd-badge" id="kbd-badge-reclassify">R</span>
+                Re-Send to LLM
+              </button>
+              <button class="btn btn-outline" style="font-size: 11px;" onclick="app.actionRestore()" title="Reset triage status back to pending">
+                Restore
+              </button>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span id="coords-live-badge" class="badge badge-gray tnum" style="display:none;">[0, 0, 0, 0]</span>
+              <button class="btn btn-outline" onclick="app.navPrev()" title="Previous Image">
+                <span class="kbd-badge" id="kbd-badge-prev">↑</span>
+                Prev
+              </button>
+              <button class="btn btn-outline" onclick="app.navNext()" title="Next Image">
+                <span class="kbd-badge" id="kbd-badge-next">↓</span>
+                Next
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Inspector & High-DPI Crops Panel -->
+        <aside class="inspector-panel">
+          
+          <!-- L1-L5 & Viewpoint Classification Tags -->
+          <div class="inspector-section">
+            <div class="inspector-title">
+              <span>Viewpoint & Metadata Tags</span>
+              <button class="btn btn-primary" style="padding: 3px 8px; font-size: 11px;" onclick="app.saveTags()">
+                Update Tags
+              </button>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Primary Piece</label>
+                <select id="tag-primary-piece" class="select-dark">
+                  <option value="gpu">GPU</option>
+                  <option value="motherboard">Motherboard</option>
+                  <option value="cpu">CPU</option>
+                  <option value="ram">RAM</option>
+                  <option value="psu">PSU</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Content Type</label>
+                <select id="tag-content-type" class="select-dark">
+                  <option value="mounted_in_pc">Mounted in PC</option>
+                  <option value="bare_hardware">Bare Hardware</option>
+                  <option value="retail_box">Retail Box</option>
+                  <option value="screenshot">Screenshot (Noise)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Brand</label>
+                <input type="text" id="tag-brand" class="input-dark" list="brands-datalist" placeholder="e.g. ASUS, MSI...">
+                <datalist id="brands-datalist">
+                  <option value="ASUS"><option value="MSI"><option value="Gigabyte"><option value="AMD"><option value="Intel"><option value="Galax"><option value="Colorful"><option value="Zotac"><option value="EVGA"><option value="Sapphire"><option value="XFX"><option value="ASRock">
+                </datalist>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Model</label>
+                <input type="text" id="tag-model" class="input-dark" placeholder="e.g. RTX 4070 SUPER">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">View Angle</label>
+              <select id="tag-view-angle" class="select-dark">
+                <option value="top_pcb">Top PCB</option>
+                <option value="angled">Angled Perspective</option>
+                <option value="io_shield_ports">I/O Shield & Ports</option>
+                <option value="sticker_macro">Sticker / Label Macro</option>
+                <option value="socket_macro">Socket / Pins Macro</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Live High-Res Crop Previews -->
+          <div class="inspector-section">
+            <div class="inspector-title">
+              <span>High-DPI Sliced Crops</span>
+              <span class="badge badge-cyan">FULL-RES</span>
+            </div>
+
+            <div class="crop-cards-grid">
+              <!-- Component Crop Card -->
+              <div class="crop-card" onclick="app.openLightbox('component_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid var(--accent-cyan);">
+                  <span style="color: var(--accent-cyan); font-weight: 700;">COMPONENT CROP</span>
+                  <span id="coords-comp" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-comp" src="" alt="Component Crop" onerror="app.onCropImageError(this, 'component_crop')">
+                  <span id="crop-empty-comp" class="crop-empty-badge" style="display:none;">No Component Crop</span>
+                </div>
+              </div>
+
+              <!-- Case Crop Card -->
+              <div class="crop-card" id="crop-card-case" onclick="app.openLightbox('case_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #94a3b8;">
+                  <span style="color: #94a3b8; font-weight: 700;">CHASSIS / CASE</span>
+                  <span id="coords-case" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-case" src="" alt="Case Crop" onerror="app.onCropImageError(this, 'case_crop')">
+                  <span id="crop-empty-case" class="crop-empty-badge" style="display:none;">No Case Crop</span>
+                </div>
+              </div>
+
+              <!-- GPU Crop Card -->
+              <div class="crop-card" id="crop-card-gpu" onclick="app.openLightbox('gpu_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #10b981;">
+                  <span style="color: #10b981; font-weight: 700;">DEDICATED GPU</span>
+                  <span id="coords-gpu" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-gpu" src="" alt="GPU Crop" onerror="app.onCropImageError(this, 'gpu_crop')">
+                  <span id="crop-empty-gpu" class="crop-empty-badge" style="display:none;">No GPU Crop</span>
+                </div>
+              </div>
+
+              <!-- Cooler Crop Card -->
+              <div class="crop-card" id="crop-card-cooler" onclick="app.openLightbox('cooler_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #38bdf8;">
+                  <span style="color: #38bdf8; font-weight: 700;">CPU COOLER</span>
+                  <span id="coords-cooler" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-cooler" src="" alt="Cooler Crop" onerror="app.onCropImageError(this, 'cooler_crop')">
+                  <span id="crop-empty-cooler" class="crop-empty-badge" style="display:none;">No Cooler Crop</span>
+                </div>
+              </div>
+
+              <!-- Fans Crop Card -->
+              <div class="crop-card" id="crop-card-fans" onclick="app.openLightbox('fans_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #f43f5e;">
+                  <span style="color: #f43f5e; font-weight: 700;">CHASSIS / RAD FANS</span>
+                  <span id="coords-fans" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-fans" src="" alt="Fans Crop" onerror="app.onCropImageError(this, 'fans_crop')">
+                  <span id="crop-empty-fans" class="crop-empty-badge" style="display:none;">No Fans Crop</span>
+                </div>
+              </div>
+
+              <!-- RAM Bank Crop Card -->
+              <div class="crop-card" id="crop-card-ram" onclick="app.openLightbox('ram_bank_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #00f0ff;">
+                  <span style="color: #00f0ff; font-weight: 700;">RAM BANK</span>
+                  <span id="coords-ram" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-ram" src="" alt="RAM Crop" onerror="app.onCropImageError(this, 'ram_bank_crop')">
+                  <span id="crop-empty-ram" class="crop-empty-badge" style="display:none;">No RAM Bank</span>
+                </div>
+              </div>
+
+              <!-- Socket Crop Card -->
+              <div class="crop-card" id="crop-card-sock" onclick="app.openLightbox('socket_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid var(--accent-purple);">
+                  <span style="color: var(--accent-purple); font-weight: 700;">SOCKET / PINS</span>
+                  <span id="coords-sock" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-sock" src="" alt="Socket Crop" onerror="app.onCropImageError(this, 'socket_crop')">
+                  <span id="crop-empty-sock" class="crop-empty-badge" style="display:none;">No Socket Detected</span>
+                </div>
+              </div>
+
+              <!-- CMOS Battery Crop Card -->
+              <div class="crop-card" id="crop-card-cmos" onclick="app.openLightbox('cmos_battery_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #f59e0b;">
+                  <span style="color: #f59e0b; font-weight: 700;">CMOS BATTERY</span>
+                  <span id="coords-cmos" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-cmos" src="" alt="CMOS Crop" onerror="app.onCropImageError(this, 'cmos_battery_crop')">
+                  <span id="crop-empty-cmos" class="crop-empty-badge" style="display:none;">No CMOS Battery</span>
+                </div>
+              </div>
+
+              <!-- I/O Shield Crop Card -->
+              <div class="crop-card" id="crop-card-ioshield" onclick="app.openLightbox('io_shield_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #e879f9;">
+                  <span style="color: #e879f9; font-weight: 700;">REAR I/O SHIELD</span>
+                  <span id="coords-ioshield" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-ioshield" src="" alt="I/O Shield Crop" onerror="app.onCropImageError(this, 'io_shield_crop')">
+                  <span id="crop-empty-ioshield" class="crop-empty-badge" style="display:none;">No I/O Shield</span>
+                </div>
+              </div>
+
+              <!-- PCIe x16 Slot Crop Card -->
+              <div class="crop-card" id="crop-card-pcie" onclick="app.openLightbox('pcie_x16_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #6366f1;">
+                  <span style="color: #6366f1; font-weight: 700;">PCIE X16 SLOT</span>
+                  <span id="coords-pcie" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-pcie" src="" alt="PCIe Crop" onerror="app.onCropImageError(this, 'pcie_x16_crop')">
+                  <span id="crop-empty-pcie" class="crop-empty-badge" style="display:none;">No PCIe Slot</span>
+                </div>
+              </div>
+
+              <!-- 24-Pin ATX Power Crop Card -->
+              <div class="crop-card" id="crop-card-atx24" onclick="app.openLightbox('atx_24pin_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #f97316;">
+                  <span style="color: #f97316; font-weight: 700;">24-PIN ATX POWER</span>
+                  <span id="coords-atx24" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-atx24" src="" alt="24-Pin ATX Crop" onerror="app.onCropImageError(this, 'atx_24pin_crop')">
+                  <span id="crop-empty-atx24" class="crop-empty-badge" style="display:none;">No 24-Pin Port</span>
+                </div>
+              </div>
+
+              <!-- M.2 NVMe Slot Crop Card -->
+              <div class="crop-card" id="crop-card-m2" onclick="app.openLightbox('m2_slot_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid #14b8a6;">
+                  <span style="color: #14b8a6; font-weight: 700;">M.2 NVME SLOT</span>
+                  <span id="coords-m2" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-m2" src="" alt="M.2 Crop" onerror="app.onCropImageError(this, 'm2_slot_crop')">
+                  <span id="crop-empty-m2" class="crop-empty-badge" style="display:none;">No M.2 Slot</span>
+                </div>
+              </div>
+
+              <!-- Sticker Crop Card -->
+              <div class="crop-card" id="crop-card-stick" onclick="app.openLightbox('sticker_crop')">
+                <div class="crop-card-header" style="border-left: 3px solid var(--accent-amber);">
+                  <span style="color: var(--accent-amber); font-weight: 700;">STICKER / OCR</span>
+                  <span id="coords-stick" class="tnum" style="color: var(--text-dim);">[0, 0, 0, 0]</span>
+                </div>
+                <div class="crop-preview-box">
+                  <img id="crop-img-stick" src="" alt="Sticker Crop" onerror="app.onCropImageError(this, 'sticker_crop')">
+                  <span id="crop-empty-stick" class="crop-empty-badge" style="display:none;">No Sticker Crop</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- OCR Visible Text Box -->
+          <div class="inspector-section">
+            <div class="inspector-title">
+              <span>Silkscreen & OCR Text</span>
+              <button class="btn btn-outline" style="padding: 2px 6px; font-size: 10px;" onclick="app.copyOcrText()">
+                Copy Text
+              </button>
+            </div>
+            <div id="inspector-ocr-text" class="ocr-box">No text detected</div>
+          </div>
+
+          <!-- Model Reasoning & Telemetry Accordion -->
+          <div class="inspector-section">
+            <div class="accordion-header" onclick="app.toggleReasoningDrawer()">
+              <span class="inspector-title" style="margin: 0;">
+                <i data-lucide="brain" style="width: 14px; height: 14px; color: var(--accent-cyan); display: inline-block; vertical-align: middle;"></i>
+                Model Reasoning & Token Usage
+              </span>
+              <i data-lucide="chevron-down" id="reasoning-chevron" style="width: 15px; height: 15px; color: var(--text-muted);"></i>
+            </div>
+            
+            <div class="accordion-body" id="reasoning-accordion-body">
+              <div style="display: flex; gap: 8px; font-size: 11px; font-family: var(--font-mono);">
+                <span class="badge badge-gray">Tokens: <b id="detail-tokens" class="tnum">0</b></span>
+                <span class="badge badge-gray">Latency: <b id="detail-latency" class="tnum">0 ms</b></span>
+                <span class="badge badge-gray" id="detail-model">model</span>
+              </div>
+              <div id="inspector-reasoning" class="reasoning-box">Reasoning trace empty or direct JSON mode.</div>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </section>
+
+
+    <!-- VIEW 2: FILTERABLE DATASET GALLERY & CROP MATRIX -->
+    <section id="tab-gallery" class="workspace-tab">
+      <div class="gallery-container">
+        <!-- Filter Toolbar -->
+        <div class="gallery-filter-bar">
+          <div class="filter-bar-row1">
+            <input type="text" id="gallery-search-input" class="input-dark" placeholder="Search filename, brand, model, silkscreen OCR text..." style="max-width: 380px;" oninput="app.onGalleryFilterChange()">
+            
+            <select id="gallery-filter-piece" class="select-dark" onchange="app.onGalleryFilterChange()">
+              <option value="all">Primary Piece: All</option>
+              <option value="gpu">GPU</option>
+              <option value="motherboard">Motherboard</option>
+              <option value="cpu">CPU</option>
+              <option value="ram">RAM</option>
+              <option value="psu">PSU</option>
+              <option value="other">Other</option>
+            </select>
+
+            <select id="gallery-filter-content" class="select-dark" onchange="app.onGalleryFilterChange()">
+              <option value="all">Content: All Types</option>
+              <option value="mounted_in_pc">Mounted in PC</option>
+              <option value="bare_hardware">Bare Hardware</option>
+              <option value="retail_box">Retail Box</option>
+              <option value="screenshot">Screenshot (Noise)</option>
+            </select>
+
+            <select id="gallery-filter-view" class="select-dark" onchange="app.onGalleryFilterChange()">
+              <option value="all">View: All Angles</option>
+              <option value="top_pcb">Top PCB</option>
+              <option value="angled">Angled</option>
+              <option value="io_shield_ports">I/O Ports</option>
+              <option value="sticker_macro">Sticker Macro</option>
+              <option value="socket_macro">Socket Macro</option>
+            </select>
+
+            <select id="gallery-filter-curation" class="select-dark" onchange="app.onGalleryFilterChange()">
+              <option value="all">Status: All Statuses</option>
+              <option value="approved">Approved</option>
+              <option value="pending">Pending</option>
+              <option value="discarded">Discarded</option>
+              <option value="unclassified">Unclassified</option>
+            </select>
+          </div>
+
+          <div class="filter-bar-row2">
+            <div class="gallery-view-mode-switch">
+              <button class="view-mode-btn active" id="vm-btn-full" onclick="app.setGalleryViewMode('full')">Full Image + Boxes</button>
+              <button class="view-mode-btn" id="vm-btn-comp" onclick="app.setGalleryViewMode('comp')">Component Crops</button>
+              <button class="view-mode-btn" id="vm-btn-stick" onclick="app.setGalleryViewMode('stick')">Sticker Crops</button>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span id="gallery-matched-count" class="tnum" style="color: var(--text-secondary); font-size: 11px;">Showing 0 / 0 samples</span>
+              <button class="btn btn-outline" style="font-size: 11px; padding: 4px 8px;" onclick="app.batchApproveFiltered()">Batch Approve</button>
+              <button class="btn btn-outline" style="font-size: 11px; padding: 4px 8px; color: var(--accent-rose);" onclick="app.batchDiscardFiltered()">Batch Discard</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cards Grid -->
+        <div class="gallery-scroll-area">
+          <div class="gallery-grid" id="gallery-cards-grid">
+            <!-- Dynamic Gallery Cards Rendered Here -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- VIEW 3: TELEMETRY & ANALYTICS BREAKDOWN -->
+    <section id="tab-telemetry" class="workspace-tab">
+      <div class="telemetry-container">
+
+        <!-- 60 / 30 / 10 Mix Breakdown Cards -->
+        <div class="telemetry-cards-grid">
+          <!-- Mounted Card -->
+          <div class="mix-progress-card" style="border-top: 3px solid var(--accent-cyan);">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="metric-label" style="color: var(--accent-cyan);">Mounted in PC</span>
+              <span class="badge badge-cyan">TARGET: 60%</span>
+            </div>
+            <div class="mix-card-target-val" id="stat-card-mounted-val">0%</div>
+            <div style="font-size: 11px; color: var(--text-secondary);" id="stat-card-mounted-sub">0 of 0 samples</div>
+            <div class="dist-bar-bg"><div id="stat-card-mounted-bar" class="dist-bar-fill" style="width: 0%; background: var(--accent-cyan);"></div></div>
+          </div>
+
+          <!-- Bare Card -->
+          <div class="mix-progress-card" style="border-top: 3px solid var(--accent-amber);">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="metric-label" style="color: var(--accent-amber);">Bare Hardware</span>
+              <span class="badge badge-amber">TARGET: 30%</span>
+            </div>
+            <div class="mix-card-target-val" id="stat-card-bare-val">0%</div>
+            <div style="font-size: 11px; color: var(--text-secondary);" id="stat-card-bare-sub">0 of 0 samples</div>
+            <div class="dist-bar-bg"><div id="stat-card-bare-bar" class="dist-bar-fill" style="width: 0%; background: var(--accent-amber);"></div></div>
+          </div>
+
+          <!-- Retail Box Card -->
+          <div class="mix-progress-card" style="border-top: 3px solid var(--accent-emerald);">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="metric-label" style="color: var(--accent-emerald);">Retail Box</span>
+              <span class="badge badge-emerald">TARGET: 10%</span>
+            </div>
+            <div class="mix-card-target-val" id="stat-card-box-val">0%</div>
+            <div style="font-size: 11px; color: var(--text-secondary);" id="stat-card-box-sub">0 of 0 samples</div>
+            <div class="dist-bar-bg"><div id="stat-card-box-bar" class="dist-bar-fill" style="width: 0%; background: var(--accent-emerald);"></div></div>
+          </div>
+
+          <!-- Noise Card -->
+          <div class="mix-progress-card" style="border-top: 3px solid var(--accent-rose);">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="metric-label" style="color: var(--accent-rose);">Screenshots & Noise</span>
+              <span class="badge badge-rose">TARGET: 0%</span>
+            </div>
+            <div class="mix-card-target-val" id="stat-card-noise-val">0%</div>
+            <div style="font-size: 11px; color: var(--text-secondary);" id="stat-card-noise-sub">0 noise detected</div>
+            <div class="dist-bar-bg"><div id="stat-card-noise-bar" class="dist-bar-fill" style="width: 0%; background: var(--accent-rose);"></div></div>
+          </div>
+        </div>
+
+        <!-- Scraper Strategy Recommendation Banner -->
+        <div class="recommendation-banner">
+          <div class="recommendation-icon">
+            <i data-lucide="zap" style="width: 20px; height: 20px;"></i>
+          </div>
+          <div>
+            <div style="font-weight: 700; font-family: var(--font-heading); color: var(--text-primary); margin-bottom: 2px;">
+              Autonomous Scraper Recommendation Engine
+            </div>
+            <div id="recommendation-text" style="font-size: 12px; color: var(--text-secondary);">
+              Analyzing dataset distribution balance...
+            </div>
+          </div>
+        </div>
+
+        <!-- Distributions & Provider Cost Estimator Grid -->
+        <div class="analytics-charts-grid">
+          <!-- Primary Piece Breakdown -->
+          <div class="chart-panel">
+            <div class="chart-panel-title">Primary Component Distribution</div>
+            <div id="chart-piece-bars" style="display: flex; flex-direction: column; gap: 8px;">
+              <!-- Dynamic Bars -->
+            </div>
+          </div>
+
+          <!-- Brand Breakdown -->
+          <div class="chart-panel">
+            <div class="chart-panel-title">Top Brands Distribution</div>
+            <div id="chart-brand-bars" style="display: flex; flex-direction: column; gap: 8px;">
+              <!-- Dynamic Bars -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Provider Cost Comparison & Efficiency -->
+        <div class="chart-panel">
+          <div class="chart-panel-title">Multi-Provider Token Efficiency & Cost Estimator</div>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;">
+            
+            <div class="glass-panel" style="padding: 12px; border-left: 3px solid var(--accent-cyan);">
+              <div style="font-weight: 700; color: var(--accent-cyan); font-family: var(--font-heading);">Local Reverse Proxy</div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">gemini-3.8-flash-low (Localhost)</div>
+              <div class="tnum" style="font-size: 18px; font-weight: 700;">$0.00 <span style="font-size: 11px; color: var(--text-dim);">/ 1M tokens</span></div>
+              <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">Avg latency: ~380ms · High Concurrency</div>
+            </div>
+
+            <div class="glass-panel" style="padding: 12px; border-left: 3px solid var(--accent-amber);">
+              <div style="font-weight: 700; color: var(--accent-amber); font-family: var(--font-heading);">DeepSeek API</div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">deepseek-flash (Official API)</div>
+              <div class="tnum" style="font-size: 18px; font-weight: 700;">~$0.14 <span style="font-size: 11px; color: var(--text-dim);">/ 1M tokens</span></div>
+              <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">Avg latency: ~850ms · Fast OCR extraction</div>
+            </div>
+
+            <div class="glass-panel" style="padding: 12px; border-left: 3px solid var(--accent-purple);">
+              <div style="font-weight: 700; color: var(--accent-purple); font-family: var(--font-heading);">Colab / Local vLLM</div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">Qwen/Qwen3.8-27B-FP8</div>
+              <div class="tnum" style="font-size: 18px; font-weight: 700;">$0.00 <span style="font-size: 11px; color: var(--text-dim);">(GPU Instance)</span></div>
+              <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">Avg latency: ~620ms · 100% Offline/Private</div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Live Event Stream Console -->
+        <div class="ws-console-panel">
+          <div class="ws-console-header">
+            <span style="display: flex; align-items: center; gap: 8px; font-weight: 700;">
+              <span class="pulse-dot"></span>
+              Live WebSocket Telemetry Event Stream
+            </span>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-outline" style="padding: 2px 8px; font-size: 10px;" onclick="app.clearLogs()">Clear Console</button>
+            </div>
+          </div>
+          <div class="ws-log-stream" id="ws-logs-container">
+            <!-- Dynamic Realtime Logs -->
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODALS -->
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="sliders" style="width: 16px; height: 16px; color: var(--accent-cyan);"></i>
+          Provider & Classification Engine Configuration
+        </div>
+        <button class="btn-icon" onclick="app.closeSettingsModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        
+        <div class="form-group">
+          <label class="form-label">Provider Preset</label>
+          <select id="cfg-preset-select" class="select-dark" onchange="app.onPresetChange(this.value)">
+            <option value="proxy">Local Reverse Proxy (gemini-3.8-flash-low)</option>
+            <option value="deepseek">DeepSeek API (deepseek-flash)</option>
+            <option value="colab">Colab / vLLM (Qwen3.8-27B-FP8)</option>
+            <option value="custom">Custom Endpoint</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">API Base URL</label>
+          <input type="text" id="cfg-base-url" class="input-dark tnum" placeholder="http://localhost:8080/v1">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Model Name</label>
+          <input type="text" id="cfg-model" class="input-dark tnum" placeholder="gemini-3.8-flash-low">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">API Key (Optional / masked)</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="password" id="cfg-api-key" class="input-dark tnum" placeholder="sk-...">
+            <button class="btn btn-outline" style="padding: 0 10px;" onclick="app.toggleApiKeyMask()">👁</button>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Concurrency (Threads: 1-16)</label>
+            <input type="number" id="cfg-concurrency" class="input-dark tnum" min="1" max="16" value="4">
+          </div>
+          <div class="form-group">
+            <label class="form-label">LLM Max Side (px)</label>
+            <select id="cfg-max-side" class="select-dark tnum">
+              <option value="512">512 px (ultra-fast)</option>
+              <option value="768">768 px</option>
+              <option value="1024" selected>1024 px (recommended)</option>
+              <option value="1536">1536 px</option>
+              <option value="2048">2048 px (highest detail)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Provider Ping Live Test Result -->
+        <div class="glass-panel" style="padding: 10px; display: flex; justify-content: space-between; align-items: center;">
+          <button class="btn btn-outline" style="font-size: 11px;" onclick="app.testPingFromSettings()">
+            ⚡ Ping Endpoint Test
+          </button>
+          <span id="cfg-ping-result" class="badge badge-gray tnum">Ready to test</span>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="app.closeSettingsModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="app.saveSettings()">Save Configuration</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hotkey Customization Modal -->
+  <div class="modal-backdrop" id="modal-hotkeys">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="keyboard" style="width: 16px; height: 16px; color: var(--accent-cyan);"></i>
+          Customizable Keyboard Shortcuts
+        </div>
+        <button class="btn-icon" onclick="app.closeHotkeysModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px;">
+          Click any keycap below and press a new key to rebind. Hotkeys are automatically suspended when typing in text inputs.
+        </div>
+
+        <div class="hotkey-row">
+          <span>Approve Sample</span>
+          <button class="hotkey-cap-btn" id="hk-btn-approve" onclick="app.listenForRebind('approve')">ArrowRight</button>
+        </div>
+
+        <div class="hotkey-row">
+          <span>Discard to Trash</span>
+          <button class="hotkey-cap-btn" id="hk-btn-discard" onclick="app.listenForRebind('discard')">ArrowLeft</button>
+        </div>
+
+        <div class="hotkey-row">
+          <span>Re-Send to LLM</span>
+          <button class="hotkey-cap-btn" id="hk-btn-reclassify" onclick="app.listenForRebind('reclassify')">r</button>
+        </div>
+
+        <div class="hotkey-row">
+          <span>Pause / Resume Worker</span>
+          <button class="hotkey-cap-btn" id="hk-btn-pause" onclick="app.listenForRebind('pause')">Space</button>
+        </div>
+
+        <div class="hotkey-row">
+          <span>Previous Image</span>
+          <button class="hotkey-cap-btn" id="hk-btn-prev" onclick="app.listenForRebind('prev')">ArrowUp</button>
+        </div>
+
+        <div class="hotkey-row">
+          <span>Next Image</span>
+          <button class="hotkey-cap-btn" id="hk-btn-next" onclick="app.listenForRebind('next')">ArrowDown</button>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="app.resetHotkeysDefault()">Reset to Defaults</button>
+        <button class="btn btn-primary" onclick="app.closeHotkeysModal()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- High-Res Lightbox Modal -->
+  <div class="modal-backdrop" id="modal-lightbox">
+    <div class="lightbox-window">
+      <div class="modal-header">
+        <div class="modal-title" id="lightbox-title">High-Resolution Crop Inspection</div>
+        <button class="btn-icon" onclick="app.closeLightbox()">✕</button>
+      </div>
+      <div class="lightbox-img-wrap">
+        <img id="lightbox-img" src="" alt="Zoom Inspection">
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+
+  <script>
+/**
+ * STEELY SCANNER IA - CORE CLIENT ARCHITECTURE
+ * Vanilla ES6+ - Zero build dependencies
+ */
+
+class SteelyApp {
+  constructor() {
+    this.state = {
+      items: [],
+      filteredQueue: [],
+      filteredGallery: [],
+      selectedStem: null,
+      selectedItem: null,
+      activeTab: 'studio',
+      activeLayer: 'all',
+      queueFilterStatus: 'all',
+      queueSearchQuery: '',
+      galleryFilter: {
+        search: '',
+        piece: 'all',
+        content: 'all',
+        view: 'all',
+        curation: 'all',
+        mode: 'full'
+      },
+      config: {
+        provider: 'proxy',
+        base_url: 'http://localhost:8080/v1',
+        model: 'gemini-3.8-flash-low',
+        api_key: '',
+        concurrency: 4,
+        llm_max_side: 1024,
+        hotkeys: {
+          approve: 'ArrowRight',
+          discard: 'ArrowLeft',
+          reclassify: 'r',
+          pause: ' ',
+          prev: 'ArrowUp',
+          next: 'ArrowDown'
+        }
+      },
+      health: {
+        ok: false,
+        latency_ms: 0,
+        model: 'offline'
+      },
+      stats: {
+        total: 0,
+        unclassified: 0,
+        classified: 0,
+        approved: 0,
+        discarded: 0,
+        pending: 0,
+        tokens: { input: 0, output: 0, total: 0 },
+        avg_latency_ms: 0,
+        recent_latencies: [],
+        mix: {
+          mounted_in_pc: { count: 0, pct: 0 },
+          bare_hardware: { count: 0, pct: 0 },
+          retail_box: { count: 0, pct: 0 },
+          screenshot: { count: 0, pct: 0 }
+        },
+        by_piece: {},
+        by_brand: {}
+      },
+      worker: {
+        running: false,
+        paused: false,
+        total: 0,
+        done: 0,
+        current_stem: null
+      },
+      followStream: true,
+      wsConnected: false,
+      rebindAction: null,
+      drawing: {
+        active: false,
+        startX: 0,
+        startY: 0,
+        previewBox: null
+      }
+    };
+
+    this.ws = null;
+    this.reconnectTimer = null;
+  }
+
+  // Helper to normalize metadata across parsed_json and metadata formats
+  getItemMeta(item) {
+    if (!item) return {};
+    const meta = item.parsed_json || item.metadata || {};
+    // Ensure bi-directional sync
+    item.metadata = meta;
+    item.parsed_json = meta;
+    return meta;
+  }
+
+  async init() {
+    // 1. Initialize Icons
+    if (window.lucide) {
+      lucide.createIcons();
+    }
+
+    // 2. Load Local Hotkeys if stored
+    const savedHotkeys = localStorage.getItem('steely_hotkeys');
+    if (savedHotkeys) {
+      try {
+        this.state.config.hotkeys = Object.assign(this.state.config.hotkeys, JSON.parse(savedHotkeys));
+      } catch (e) {}
+    }
+
+    // 3. Register global event handlers
+    this.registerKeyboardShortcuts();
+    this.registerDrawingOverlay();
+
+    // 4. Initial fetch config, health, and dataset
+    await this.fetchConfig();
+    await this.fetchHealth();
+    await this.fetchDataset();
+
+    // 5. Connect WebSocket
+    this.connectWebSocket();
+
+    // 6. Start health ping interval
+    setInterval(() => this.fetchHealth(), 12000);
+
+    // 7. Auto-sync bounding box overlay to rendered image on resize
+    window.addEventListener('resize', () => {
+      this.syncOverlayDimensions();
+      this.renderBoundingBoxes();
+    });
+    const mainImg = document.getElementById('main-viewport-img');
+    if (mainImg && window.ResizeObserver) {
+      const ro = new ResizeObserver(() => {
+        this.syncOverlayDimensions();
+        this.renderBoundingBoxes();
+      });
+      ro.observe(mainImg);
+    }
+  }
+
+  /* --------------------------------------------------------
+     API CLIENT METHODS
+     -------------------------------------------------------- */
+
+  async fetchConfig() {
+    try {
+      const res = await fetch('/api/config');
+      if (res.ok) {
+        const data = await res.json();
+        this.state.config = Object.assign(this.state.config, data);
+        if (data.hotkeys) {
+          this.state.config.hotkeys = Object.assign(this.state.config.hotkeys, data.hotkeys);
+        }
+        this.syncConfigUI();
+      }
+    } catch (e) {
+      console.warn('[Config] Using local default config');
+    }
+  }
+
+  async saveConfig(newConfig) {
+    try {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newConfig)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.state.config = Object.assign(this.state.config, newConfig);
+        this.toast('Configuration saved successfully', 'success');
+        this.syncConfigUI();
+        this.fetchHealth();
+      }
+    } catch (e) {
+      this.toast('Failed to save config to server (saved locally)', 'warning');
+    }
+  }
+
+  async fetchHealth() {
+    try {
+      const start = performance.now();
+      const res = await fetch('/api/health');
+      const latency = Math.round(performance.now() - start);
+      if (res.ok) {
+        const data = await res.json();
+        this.state.health = {
+          ok: true,
+          latency_ms: data.latency_ms || latency,
+          model: data.model || this.state.config.model
+        };
+      } else {
+        this.state.health.ok = false;
+      }
+    } catch (e) {
+      this.state.health.ok = false;
+      this.state.health.latency_ms = 0;
+    }
+    this.renderHealthUI();
+  }
+
+  async fetchDataset() {
+    try {
+      const res = await fetch('/api/dataset');
+      if (res.ok) {
+        const data = await res.json();
+        this.state.items = data.items || [];
+        if (data.stats) this.state.stats = data.stats;
+        if (data.worker) this.state.worker = data.worker;
+      } else {
+        throw new Error('API unavailable');
+      }
+    } catch (e) {
+      console.warn('[Dataset] API unavailable, loading initial catalog samples');
+      this.loadSampleFallbackData();
+    }
+
+    this.recalculateStatsIfMissing();
+    this.filterQueue();
+    this.filterGallery();
+    this.renderTelemetry();
+    this.renderWorkerState();
+
+    // Default select first item if none selected
+    if (!this.state.selectedStem && this.state.items.length > 0) {
+      this.selectItem(this.state.items[0].stem);
+    }
+  }
+
+  async startBatch() {
+    const onlyUnclassified = document.getElementById('chk-only-unclassified').checked;
+    try {
+      const res = await fetch('/api/run/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          force_reprocess: !onlyUnclassified,
+          only_unclassified: onlyUnclassified,
+          limit: 0
+        })
+      });
+      if (res.ok) {
+        this.toast('Batch classification worker started', 'success');
+        this.state.worker.running = true;
+        this.state.worker.paused = false;
+        this.renderWorkerState();
+      }
+    } catch (e) {
+      this.toast('Error starting batch worker', 'error');
+    }
+  }
+
+  async pauseBatch() {
+    try {
+      const res = await fetch('/api/run/pause', { method: 'POST' });
+      if (res.ok) {
+        this.state.worker.paused = !this.state.worker.paused;
+        this.toast(this.state.worker.paused ? 'Batch worker paused' : 'Batch worker resumed', 'warning');
+        this.renderWorkerState();
+      }
+    } catch (e) {
+      this.toast('Pause worker failed', 'error');
+    }
+  }
+
+  async stopBatch() {
+    try {
+      const res = await fetch('/api/run/stop', { method: 'POST' });
+      if (res.ok) {
+        this.state.worker.running = false;
+        this.state.worker.paused = false;
+        this.toast('Batch worker stopped', 'warning');
+        this.renderWorkerState();
+      }
+    } catch (e) {
+      this.toast('Stop worker failed', 'error');
+    }
+  }
+
+  async reclassifyItem(stem) {
+    if (!stem) return;
+    this.triggerLaserScan(true);
+    this.toast('Sending ' + stem.substring(0, 8) + '... to LLM classifier', 'cyan');
+    try {
+      const res = await fetch('/api/reclassify/' + encodeURIComponent(stem), { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.item) {
+          this.updateItemLocally(data.item);
+        }
+        if (data.stats) {
+          this.state.stats = data.stats;
+          this.renderTelemetry();
+        }
+        this.toast('Item ' + stem.substring(0, 8) + ' reclassified!', 'success');
+      } else {
+        this.toast('Reclassify failed', 'error');
+      }
+    } catch (e) {
+      this.toast('Reclassify request error', 'error');
+    } finally {
+      this.triggerLaserScan(false);
+    }
+  }
+
+  async triageItem(stem, action, extraPayload = {}) {
+    if (!stem) return;
+    const payload = Object.assign({ action }, extraPayload);
+    try {
+      const res = await fetch('/api/triage/' + encodeURIComponent(stem), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.item) {
+          this.updateItemLocally(data.item);
+        }
+        if (data.stats) {
+          this.state.stats = data.stats;
+          this.renderTelemetry();
+        }
+      }
+    } catch (e) {
+      // Apply locally if offline
+      const itm = this.state.items.find(i => i.stem === stem);
+      if (itm) {
+        const meta = this.getItemMeta(itm);
+        if (action === 'approve') itm.curation_status = 'approved';
+        else if (action === 'discard') itm.curation_status = 'discarded';
+        else if (action === 'restore') itm.curation_status = 'pending';
+        else if (action === 'update_tags') Object.assign(meta, extraPayload);
+        this.updateItemLocally(itm);
+      }
+    }
+  }
+
+  /* --------------------------------------------------------
+     WEBSOCKET ENGINE
+     -------------------------------------------------------- */
+
+  connectWebSocket() {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = protocol + '//' + location.host + '/ws';
+
+    try {
+      this.ws = new WebSocket(wsUrl);
+
+      this.ws.onopen = () => {
+        this.state.wsConnected = true;
+        this.renderWsBadge();
+        this.addLog('SYS', 'WebSocket connected to live telemetry stream');
+        clearTimeout(this.reconnectTimer);
+      };
+
+      this.ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          this.handleWsMessage(msg);
+        } catch (e) {
+          console.error('WS Parse error', e);
+        }
+      };
+
+      this.ws.onclose = () => {
+        this.state.wsConnected = false;
+        this.renderWsBadge();
+        this.reconnectTimer = setTimeout(() => this.connectWebSocket(), 3000);
+      };
+
+      this.ws.onerror = () => {
+        this.state.wsConnected = false;
+        this.renderWsBadge();
+      };
+    } catch (e) {
+      this.state.wsConnected = false;
+      this.renderWsBadge();
+      this.reconnectTimer = setTimeout(() => this.connectWebSocket(), 5000);
+    }
+  }
+
+  handleWsMessage(msg) {
+    const type = msg.type || '';
+    
+    if (type === 'worker_state') {
+      this.state.worker = Object.assign(this.state.worker, msg);
+      if (msg.stats) this.state.stats = msg.stats;
+      this.renderWorkerState();
+      this.renderTelemetry();
+    } else if (type === 'item_started') {
+      this.addLog('START', 'Started processing: ' + (msg.stem || msg.file));
+      this.state.worker.current_stem = msg.stem;
+      if (msg.worker) this.state.worker = Object.assign(this.state.worker, msg.worker);
+      this.renderWorkerState();
+      if (this.state.followStream && msg.stem) {
+        this.selectItem(msg.stem);
+        this.triggerLaserScan(true);
+      }
+    } else if (type === 'item_completed') {
+      const itemStem = msg.item ? msg.item.stem : msg.stem;
+      const meta = msg.item ? this.getItemMeta(msg.item) : {};
+      const latency = msg.item ? (msg.item.latency_ms || meta.latency_ms || '--') : '--';
+      this.addLog('DONE', 'Completed ' + itemStem + ' in ' + latency + 'ms');
+      if (msg.worker) this.state.worker = Object.assign(this.state.worker, msg.worker);
+      this.renderWorkerState();
+      if (msg.item) {
+        this.updateItemLocally(msg.item);
+        // Display the newly classified item's crops immediately if following stream
+        if (this.state.followStream) {
+          this.selectItem(msg.item.stem);
+          this.triggerLaserScan(false);
+        }
+      }
+      if (msg.stats) {
+        this.state.stats = msg.stats;
+        this.renderTelemetry();
+      }
+    } else if (type === 'item_failed') {
+      this.addLog('FAIL', 'Failed ' + msg.stem + ': ' + (msg.error || 'Unknown error'));
+      if (msg.worker) this.state.worker = Object.assign(this.state.worker, msg.worker);
+      this.renderWorkerState();
+    } else if (type === 'triage_updated') {
+      if (msg.item) this.updateItemLocally(msg.item);
+      if (msg.stats) {
+        this.state.stats = msg.stats;
+        this.renderTelemetry();
+      }
+    }
+  }
+
+  /* --------------------------------------------------------
+     STATE UPDATE & LOCAL CACHE
+     -------------------------------------------------------- */
+
+  updateItemLocally(updatedItem) {
+    this.getItemMeta(updatedItem);
+    const idx = this.state.items.findIndex(i => i.stem === updatedItem.stem);
+    if (idx >= 0) {
+      this.state.items[idx] = updatedItem;
+    } else {
+      this.state.items.unshift(updatedItem);
+    }
+    this.filterQueue();
+    this.filterGallery();
+
+    if (this.state.selectedStem === updatedItem.stem) {
+      this.state.selectedItem = updatedItem;
+      this.renderSelectedViewport();
+      this.renderInspector();
+    }
+  }
+
+  recalculateStatsIfMissing() {
+    const items = this.state.items;
+    if (!items.length) return;
+
+    let inTok = 0, outTok = 0, latSum = 0, latCount = 0;
+    let mounted = 0, bare = 0, box = 0, noise = 0;
+    const pieceMap = {}, brandMap = {};
+
+    items.forEach(itm => {
+      const meta = this.getItemMeta(itm);
+      const itIn = itm.input_tokens || meta.prompt_tokens || 0;
+      const itOut = itm.output_tokens || meta.completion_tokens || 0;
+      const itLat = itm.latency_ms || meta.latency_ms || 0;
+
+      if (itIn) inTok += itIn;
+      if (itOut) outTok += itOut;
+      if (itLat) {
+        latSum += itLat;
+        latCount++;
+      }
+
+      const ct = meta.content_type;
+      if (ct === 'mounted_in_pc') mounted++;
+      else if (ct === 'bare_hardware') bare++;
+      else if (ct === 'retail_box') box++;
+      else if (ct === 'screenshot') noise++;
+
+      const p = meta.primary_piece || 'other';
+      pieceMap[p] = (pieceMap[p] || 0) + 1;
+
+      const b = meta.brand || 'Other';
+      brandMap[b] = (brandMap[b] || 0) + 1;
+    });
+
+    const total = items.length;
+    this.state.stats.total = total;
+    this.state.stats.tokens = { input: inTok, output: outTok, total: inTok + outTok };
+    this.state.stats.avg_latency_ms = latCount ? Math.round(latSum / latCount) : 412;
+    this.state.stats.mix = {
+      mounted_in_pc: { count: mounted, pct: total ? Math.round((mounted / total) * 100) : 0 },
+      bare_hardware: { count: bare, pct: total ? Math.round((bare / total) * 100) : 0 },
+      retail_box: { count: box, pct: total ? Math.round((box / total) * 100) : 0 },
+      screenshot: { count: noise, pct: total ? Math.round((noise / total) * 100) : 0 }
+    };
+    this.state.stats.by_piece = pieceMap;
+    this.state.stats.by_brand = brandMap;
+  }
+
+  /* --------------------------------------------------------
+     UI RENDERING ENGINES
+     -------------------------------------------------------- */
+
+  renderWsBadge() {
+    const dot = document.getElementById('ws-dot');
+    const text = document.getElementById('ws-text');
+    if (this.state.wsConnected) {
+      dot.className = 'pulse-dot';
+      text.innerText = 'WS CONNECTED';
+    } else {
+      dot.className = 'pulse-dot disconnected';
+      text.innerText = 'WS RECONNECTING';
+    }
+  }
+
+  renderHealthUI() {
+    const latEl = document.getElementById('health-latency');
+    const modelEl = document.getElementById('health-model');
+    if (this.state.health.ok) {
+      latEl.innerText = this.state.health.latency_ms + ' ms';
+      latEl.style.color = 'var(--accent-emerald)';
+      modelEl.innerText = '[' + (this.state.health.model || this.state.config.model) + ']';
+    } else {
+      latEl.innerText = '-- ms';
+      latEl.style.color = 'var(--accent-rose)';
+      modelEl.innerText = '[offline]';
+    }
+  }
+
+  renderTelemetry() {
+    const stats = this.state.stats;
+    const tokens = stats.tokens || {};
+    const inTok = tokens.input_tokens || tokens.input || 0;
+    const outTok = tokens.output_tokens || tokens.output || 0;
+    const totTok = tokens.total_tokens || tokens.total || (inTok + outTok);
+    const avgTok = tokens.avg_tokens_per_image || stats.avg_tokens_per_image || (stats.classified ? Math.round(totTok / stats.classified) : 0);
+    const avgLat = stats.avg_latency_ms || stats.avg_latency || 0;
+
+    document.getElementById('metric-in-tokens').innerText = inTok.toLocaleString();
+    document.getElementById('metric-out-tokens').innerText = outTok.toLocaleString();
+    document.getElementById('metric-total-tokens').innerText = totTok.toLocaleString();
+    const avgTokEl = document.getElementById('metric-avg-tokens');
+    if (avgTokEl) avgTokEl.innerText = avgTok.toLocaleString();
+    document.getElementById('metric-avg-latency').innerText = avgLat + ' ms';
+
+    // 60/30/10 Target Mix Bars
+    const mix = stats.mix || {};
+    const mPct = mix.mounted_in_pc?.pct || 0;
+    const bPct = mix.bare_hardware?.pct || 0;
+    const xPct = mix.retail_box?.pct || 0;
+    const nPct = mix.screenshot?.pct || 0;
+
+    document.getElementById('mix-pct-mounted').innerText = mPct + '%';
+    document.getElementById('mix-pct-bare').innerText = bPct + '%';
+    document.getElementById('mix-pct-box').innerText = xPct + '%';
+
+    document.getElementById('mix-seg-mounted').style.width = mPct + '%';
+    document.getElementById('mix-seg-bare').style.width = bPct + '%';
+    document.getElementById('mix-seg-box').style.width = xPct + '%';
+    document.getElementById('mix-seg-noise').style.width = nPct + '%';
+
+    const noiseBadge = document.getElementById('mix-badge-noise');
+    if (nPct > 0) {
+      noiseBadge.style.display = 'inline-flex';
+      document.getElementById('mix-pct-noise').innerText = nPct + '%';
+    } else {
+      noiseBadge.style.display = 'none';
+    }
+
+    // Tab 3 Cards
+    document.getElementById('stat-card-mounted-val').innerText = mPct + '%';
+    document.getElementById('stat-card-mounted-sub').innerText = (mix.mounted_in_pc?.count || 0) + ' samples';
+    document.getElementById('stat-card-mounted-bar').style.width = mPct + '%';
+
+    document.getElementById('stat-card-bare-val').innerText = bPct + '%';
+    document.getElementById('stat-card-bare-sub').innerText = (mix.bare_hardware?.count || 0) + ' samples';
+    document.getElementById('stat-card-bare-bar').style.width = bPct + '%';
+
+    document.getElementById('stat-card-box-val').innerText = xPct + '%';
+    document.getElementById('stat-card-box-sub').innerText = (mix.retail_box?.count || 0) + ' samples';
+    document.getElementById('stat-card-box-bar').style.width = xPct + '%';
+
+    document.getElementById('stat-card-noise-val').innerText = nPct + '%';
+    document.getElementById('stat-card-noise-sub').innerText = (mix.screenshot?.count || 0) + ' noise detected';
+    document.getElementById('stat-card-noise-bar').style.width = nPct + '%';
+
+    // Sparkline
+    this.renderSparkline(stats.recent_latencies || [380, 420, 510, 390, 410, 450, 390, 380, 400, 420]);
+
+    // Recommendation Banner
+    this.renderRecommendations(mPct, bPct, xPct, nPct);
+
+    // Distributions in Tab 3
+    this.renderDistributionBars();
+
+    // Populate Run Filter Dropdown
+    this.populateRunFilter(stats.distinct_runs);
+  }
+
+  renderSparkline(latencies) {
+    if (!latencies || latencies.length < 2) return;
+    const min = Math.min(...latencies);
+    const max = Math.max(...latencies) || 1;
+    const range = (max - min) || 1;
+    const w = 100, h = 24;
+    const pts = latencies.map((val, idx) => {
+      const x = Math.round((idx / (latencies.length - 1)) * w);
+      const y = Math.round(h - 4 - ((val - min) / range) * (h - 8));
+      return x + ',' + y;
+    });
+    const pathEl = document.getElementById('sparkline-path');
+    if (pathEl) {
+      pathEl.setAttribute('d', 'M ' + pts.join(' L '));
+    }
+  }
+
+  renderRecommendations(mPct, bPct, xPct, nPct) {
+    const banner = document.getElementById('recommendation-text');
+    if (!banner) return;
+    let recs = [];
+    if (mPct < 60) recs.push('Scrape +' + (60 - mPct) + '% Mounted in PC (cables, interior)');
+    if (bPct < 30) recs.push('Scrape +' + (30 - bPct) + '% Bare Hardware (tabletop PCBs)');
+    if (xPct < 10) recs.push('Scrape +' + (10 - xPct) + '% Retail Boxes (packaging barcodes)');
+    if (nPct > 0) recs.push('Auto-prune ' + nPct + '% Screenshots & noise');
+
+    if (recs.length === 0) {
+      banner.innerHTML = '<span style="color: var(--accent-emerald); font-weight: 600;">✓ Optimal Balance Achieved!</span> Dataset adheres cleanly to the 60/30/10 training curriculum.';
+    } else {
+      banner.innerHTML = '<b>Action Required:</b> ' + recs.join(' · ') + ' to achieve target training mix.';
+    }
+  }
+
+  renderDistributionBars() {
+    // Piece Bars
+    const pieceCont = document.getElementById('chart-piece-bars');
+    if (pieceCont) {
+      const byPiece = this.state.stats.by_piece || {};
+      const total = this.state.stats.total || 1;
+      pieceCont.innerHTML = Object.entries(byPiece).map(([piece, count]) => {
+        const pct = Math.round((count / total) * 100);
+        return '<div class="dist-bar-row">' +
+          '<div class="dist-bar-meta"><span style="text-transform: uppercase;">' + piece + '</span>' +
+          '<span class="tnum">' + count + ' (' + pct + '%)</span></div>' +
+          '<div class="dist-bar-bg"><div class="dist-bar-fill" style="width: ' + pct + '%;"></div></div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // Brand Bars
+    const brandCont = document.getElementById('chart-brand-bars');
+    if (brandCont) {
+      const byBrand = this.state.stats.by_brand || {};
+      const total = this.state.stats.total || 1;
+      brandCont.innerHTML = Object.entries(byBrand).slice(0, 6).map(([brand, count]) => {
+        const pct = Math.round((count / total) * 100);
+        return '<div class="dist-bar-row">' +
+          '<div class="dist-bar-meta"><span>' + brand + '</span>' +
+          '<span class="tnum">' + count + ' (' + pct + '%)</span></div>' +
+          '<div class="dist-bar-bg"><div class="dist-bar-fill" style="width: ' + pct + '%; background: var(--accent-amber);"></div></div>' +
+        '</div>';
+      }).join('');
+    }
+  }
+
+  renderWorkerState() {
+    const w = this.state.worker;
+    const badge = document.getElementById('worker-badge');
+    const btnStart = document.getElementById('btn-batch-start');
+    const btnPause = document.getElementById('btn-batch-pause');
+
+    if (w.running) {
+      if (w.paused) {
+        badge.className = 'worker-status-badge paused';
+        badge.innerText = 'PAUSED';
+        btnPause.innerHTML = '<i data-lucide="play" style="width: 14px; height: 14px;"></i>';
+      } else {
+        badge.className = 'worker-status-badge running';
+        badge.innerText = 'PROCESSING';
+        btnPause.innerHTML = '<i data-lucide="pause" style="width: 14px; height: 14px;"></i>';
+      }
+      btnStart.disabled = true;
+      btnStart.style.opacity = '0.5';
+    } else {
+      badge.className = 'worker-status-badge stopped';
+      badge.innerText = 'IDLE';
+      btnStart.disabled = false;
+      btnStart.style.opacity = '1';
+      btnPause.innerHTML = '<i data-lucide="pause" style="width: 14px; height: 14px;"></i>';
+    }
+
+    document.getElementById('batch-done-count').innerText = w.done || 0;
+    document.getElementById('batch-total-count').innerText = w.total || this.state.items.length;
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  /* --------------------------------------------------------
+     QUEUE RAIL & STUDIO VIEWPORT
+     -------------------------------------------------------- */
+
+  onQueueSearch(val) {
+    this.state.queueSearchQuery = (val || '').toLowerCase();
+    this.filterQueue();
+  }
+
+  setQueueStatusFilter(status) {
+    this.state.queueFilterStatus = status;
+    document.querySelectorAll('.queue-filters-row .filter-chip').forEach(c => {
+      c.classList.toggle('active', c.getAttribute('data-status') === status);
+    });
+    this.filterQueue();
+  }
+
+  setQueueRunFilter(runId) {
+    this.state.queueRunFilter = runId;
+    this.filterQueue();
+  }
+
+  populateRunFilter(distinctRuns) {
+    const sel = document.getElementById('queue-run-filter');
+    if (!sel) return;
+    const current = sel.value;
+    const runs = distinctRuns || [];
+    const newOpts = ['all', ...runs];
+    const currentOpts = Array.from(sel.options).map(o => o.value);
+    if (JSON.stringify(currentOpts) === JSON.stringify(newOpts)) return;
+
+    sel.innerHTML = '<option value="all">All Harvest Runs</option>' + runs.map(r => {
+      let label = r;
+      if (r === 'run_strata') label = 'run_strata (Qwen 3.8 Flash-Next - Today)';
+      else if (r === 'run_1_gemini') label = 'run_1_gemini (Legacy Gemini Baseline)';
+      else label = r.replace(/^run_/i, '#') + ' (' + r + ')';
+      return `<option value="${r}">${label}</option>`;
+    }).join('');
+
+    if (newOpts.includes(current)) {
+      sel.value = current;
+    }
+  }
+
+  toggleFollowStream(checked) {
+    this.state.followStream = checked;
+  }
+
+  filterQueue() {
+    const q = this.state.queueSearchQuery;
+    const statusFilter = this.state.queueFilterStatus;
+    const runFilter = (this.state.queueRunFilter || 'all').toLowerCase();
+
+    this.state.filteredQueue = this.state.items.filter(item => {
+      const meta = this.getItemMeta(item);
+      const stem = (item.stem || item.file || '').toLowerCase();
+      const brand = (meta.brand || '').toLowerCase();
+      const model = (meta.model || '').toLowerCase();
+      const curStatus = item.curation_status || 'pending';
+
+      if (runFilter !== 'all') {
+        const itemRun = (item.run_id || '').toLowerCase();
+        if (itemRun !== runFilter && !itemRun.includes(runFilter)) return false;
+      }
+
+      if (statusFilter !== 'all') {
+        if (statusFilter === 'unclassified' && item.status !== 'unclassified') return false;
+        if (statusFilter === 'approved' && curStatus !== 'approved') return false;
+        if (statusFilter === 'discarded' && curStatus !== 'discarded') return false;
+        if (statusFilter === 'pending' && (curStatus !== 'pending' || item.status === 'unclassified')) return false;
+      }
+
+      if (q) {
+        const match = stem.includes(q) || brand.includes(q) || model.includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+
+    document.getElementById('queue-count-readout').innerText = this.state.filteredQueue.length + ' items';
+    this.renderQueueList();
+  }
+
+  renderQueueList() {
+    const container = document.getElementById('queue-items-container');
+    if (!container) return;
+
+    container.innerHTML = this.state.filteredQueue.map(item => {
+      const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+      const meta = this.getItemMeta(item);
+      const isSelected = stem === this.state.selectedStem;
+      const isProcessing = stem === this.state.worker.current_stem;
+      const isReject = meta.scene_type === 'screenshot_reject' || meta.content_type === 'screenshot' || meta.is_valid_hardware_photo === false;
+      
+      let dotClass = 'dot-pending';
+      if (item.curation_status === 'approved') dotClass = 'dot-approved';
+      else if (item.curation_status === 'discarded') dotClass = 'dot-discarded';
+      else if (isReject) dotClass = 'dot-discarded';
+      else if (item.status === 'unclassified') dotClass = 'dot-unclassified';
+      if (isProcessing) dotClass = 'dot-processing';
+
+      const pieceBadge = isReject ? 'REJECT' : (meta.primary_piece || 'OTHER').toUpperCase();
+      const pieceBadgeClass = isReject ? 'badge badge-rose' : 'badge badge-cyan';
+      const thumbUrl = item.thumb_url || item.image_url || ('/api/image/' + stem);
+      const totalTok = item.total_tokens || meta.total_tokens;
+      const latMs = item.latency_ms || meta.latency_ms;
+      const tokenText = totalTok ? totalTok + ' tok' : (latMs ? latMs + ' ms' : '');
+      const runTag = item.run_id ? '<span class="badge" style="background: rgba(168, 85, 247, 0.15); color: #c084fc; font-size: 8.5px; padding: 1px 4px; border: 1px solid rgba(168,85,247,0.3);">' + item.run_id.replace(/^run_/i, '#') + '</span>' : '';
+
+      const modelLabel = (meta.brand || meta.model)
+        ? ((meta.brand || 'Generic') + ' ' + (meta.model || ''))
+        : (isReject ? 'Non-Hardware / Ad Banner' : (item.status === 'unclassified' ? 'Unclassified Item' : 'Generic'));
+
+      return '<div class="queue-card ' + (isSelected ? 'active' : '') + ' ' + (isProcessing ? 'is-processing' : '') + '" ' +
+             'id="q-card-' + stem + '" onclick="app.selectItem(\'' + stem + '\')">' +
+          '<img class="queue-thumb" src="' + thumbUrl + '" onerror="this.src=\'data:image/svg+xml;utf8,<svg xmlns=\\\'http://www.w3.org/2000/svg\\\' width=\\\'54\\\' height=\\\'54\\\' fill=\\\'%231C2230\\\'><text x=\\\'50%\\\' y=\\\'50%\\\' fill=\\\'%2364748B\\\' font-size=\\\'10\\\' text-anchor=\\\'middle\\\' dy=\\\'.3em\\\'>IMG</text></svg>\'">' +
+          '<div class="queue-info">' +
+            '<div class="queue-title-row">' +
+              '<span class="queue-stem" title="' + stem + '">' + stem.substring(0, 12) + '...</span>' +
+              '<span class="queue-status-dot ' + dotClass + '"></span>' +
+            '</div>' +
+            '<div class="queue-model-label">' + modelLabel + '</div>' +
+            '<div class="queue-meta-row">' +
+              '<span class="' + pieceBadgeClass + '" style="font-size: 9px; padding: 1px 4px;">' + pieceBadge + '</span>' +
+              runTag +
+              '<span style="color: var(--text-dim);" class="tnum">' + tokenText + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  selectItem(stem) {
+    if (!stem) return;
+    this.state.selectedStem = stem;
+    const itm = this.state.items.find(i => i.stem === stem);
+    this.state.selectedItem = itm || null;
+
+    // Highlight active card and auto-scroll if visible
+    document.querySelectorAll('.queue-card').forEach(c => c.classList.remove('active'));
+    const activeCard = document.getElementById('q-card-' + stem);
+    if (activeCard) {
+      activeCard.classList.add('active');
+      activeCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    this.renderSelectedViewport();
+    this.renderInspector();
+  }
+
+  renderSelectedViewport() {
+    const item = this.state.selectedItem;
+    if (!item) return;
+
+    const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+    const meta = this.getItemMeta(item);
+
+    document.getElementById('view-stem-title').innerText = item.file || (stem + '.webp');
+    const width = item.width || item.orig_width || 1280;
+    const height = item.height || item.orig_height || 720;
+    document.getElementById('view-res-badge').innerText = width + ' x ' + height + ' px';
+
+    const statusBadge = document.getElementById('view-status-badge');
+    const cur = item.curation_status || 'pending';
+    const isReject = meta.scene_type === 'screenshot_reject' || meta.content_type === 'screenshot' || meta.is_valid_hardware_photo === false;
+    if (cur === 'approved') {
+      statusBadge.className = 'badge badge-emerald';
+      statusBadge.innerText = 'APPROVED';
+    } else if (cur === 'discarded') {
+      statusBadge.className = 'badge badge-rose';
+      statusBadge.innerText = 'DISCARDED';
+    } else if (isReject) {
+      statusBadge.className = 'badge badge-rose';
+      statusBadge.innerText = 'AI REJECT (SCREENSHOT/NOISE)';
+    } else if (item.status === 'unclassified') {
+      statusBadge.className = 'badge badge-slate';
+      statusBadge.innerText = 'UNCLASSIFIED';
+    } else {
+      statusBadge.className = 'badge badge-amber';
+      statusBadge.innerText = 'PENDING REVIEW';
+    }
+
+    // Main image
+    const img = document.getElementById('main-viewport-img');
+    const imgUrl = item.image_url || ('/api/image/' + stem);
+    img.src = imgUrl;
+
+    // Render multi-run comparison dropdown if this item has multiple test runs recorded
+    const runSel = document.getElementById('select-item-run-version');
+    const runWrap = document.getElementById('run-version-selector-wrap');
+    if (runSel && runWrap) {
+      const history = item.run_history || {};
+      const runKeys = Object.keys(history);
+      if (item.run_id && !runKeys.includes(item.run_id)) {
+        runKeys.unshift(item.run_id);
+      }
+      if (runKeys.length > 1) {
+        const activeRun = this.state.selectedRunVersion || item.run_id || runKeys[0];
+        runSel.innerHTML = runKeys.map(rk => {
+          const entry = history[rk] || {};
+          const label = rk === item.run_id ? `${rk} (Active)` : rk;
+          return `<option value="${rk}">${label}</option>`;
+        }).join('');
+        runSel.value = activeRun;
+        runWrap.style.display = 'inline-flex';
+      } else {
+        runWrap.style.display = 'none';
+      }
+    }
+
+    // Render Bounding Boxes
+    this.renderBoundingBoxes();
+  }
+
+  switchItemRunVersion(runId) {
+    const item = this.state.selectedItem;
+    if (!item) return;
+    this.state.selectedRunVersion = runId;
+    const history = item.run_history || {};
+    if (history[runId]) {
+      const hist = history[runId];
+      if (hist.parsed_json) {
+        item.parsed_json = hist.parsed_json;
+        item.metadata = hist.parsed_json;
+      }
+      if (hist.latency_ms) item.latency_ms = hist.latency_ms;
+      if (hist.model) item.model = hist.model;
+      if (hist.provider) item.provider = hist.provider;
+      if (hist.crops) item.crops = hist.crops;
+    }
+    this.renderSelectedViewport();
+    this.renderInspector();
+    this.toast(`Viewing run: ${runId}`, 'cyan');
+  }
+
+  getRenderedImageRect(img) {
+    if (!img) return null;
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    const cw = img.clientWidth;
+    const ch = img.clientHeight;
+    if (!nw || !nh || !cw || !ch) return { left: 0, top: 0, width: cw, height: ch };
+
+    const imageAspect = nw / nh;
+    const clientAspect = cw / ch;
+
+    let renderW, renderH, left, top;
+    if (clientAspect > imageAspect) {
+      // Element is wider than image: vertical letterbox bars on left & right
+      renderH = ch;
+      renderW = ch * imageAspect;
+      left = (cw - renderW) / 2;
+      top = 0;
+    } else {
+      // Element is taller than image: horizontal letterbox bars on top & bottom
+      renderW = cw;
+      renderH = cw / imageAspect;
+      left = 0;
+      top = (ch - renderH) / 2;
+    }
+
+    return {
+      left: Math.round(left),
+      top: Math.round(top),
+      width: Math.round(renderW),
+      height: Math.round(renderH)
+    };
+  }
+
+  syncOverlayDimensions() {
+    const img = document.getElementById('main-viewport-img');
+    const overlay = document.getElementById('bbox-overlay');
+    const wrapper = document.getElementById('image-canvas-wrapper');
+    if (!img || !overlay) return;
+
+    if (wrapper) {
+      wrapper.style.width = '';
+      wrapper.style.height = '';
+    }
+
+    const r = this.getRenderedImageRect(img);
+    if (r && r.width > 0 && r.height > 0) {
+      overlay.style.position = 'absolute';
+      overlay.style.left = r.left + 'px';
+      overlay.style.top = r.top + 'px';
+      overlay.style.width = r.width + 'px';
+      overlay.style.height = r.height + 'px';
+    }
+  }
+
+  onMainImageLoaded() {
+    this.syncOverlayDimensions();
+    this.renderBoundingBoxes();
+  }
+
+  setActiveLayer(layer) {
+    this.state.activeLayer = layer;
+    document.querySelectorAll('.viewport-layer-selector .layer-btn').forEach(btn => btn.classList.remove('active'));
+    const targetBtn = document.getElementById(
+      layer === 'all' ? 'layer-btn-all' :
+      layer === 'component_crop' ? 'layer-btn-comp' :
+      layer === 'case_crop' ? 'layer-btn-case' :
+      layer === 'gpu_crop' ? 'layer-btn-gpu' :
+      layer === 'cooler_crop' ? 'layer-btn-cooler' :
+      layer === 'fans_crop' ? 'layer-btn-fans' :
+      layer === 'sticker_crop' ? 'layer-btn-stick' :
+      layer === 'socket_crop' ? 'layer-btn-sock' :
+      layer === 'ram_bank_crop' ? 'layer-btn-ram' :
+      layer === 'cmos_battery_crop' ? 'layer-btn-cmos' :
+      layer === 'io_shield_crop' ? 'layer-btn-ioshield' :
+      layer === 'pcie_x16_crop' ? 'layer-btn-pcie' :
+      layer === 'atx_24pin_crop' ? 'layer-btn-atx24' :
+      layer === 'm2_slot_crop' ? 'layer-btn-m2' : 'layer-btn-all'
+    );
+    if (targetBtn) targetBtn.classList.add('active');
+    this.renderBoundingBoxes();
+  }
+
+  renderBoundingBoxes() {
+    this.syncOverlayDimensions();
+    const overlay = document.getElementById('bbox-overlay');
+    if (!overlay) return;
+    overlay.innerHTML = '';
+
+    const item = this.state.selectedItem;
+    if (!item) return;
+
+    const meta = this.getItemMeta(item);
+    const boxes = meta.bounding_boxes || item.bounding_boxes || {};
+    const activeLayer = this.state.activeLayer;
+    const drawnBoxes = new Set();
+
+    const drawBox = (boxCoords, layerKey, label, cssClass) => {
+      if (!boxCoords || boxCoords.length !== 4) return;
+      const [ymin, xmin, ymax, xmax] = boxCoords;
+      if (ymax <= ymin || xmax <= xmin || (ymin === 0 && ymax === 0 && xmin === 0 && xmax === 0)) return;
+
+      const key = `${Math.round(ymin / 20)},${Math.round(xmin / 20)},${Math.round(ymax / 20)},${Math.round(xmax / 20)}`;
+      if (drawnBoxes.has(key)) return;
+      drawnBoxes.add(key);
+
+      const top = ymin / 10;
+      const left = xmin / 10;
+      const width = (xmax - xmin) / 10;
+      const height = (ymax - ymin) / 10;
+
+      const boxEl = document.createElement('div');
+      boxEl.className = 'bbox-box ' + cssClass;
+      boxEl.style.top = top + '%';
+      boxEl.style.left = left + '%';
+      boxEl.style.width = width + '%';
+      boxEl.style.height = height + '%';
+
+      boxEl.innerHTML = '<div class="hud-bracket hud-tl"></div>' +
+        '<div class="hud-bracket hud-tr"></div>' +
+        '<div class="hud-bracket hud-bl"></div>' +
+        '<div class="hud-bracket hud-br"></div>' +
+        '<div class="bbox-tag">' + label + ' [' + ymin + ',' + xmin + ',' + ymax + ',' + xmax + ']</div>';
+      overlay.appendChild(boxEl);
+    };
+
+    if (activeLayer === 'all' || activeLayer === 'component_crop') {
+      drawBox(boxes.component_crop, 'component_crop', 'COMPONENT', 'comp-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'case_crop') {
+      drawBox(boxes.case_crop, 'case_crop', 'CASE', 'case-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'gpu_crop') {
+      drawBox(boxes.gpu_crop, 'gpu_crop', 'GPU', 'gpu-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'cooler_crop') {
+      drawBox(boxes.cooler_crop, 'cooler_crop', 'COOLER', 'cooler-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'fans_crop') {
+      if (boxes.fans_crop) drawBox(boxes.fans_crop, 'fans_crop', 'FANS', 'fans-box');
+      // Render all individual fans from hardware_landmarks.case_fans
+      const hwFans = (meta.hardware_landmarks && meta.hardware_landmarks.case_fans) || [];
+      hwFans.forEach((fb, idx) => {
+        drawBox(fb, 'fan_hw_' + idx, `FAN #${idx+1}`, 'fans-box');
+      });
+    }
+    if (activeLayer === 'all' || activeLayer === 'io_shield_crop') {
+      drawBox(boxes.io_shield_crop, 'io_shield_crop', 'I/O SHIELD', 'ioshield-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'pcie_x16_crop') {
+      if (boxes.pcie_x16_crop) drawBox(boxes.pcie_x16_crop, 'pcie_x16_crop', 'PCIE X16', 'pcie-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'atx_24pin_crop') {
+      if (boxes.atx_24pin_crop) drawBox(boxes.atx_24pin_crop, 'atx_24pin_crop', '24-PIN ATX', 'atx24-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'm2_slot_crop') {
+      if (boxes.m2_slot_crop) drawBox(boxes.m2_slot_crop, 'm2_slot_crop', 'M.2 NVME', 'm2-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'socket_crop') {
+      drawBox(boxes.socket_crop, 'socket_crop', 'SOCKET', 'sock-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'ram_bank_crop') {
+      if (boxes.ram_bank_crop) drawBox(boxes.ram_bank_crop, 'ram_bank_crop', 'RAM BANK', 'ram-right-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'ram_bank_left_crop') {
+      if (boxes.ram_bank_left_crop) drawBox(boxes.ram_bank_left_crop, 'ram_bank_left_crop', 'RAM LEFT', 'ram-left-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'ram_bank_right_crop') {
+      if (boxes.ram_bank_right_crop) drawBox(boxes.ram_bank_right_crop, 'ram_bank_right_crop', 'RAM RIGHT', 'ram-right-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'cmos_battery_crop') {
+      if (boxes.cmos_battery_crop) drawBox(boxes.cmos_battery_crop, 'cmos_battery_crop', 'CMOS', 'stick-box');
+    }
+    if (activeLayer === 'all' || activeLayer === 'sticker_crop') {
+      drawBox(boxes.sticker_crop, 'sticker_crop', 'STICKER / OCR', 'stick-box');
+    }
+
+    // Also render all matching detected items from detected_components (supports multiple fans, cpus, gpus)
+    if (Array.isArray(meta.detected_components)) {
+      meta.detected_components.forEach((c, idx) => {
+        if (!c || !c.box) return;
+        const p = (c.piece || '').toLowerCase();
+        let cls = 'comp-box';
+        let lbl = p.toUpperCase();
+        let targetLayer = null;
+
+        if (p.includes('case')) { cls = 'case-box'; lbl = 'CASE'; targetLayer = 'case_crop'; }
+        else if (p.includes('gpu')) { cls = 'gpu-box'; lbl = 'GPU'; targetLayer = 'gpu_crop'; }
+        else if (p.includes('cooler')) { cls = 'cooler-box'; lbl = 'COOLER'; targetLayer = 'cooler_crop'; }
+        else if (p.includes('fan')) { cls = 'fans-box'; lbl = `FAN #${idx+1}`; targetLayer = 'fans_crop'; }
+        else if (p.includes('io_shield') || p.includes('io shield')) { cls = 'ioshield-box'; lbl = 'I/O SHIELD'; targetLayer = 'io_shield_crop'; }
+        else if (p.includes('pcie')) { cls = 'pcie-box'; lbl = 'PCIE X16'; targetLayer = 'pcie_x16_crop'; }
+        else if (p.includes('24pin') || p.includes('24-pin') || p.includes('atx')) { cls = 'atx24-box'; lbl = '24-PIN'; targetLayer = 'atx_24pin_crop'; }
+        else if (p.includes('m2') || p.includes('m.2') || p.includes('nvme')) { cls = 'm2-box'; lbl = 'M.2'; targetLayer = 'm2_slot_crop'; }
+        else if (p.includes('socket')) { cls = 'sock-box'; lbl = 'SOCKET'; targetLayer = 'socket_crop'; }
+        else if (p.includes('ram')) { cls = 'ram-right-box'; lbl = 'RAM'; targetLayer = 'ram_bank_crop'; }
+        else if (p.includes('cmos')) { cls = 'stick-box'; lbl = 'CMOS'; targetLayer = 'cmos_battery_crop'; }
+        else if (p.includes('cpu')) { cls = 'sock-box'; lbl = 'CPU'; targetLayer = 'component_crop'; }
+
+        // Render if "all" layer is active OR if the specific layer filter is active!
+        if (activeLayer === 'all' || activeLayer === targetLayer || (activeLayer === 'component_crop' && targetLayer)) {
+          drawBox(c.box, 'comp_' + idx, lbl, cls);
+        }
+      });
+    }
+  }
+
+  triggerLaserScan(enable) {
+    const laser = document.getElementById('laser-scanline');
+    if (laser) {
+      laser.classList.toggle('scanning', !!enable);
+    }
+  }
+
+  /* --------------------------------------------------------
+     INTERACTIVE BOUNDING BOX CANVAS DRAWING
+     -------------------------------------------------------- */
+
+  registerDrawingOverlay() {
+    const overlay = document.getElementById('bbox-overlay');
+    if (!overlay) return;
+
+    overlay.addEventListener('mousemove', (e) => this.onOverlayMouseMove(e));
+    window.addEventListener('mouseup', (e) => this.onOverlayMouseUp(e));
+  }
+
+  onOverlayMouseDown(e) {
+    if (this.state.activeLayer === 'all') return;
+    const overlay = document.getElementById('bbox-overlay');
+    const rect = overlay.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000)));
+    const y = Math.max(0, Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000)));
+
+    this.state.drawing.active = true;
+    this.state.drawing.startX = x;
+    this.state.drawing.startY = y;
+
+    let preview = document.getElementById('drawing-preview-box');
+    if (!preview) {
+      preview = document.createElement('div');
+      preview.id = 'drawing-preview-box';
+      preview.className = 'drawing-box-preview';
+      overlay.appendChild(preview);
+    }
+  }
+
+  onOverlayMouseMove(e) {
+    if (!this.state.drawing.active) return;
+    const overlay = document.getElementById('bbox-overlay');
+    const rect = overlay.getBoundingClientRect();
+    const currX = Math.max(0, Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000)));
+    const currY = Math.max(0, Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000)));
+
+    const xmin = Math.min(this.state.drawing.startX, currX);
+    const xmax = Math.max(this.state.drawing.startX, currX);
+    const ymin = Math.min(this.state.drawing.startY, currY);
+    const ymax = Math.max(this.state.drawing.startY, currY);
+
+    const preview = document.getElementById('drawing-preview-box');
+    if (preview) {
+      preview.style.top = (ymin / 10) + '%';
+      preview.style.left = (xmin / 10) + '%';
+      preview.style.width = ((xmax - xmin) / 10) + '%';
+      preview.style.height = ((ymax - ymin) / 10) + '%';
+    }
+
+    const badge = document.getElementById('coords-live-badge');
+    if (badge) {
+      badge.style.display = 'inline-flex';
+      badge.innerText = '[' + ymin + ', ' + xmin + ', ' + ymax + ', ' + xmax + ']';
+    }
+  }
+
+  onOverlayMouseUp(e) {
+    if (!this.state.drawing.active) return;
+    this.state.drawing.active = false;
+
+    const overlay = document.getElementById('bbox-overlay');
+    const rect = overlay.getBoundingClientRect();
+    const currX = Math.max(0, Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000)));
+    const currY = Math.max(0, Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000)));
+
+    const xmin = Math.min(this.state.drawing.startX, currX);
+    const xmax = Math.max(this.state.drawing.startX, currX);
+    const ymin = Math.min(this.state.drawing.startY, currY);
+    const ymax = Math.max(this.state.drawing.startY, currY);
+
+    const preview = document.getElementById('drawing-preview-box');
+    if (preview) preview.remove();
+
+    // Ensure minimum box size
+    if ((xmax - xmin) > 10 && (ymax - ymin) > 10 && this.state.selectedItem) {
+      const layer = this.state.activeLayer;
+      const meta = this.getItemMeta(this.state.selectedItem);
+      if (!meta.bounding_boxes) {
+        meta.bounding_boxes = {};
+      }
+      meta.bounding_boxes[layer] = [ymin, xmin, ymax, xmax];
+      this.renderBoundingBoxes();
+      this.renderInspector();
+      this.toast('Updated ' + layer + ' coordinates. Click Save & Re-Crop to apply.', 'cyan');
+    }
+  }
+
+  async triggerRecrop() {
+    const item = this.state.selectedItem;
+    if (!item) return;
+    const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+    const meta = this.getItemMeta(item);
+    const boxes = meta.bounding_boxes || {};
+
+    this.toast('Re-slicing full-res crops...', 'cyan');
+    await this.triageItem(stem, 'recrop', { bounding_boxes: boxes });
+
+    // Refresh crop preview images with cache-busting timestamp
+    const ts = Date.now();
+    ['comp', 'stick', 'sock'].forEach(t => {
+      const img = document.getElementById('crop-img-' + t);
+      if (img && img.src) {
+        const base = img.src.split('?')[0];
+        img.src = base + '?t=' + ts;
+      }
+    });
+    this.toast('Crops successfully refreshed at full native resolution!', 'success');
+  }
+
+  /* --------------------------------------------------------
+     RIGHT INSPECTOR & HIGH-DPI CROPS
+     -------------------------------------------------------- */
+
+  renderInspector() {
+    const item = this.state.selectedItem;
+    if (!item) return;
+    const meta = this.getItemMeta(item);
+
+    // Form fields
+    document.getElementById('tag-primary-piece').value = meta.primary_piece || 'gpu';
+    document.getElementById('tag-content-type').value = meta.content_type || 'mounted_in_pc';
+    document.getElementById('tag-brand').value = meta.brand || '';
+    document.getElementById('tag-model').value = meta.model || '';
+    document.getElementById('tag-view-angle').value = meta.view_angle || 'top_pcb';
+
+    // Crop coordinates badges
+    const boxes = meta.bounding_boxes || {};
+    const formatCoords = (c) => c ? ('[' + c.join(', ') + ']') : '[0, 0, 0, 0]';
+    const setCoord = (id, box) => {
+      const el = document.getElementById(id);
+      if (el) el.innerText = formatCoords(box);
+    };
+    setCoord('coords-comp', boxes.component_crop);
+    setCoord('coords-case', boxes.case_crop);
+    setCoord('coords-gpu', boxes.gpu_crop);
+    setCoord('coords-cooler', boxes.cooler_crop);
+    setCoord('coords-fans', boxes.fans_crop);
+    setCoord('coords-ram', boxes.ram_bank_crop || boxes.ram_bank_right_crop);
+    setCoord('coords-sock', boxes.socket_crop);
+    setCoord('coords-cmos', boxes.cmos_battery_crop);
+    setCoord('coords-ioshield', boxes.io_shield_crop);
+    setCoord('coords-pcie', boxes.pcie_x16_crop);
+    setCoord('coords-atx24', boxes.atx_24pin_crop);
+    setCoord('coords-m2', boxes.m2_slot_crop);
+    setCoord('coords-stick', boxes.sticker_crop);
+
+    // Crop images
+    const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+    const crops = item.crops || {};
+    const ts = Date.now();
+
+    this.loadCropImage('comp', crops.component_crop || ('/data/crops/components/' + stem + '_comp.webp?t=' + ts), boxes.component_crop);
+    this.loadCropImage('case', crops.case_crop || ('/data/crops/cases/' + stem + '_case.webp?t=' + ts), boxes.case_crop);
+    this.loadCropImage('gpu', crops.gpu_crop || ('/data/crops/gpus/' + stem + '_gpu.webp?t=' + ts), boxes.gpu_crop);
+    this.loadCropImage('cooler', crops.cooler_crop || ('/data/crops/coolers/' + stem + '_cooler.webp?t=' + ts), boxes.cooler_crop);
+    this.loadCropImage('fans', crops.fans_crop || ('/data/crops/fans/' + stem + '_fans.webp?t=' + ts), boxes.fans_crop);
+    this.loadCropImage('ram', crops.ram_bank_crop || ('/data/crops/ram_banks/' + stem + '_ram.webp?t=' + ts), boxes.ram_bank_crop || boxes.ram_bank_right_crop);
+    this.loadCropImage('sock', crops.socket_crop || ('/data/crops/sockets/' + stem + '_socket.webp?t=' + ts), boxes.socket_crop);
+    this.loadCropImage('cmos', crops.cmos_battery_crop || ('/data/crops/cmos/' + stem + '_cmos.webp?t=' + ts), boxes.cmos_battery_crop);
+    this.loadCropImage('ioshield', crops.io_shield_crop || ('/data/crops/io_shields/' + stem + '_ioshield.webp?t=' + ts), boxes.io_shield_crop);
+    this.loadCropImage('pcie', crops.pcie_x16_crop || ('/data/crops/pcie_slots/' + stem + '_pcie.webp?t=' + ts), boxes.pcie_x16_crop);
+    this.loadCropImage('atx24', crops.atx_24pin_crop || ('/data/crops/atx_24pin/' + stem + '_atx24.webp?t=' + ts), boxes.atx_24pin_crop);
+    this.loadCropImage('m2', crops.m2_slot_crop || ('/data/crops/m2_slots/' + stem + '_m2.webp?t=' + ts), boxes.m2_slot_crop);
+    this.loadCropImage('stick', crops.sticker_crop || ('/data/crops/stickers/' + stem + '_sticker.webp?t=' + ts), boxes.sticker_crop);
+
+    // OCR Text
+    document.getElementById('inspector-ocr-text').innerText = meta.visible_text || 'No silkscreen or sticker text detected';
+
+    // Reasoning & Telemetry
+    const totalTok = item.total_tokens || meta.total_tokens || (item.input_tokens ? item.input_tokens + (item.output_tokens || 0) : 0);
+    const latMs = item.latency_ms || meta.latency_ms || 0;
+    const modelName = item.model || meta.model || this.state.config.model;
+    const reasoningText = item.reasoning_content || meta.reasoning_content || item.content || 'Direct classification mode (no chain-of-thought trace logged).';
+
+    document.getElementById('detail-tokens').innerText = totalTok;
+    document.getElementById('detail-latency').innerText = latMs + ' ms';
+    document.getElementById('detail-model').innerText = modelName;
+    document.getElementById('inspector-reasoning').innerText = reasoningText;
+  }
+
+  loadCropImage(type, url, boxCoords) {
+    const img = document.getElementById('crop-img-' + type);
+    const emptyBadge = document.getElementById('crop-empty-' + type);
+    if (!img || !emptyBadge) return;
+
+    if (!boxCoords || (boxCoords[0] === 0 && boxCoords[2] === 0)) {
+      img.style.display = 'none';
+      emptyBadge.style.display = 'block';
+    } else {
+      img.style.display = 'block';
+      emptyBadge.style.display = 'none';
+      img.src = url;
+    }
+  }
+
+  onCropImageError(imgEl, layerKey) {
+    // Client-side canvas crop fallback from main image
+    const item = this.state.selectedItem;
+    if (!item) return;
+    const meta = this.getItemMeta(item);
+    const boxes = meta.bounding_boxes || {};
+    const box = boxes[layerKey];
+    if (!box || (box[0] === 0 && box[2] === 0)) return;
+
+    const mainImg = document.getElementById('main-viewport-img');
+    if (!mainImg.complete || !mainImg.naturalWidth) return;
+
+    const [ymin, xmin, ymax, xmax] = box;
+    const nw = mainImg.naturalWidth, nh = mainImg.naturalHeight;
+    const sx = (xmin / 1000) * nw;
+    const sy = (ymin / 1000) * nh;
+    const sw = ((xmax - xmin) / 1000) * nw;
+    const sh = ((ymax - ymin) / 1000) * nh;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, sw);
+    canvas.height = Math.max(1, sh);
+    const ctx = canvas.getContext('2d');
+    try {
+      ctx.drawImage(mainImg, sx, sy, sw, sh, 0, 0, sw, sh);
+      imgEl.src = canvas.toDataURL('image/webp');
+    } catch (e) {
+      imgEl.style.display = 'none';
+    }
+  }
+
+  saveTags() {
+    const item = this.state.selectedItem;
+    if (!item) return;
+    const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+
+    const payload = {
+      primary_piece: document.getElementById('tag-primary-piece').value,
+      content_type: document.getElementById('tag-content-type').value,
+      brand: document.getElementById('tag-brand').value.trim(),
+      model: document.getElementById('tag-model').value.trim(),
+      view_angle: document.getElementById('tag-view-angle').value
+    };
+
+    this.triageItem(stem, 'update_tags', payload);
+    this.toast('Classification tags updated', 'success');
+  }
+
+  copyOcrText() {
+    const text = document.getElementById('inspector-ocr-text').innerText;
+    if (!text || text === 'No silkscreen or sticker text detected') return;
+    navigator.clipboard.writeText(text).then(() => {
+      this.toast('OCR text copied to clipboard', 'cyan');
+    });
+  }
+
+  toggleReasoningDrawer() {
+    const body = document.getElementById('reasoning-accordion-body');
+    const chevron = document.getElementById('reasoning-chevron');
+    const isOpen = body.classList.toggle('open');
+    if (chevron) {
+      chevron.style.transform = isOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+  }
+
+  /* --------------------------------------------------------
+     HOTKEYS & NAVIGATION ACTIONS
+     -------------------------------------------------------- */
+
+  actionApprove() {
+    if (!this.state.selectedStem) return;
+    this.triageItem(this.state.selectedStem, 'approve');
+    this.toast('Sample approved (' + this.state.selectedStem.substring(0, 8) + ')', 'success');
+    this.navNext();
+  }
+
+  actionDiscard() {
+    if (!this.state.selectedStem) return;
+    this.triageItem(this.state.selectedStem, 'discard');
+    this.toast('Sample discarded (' + this.state.selectedStem.substring(0, 8) + ')', 'error');
+    this.navNext();
+  }
+
+  actionRestore() {
+    if (!this.state.selectedStem) return;
+    this.triageItem(this.state.selectedStem, 'restore');
+    this.toast('Sample restored to pending (' + this.state.selectedStem.substring(0, 8) + ')', 'warning');
+  }
+
+  actionReclassify() {
+    if (!this.state.selectedStem) return;
+    this.reclassifyItem(this.state.selectedStem);
+  }
+
+  navPrev() {
+    const q = this.state.filteredQueue;
+    if (!q.length) return;
+    const idx = q.findIndex(i => (i.stem || i.file.replace(/\.[^.]+$/, '')) === this.state.selectedStem);
+    const prevIdx = idx > 0 ? idx - 1 : q.length - 1;
+    this.selectItem(q[prevIdx].stem || q[prevIdx].file.replace(/\.[^.]+$/, ''));
+  }
+
+  navNext() {
+    const q = this.state.filteredQueue;
+    if (!q.length) return;
+    const idx = q.findIndex(i => (i.stem || i.file.replace(/\.[^.]+$/, '')) === this.state.selectedStem);
+    const nextIdx = idx < q.length - 1 ? idx + 1 : 0;
+    this.selectItem(q[nextIdx].stem || q[nextIdx].file.replace(/\.[^.]+$/, ''));
+  }
+
+  registerKeyboardShortcuts() {
+    window.addEventListener('keydown', (e) => {
+      // If rebinding in hotkey modal
+      if (this.state.rebindAction) {
+        e.preventDefault();
+        this.setRebindKey(this.state.rebindAction, e.key);
+        return;
+      }
+
+      // Ignore when user is actively editing text inputs
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement.isContentEditable) {
+        return;
+      }
+
+      const hk = this.state.config.hotkeys || {};
+      const key = e.key;
+
+      if (key === hk.approve) {
+        e.preventDefault();
+        this.actionApprove();
+      } else if (key === hk.discard) {
+        e.preventDefault();
+        this.actionDiscard();
+      } else if (key.toLowerCase() === (hk.reclassify || 'r').toLowerCase()) {
+        e.preventDefault();
+        this.actionReclassify();
+      } else if (key === hk.pause || (hk.pause === ' ' && e.code === 'Space')) {
+        e.preventDefault();
+        this.pauseBatch();
+      } else if (key === hk.prev) {
+        e.preventDefault();
+        this.navPrev();
+      } else if (key === hk.next) {
+        e.preventDefault();
+        this.navNext();
+      }
+    });
+  }
+
+  /* --------------------------------------------------------
+     TAB 2: DATASET GALLERY ENGINE
+     -------------------------------------------------------- */
+
+  onGalleryFilterChange() {
+    this.state.galleryFilter.search = document.getElementById('gallery-search-input').value.toLowerCase();
+    this.state.galleryFilter.piece = document.getElementById('gallery-filter-piece').value;
+    this.state.galleryFilter.content = document.getElementById('gallery-filter-content').value;
+    this.state.galleryFilter.view = document.getElementById('gallery-filter-view').value;
+    this.state.galleryFilter.curation = document.getElementById('gallery-filter-curation').value;
+    this.filterGallery();
+  }
+
+  setGalleryViewMode(mode) {
+    this.state.galleryFilter.mode = mode;
+    document.querySelectorAll('.gallery-view-mode-switch .view-mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('vm-btn-' + mode).classList.add('active');
+    this.renderGalleryGrid();
+  }
+
+  filterGallery() {
+    const f = this.state.galleryFilter;
+    this.state.filteredGallery = this.state.items.filter(item => {
+      const meta = this.getItemMeta(item);
+      const stem = (item.stem || item.file || '').toLowerCase();
+      const brand = (meta.brand || '').toLowerCase();
+      const model = (meta.model || '').toLowerCase();
+      const ocr = (meta.visible_text || '').toLowerCase();
+
+      if (f.piece !== 'all' && (meta.primary_piece || 'other') !== f.piece) return false;
+      if (f.content !== 'all' && (meta.content_type || '') !== f.content) return false;
+      if (f.view !== 'all' && (meta.view_angle || '') !== f.view) return false;
+
+      const curStatus = item.curation_status || 'pending';
+      if (f.curation !== 'all') {
+        if (f.curation === 'unclassified' && item.status !== 'unclassified') return false;
+        if (f.curation === 'approved' && curStatus !== 'approved') return false;
+        if (f.curation === 'discarded' && curStatus !== 'discarded') return false;
+        if (f.curation === 'pending' && (curStatus !== 'pending' || item.status === 'unclassified')) return false;
+      }
+
+      if (f.search) {
+        const match = stem.includes(f.search) || brand.includes(f.search) || model.includes(f.search) || ocr.includes(f.search);
+        if (!match) return false;
+      }
+
+      return true;
+    });
+
+    document.getElementById('gallery-matched-count').innerText = 'Showing ' + this.state.filteredGallery.length + ' / ' + this.state.items.length + ' samples';
+    document.getElementById('tab-badge-gallery').innerText = this.state.filteredGallery.length;
+    this.renderGalleryGrid();
+  }
+
+  renderGalleryGrid() {
+    const grid = document.getElementById('gallery-cards-grid');
+    if (!grid) return;
+    const mode = this.state.galleryFilter.mode;
+
+    grid.innerHTML = this.state.filteredGallery.map(item => {
+      const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+      const meta = this.getItemMeta(item);
+      const crops = item.crops || {};
+
+      let thumbUrl = item.thumb_url || item.image_url || ('/api/image/' + stem);
+      if (mode === 'comp' && (crops.component_crop || meta.bounding_boxes?.component_crop)) {
+        thumbUrl = crops.component_crop || ('/api/crop/' + stem + '/component_crop');
+      } else if (mode === 'stick' && (crops.sticker_crop || meta.bounding_boxes?.sticker_crop)) {
+        thumbUrl = crops.sticker_crop || ('/api/crop/' + stem + '/sticker_crop');
+      }
+
+      let statusBadge = '<span class="badge badge-amber">PENDING</span>';
+      if (item.curation_status === 'approved') statusBadge = '<span class="badge badge-emerald">APPROVED</span>';
+      else if (item.curation_status === 'discarded') statusBadge = '<span class="badge badge-rose">DISCARDED</span>';
+
+      return '<div class="gallery-card" id="gal-card-' + stem + '">' +
+          '<div class="gallery-card-thumb-wrap">' +
+            '<img class="gallery-card-thumb" src="' + thumbUrl + '" onerror="this.src=\'data:image/svg+xml;utf8,<svg xmlns=\\\'http://www.w3.org/2000/svg\\\' width=\\\'240\\\' height=\\\'160\\\' fill=\\\'%2311151F\\\'><text x=\\\'50%\\\' y=\\\'50%\\\' fill=\\\'%2364748B\\\' font-size=\\\'12\\\' text-anchor=\\\'middle\\\' dy=\\\'.3em\\\'>PREVIEW</text></svg>\'">' +
+            '<div class="gallery-card-hover-actions">' +
+              '<button class="btn btn-success" style="padding: 4px 8px; font-size: 11px;" onclick="app.actionApproveItem(\'' + stem + '\')">✓ Approve</button>' +
+              '<button class="btn btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="app.actionDiscardItem(\'' + stem + '\')">✕ Discard</button>' +
+              '<button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px;" onclick="app.openInStudio(\'' + stem + '\')">↗ Studio</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="gallery-card-body">' +
+            '<div class="gallery-card-title">' +
+              '<span title="' + stem + '">' + stem.substring(0, 10) + '...</span>' +
+              statusBadge +
+            '</div>' +
+            '<div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' +
+              (meta.brand || 'Unknown') + ' ' + (meta.model || '') +
+            '</div>' +
+            '<div class="gallery-card-tags">' +
+              '<span class="badge badge-cyan" style="font-size: 9px; padding: 1px 4px;">' + (meta.primary_piece || 'OTHER') + '</span>' +
+              '<span class="badge badge-gray" style="font-size: 9px; padding: 1px 4px;">' + (meta.content_type || 'unclassified') + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  openInStudio(stem) {
+    this.switchTab('studio');
+    this.selectItem(stem);
+  }
+
+  actionApproveItem(stem) {
+    this.triageItem(stem, 'approve');
+    this.toast('Approved ' + stem.substring(0, 8), 'success');
+  }
+
+  actionDiscardItem(stem) {
+    this.triageItem(stem, 'discard');
+    this.toast('Discarded ' + stem.substring(0, 8), 'error');
+  }
+
+  batchApproveFiltered() {
+    const items = this.state.filteredGallery;
+    if (!confirm('Approve all ' + items.length + ' filtered items?')) return;
+    items.forEach(itm => this.triageItem(itm.stem, 'approve'));
+    this.toast('Batch approved ' + items.length + ' samples', 'success');
+  }
+
+  batchDiscardFiltered() {
+    const items = this.state.filteredGallery;
+    if (!confirm('Discard all ' + items.length + ' filtered items?')) return;
+    items.forEach(itm => this.triageItem(itm.stem, 'discard'));
+    this.toast('Batch discarded ' + items.length + ' samples', 'error');
+  }
+
+  /* --------------------------------------------------------
+     TAB SWITCHING
+     -------------------------------------------------------- */
+
+  switchTab(tabId) {
+    this.state.activeTab = tabId;
+    document.querySelectorAll('.tab-buttons .tab-btn').forEach((btn, idx) => {
+      const matches = (tabId === 'studio' && idx === 0) || (tabId === 'gallery' && idx === 1) || (tabId === 'telemetry' && idx === 2);
+      btn.classList.toggle('active', matches);
+    });
+
+    document.querySelectorAll('.workspace-tab').forEach(el => el.classList.remove('active'));
+    const target = document.getElementById('tab-' + tabId);
+    if (target) target.classList.add('active');
+
+    if (tabId === 'studio') {
+      this.renderBoundingBoxes();
+    } else if (tabId === 'gallery') {
+      this.renderGalleryGrid();
+    } else if (tabId === 'telemetry') {
+      this.renderTelemetry();
+    }
+  }
+
+  /* --------------------------------------------------------
+     MODALS: SETTINGS, HOTKEYS, LIGHTBOX
+     -------------------------------------------------------- */
+
+  openSettingsModal() {
+    document.getElementById('modal-settings').classList.add('open');
+    this.syncConfigUI();
+  }
+
+  closeSettingsModal() {
+    document.getElementById('modal-settings').classList.remove('open');
+  }
+
+  onPresetChange(preset) {
+    if (preset === 'proxy') {
+      document.getElementById('cfg-base-url').value = 'http://localhost:8080/v1';
+      document.getElementById('cfg-model').value = 'gemini-3.8-flash-low';
+    } else if (preset === 'deepseek') {
+      document.getElementById('cfg-base-url').value = 'https://api.deepseek.com/v1';
+      document.getElementById('cfg-model').value = 'deepseek-flash';
+    } else if (preset === 'colab') {
+      document.getElementById('cfg-base-url').value = 'http://localhost:8000/v1';
+      document.getElementById('cfg-model').value = 'Qwen/Qwen3.8-27B-FP8';
+    }
+  }
+
+  changeProvider(provider) {
+    this.state.config.provider = provider;
+    this.onPresetChange(provider);
+    const newCfg = {
+      provider,
+      base_url: document.getElementById('cfg-base-url').value,
+      model: document.getElementById('cfg-model').value
+    };
+    this.saveConfig(newCfg);
+  }
+
+  syncConfigUI() {
+    const cfg = this.state.config;
+    document.getElementById('select-provider-quick').value = cfg.provider || 'proxy';
+    document.getElementById('cfg-preset-select').value = cfg.provider || 'proxy';
+    document.getElementById('cfg-base-url').value = cfg.base_url || 'http://localhost:8080/v1';
+    document.getElementById('cfg-model').value = cfg.model || 'gemini-3.8-flash-low';
+    document.getElementById('cfg-api-key').value = cfg.api_key || '';
+    document.getElementById('cfg-concurrency').value = cfg.concurrency || 4;
+    document.getElementById('cfg-max-side').value = cfg.llm_max_side || 1024;
+    this.syncHotkeysUI();
+  }
+
+  saveSettings() {
+    const newConfig = {
+      provider: document.getElementById('cfg-preset-select').value,
+      base_url: document.getElementById('cfg-base-url').value.trim(),
+      model: document.getElementById('cfg-model').value.trim(),
+      api_key: document.getElementById('cfg-api-key').value.trim(),
+      concurrency: parseInt(document.getElementById('cfg-concurrency').value, 10) || 4,
+      llm_max_side: parseInt(document.getElementById('cfg-max-side').value, 10) || 1024
+    };
+    this.saveConfig(newConfig);
+    this.closeSettingsModal();
+  }
+
+  toggleApiKeyMask() {
+    const f = document.getElementById('cfg-api-key');
+    f.type = f.type === 'password' ? 'text' : 'password';
+  }
+
+  async testPingFromSettings() {
+    const resEl = document.getElementById('cfg-ping-result');
+    resEl.className = 'badge badge-amber tnum';
+    resEl.innerText = 'Testing...';
+    const start = performance.now();
+    try {
+      const res = await fetch('/api/health');
+      const lat = Math.round(performance.now() - start);
+      if (res.ok) {
+        const data = await res.json();
+        resEl.className = 'badge badge-emerald tnum';
+        resEl.innerText = 'OK (' + (data.latency_ms || lat) + 'ms) - ' + (data.model || 'online');
+      } else {
+        resEl.className = 'badge badge-rose tnum';
+        resEl.innerText = 'HTTP ' + res.status + ' Error';
+      }
+    } catch (e) {
+      resEl.className = 'badge badge-rose tnum';
+      resEl.innerText = 'Connection refused';
+    }
+  }
+
+  async pingProvider() {
+    this.toast('Pinging provider endpoint...', 'cyan');
+    await this.fetchHealth();
+    if (this.state.health.ok) {
+      this.toast('Provider alive: ' + this.state.health.latency_ms + 'ms [' + this.state.health.model + ']', 'success');
+    } else {
+      this.toast('Provider health check failed', 'error');
+    }
+  }
+
+  openHotkeysModal() {
+    document.getElementById('modal-hotkeys').classList.add('open');
+    this.syncHotkeysUI();
+  }
+
+  closeHotkeysModal() {
+    document.getElementById('modal-hotkeys').classList.remove('open');
+    this.state.rebindAction = null;
+  }
+
+  syncHotkeysUI() {
+    const hk = this.state.config.hotkeys || {};
+    const formatKey = (k) => k === ' ' ? 'Space' : k;
+    document.getElementById('hk-btn-approve').innerText = formatKey(hk.approve || 'ArrowRight');
+    document.getElementById('hk-btn-discard').innerText = formatKey(hk.discard || 'ArrowLeft');
+    document.getElementById('hk-btn-reclassify').innerText = formatKey(hk.reclassify || 'r');
+    document.getElementById('hk-btn-pause').innerText = formatKey(hk.pause || 'Space');
+    document.getElementById('hk-btn-prev').innerText = formatKey(hk.prev || 'ArrowUp');
+    document.getElementById('hk-btn-next').innerText = formatKey(hk.next || 'ArrowDown');
+
+    // Update badge keys in UI
+    const formatBadge = (k) => k === 'ArrowRight' ? '→' : k === 'ArrowLeft' ? '←' : k === 'ArrowUp' ? '↑' : k === 'ArrowDown' ? '↓' : k.toUpperCase();
+    document.getElementById('kbd-badge-approve').innerText = formatBadge(hk.approve || 'ArrowRight');
+    document.getElementById('kbd-badge-discard').innerText = formatBadge(hk.discard || 'ArrowLeft');
+    document.getElementById('kbd-badge-reclassify').innerText = (hk.reclassify || 'R').toUpperCase();
+    document.getElementById('kbd-badge-prev').innerText = formatBadge(hk.prev || 'ArrowUp');
+    document.getElementById('kbd-badge-next').innerText = formatBadge(hk.next || 'ArrowDown');
+  }
+
+  listenForRebind(action) {
+    this.state.rebindAction = action;
+    document.querySelectorAll('.hotkey-cap-btn').forEach(b => b.classList.remove('listening'));
+    const targetBtn = document.getElementById('hk-btn-' + action);
+    if (targetBtn) {
+      targetBtn.classList.add('listening');
+      targetBtn.innerText = 'Press key...';
+    }
+  }
+
+  setRebindKey(action, key) {
+    if (!this.state.config.hotkeys) this.state.config.hotkeys = {};
+    this.state.config.hotkeys[action] = key;
+    this.state.rebindAction = null;
+    localStorage.setItem('steely_hotkeys', JSON.stringify(this.state.config.hotkeys));
+    this.syncHotkeysUI();
+    this.toast('Hotkey for ' + action + ' updated to [' + (key === ' ' ? 'Space' : key) + ']', 'success');
+    this.saveConfig({ hotkeys: this.state.config.hotkeys });
+  }
+
+  resetHotkeysDefault() {
+    this.state.config.hotkeys = {
+      approve: 'ArrowRight',
+      discard: 'ArrowLeft',
+      reclassify: 'r',
+      pause: ' ',
+      prev: 'ArrowUp',
+      next: 'ArrowDown'
+    };
+    localStorage.removeItem('steely_hotkeys');
+    this.syncHotkeysUI();
+    this.toast('Hotkeys reset to factory defaults', 'warning');
+    this.saveConfig({ hotkeys: this.state.config.hotkeys });
+  }
+
+  openLightbox(type) {
+    const item = this.state.selectedItem;
+    if (!item) return;
+    const stem = item.stem || item.file.replace(/\.[^.]+$/, '');
+    const crops = item.crops || {};
+    let title = 'Component Crop Inspection';
+    let src = crops.component_crop || ('/api/crop/' + stem + '/component_crop');
+
+    if (type === 'sticker_crop') {
+      title = 'Sticker / Label OCR Crop Inspection';
+      src = crops.sticker_crop || ('/api/crop/' + stem + '/sticker_crop');
+    } else if (type === 'socket_crop') {
+      title = 'Socket / Pins Crop Inspection';
+      src = crops.socket_crop || ('/api/crop/' + stem + '/socket_crop');
+    }
+
+    document.getElementById('lightbox-title').innerText = title + ' — ' + stem;
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('modal-lightbox').classList.add('open');
+  }
+
+  closeLightbox() {
+    document.getElementById('modal-lightbox').classList.remove('open');
+  }
+
+  /* --------------------------------------------------------
+     TELEMETRY LOGS & TOASTS
+     -------------------------------------------------------- */
+
+  addLog(type, msg) {
+    const container = document.getElementById('ws-logs-container');
+    if (!container) return;
+    const time = new Date().toTimeString().split(' ')[0];
+    const div = document.createElement('div');
+    div.className = 'log-line';
+
+    let typeColor = 'var(--accent-cyan)';
+    if (type === 'DONE') typeColor = 'var(--accent-emerald)';
+    if (type === 'FAIL') typeColor = 'var(--accent-rose)';
+    if (type === 'START') typeColor = 'var(--accent-amber)';
+
+    div.innerHTML = '<span class="log-time">[' + time + ']</span> ' +
+      '<span class="log-type" style="color: ' + typeColor + ';">[#' + type + ']</span> ' +
+      '<span class="log-msg">' + msg + '</span>';
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  clearLogs() {
+    const container = document.getElementById('ws-logs-container');
+    if (container) container.innerHTML = '';
+  }
+
+  toast(msg, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = 'toast-msg ' + type;
+    el.innerText = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(10px)';
+      el.style.transition = 'all 0.3s ease';
+      setTimeout(() => el.remove(), 300);
+    }, 3500);
+  }
+
+  /* --------------------------------------------------------
+     FALLBACK MOCK DATA ENGINE
+     -------------------------------------------------------- */
+
+  loadSampleFallbackData() {
+    this.state.items = [
+      {
+        stem: "842d1bdac6cd9db0",
+        file: "842d1bdac6cd9db0.webp",
+        image_url: "/data/images/cpu/AMD-RYZEN-5-5600X-AM4/842d1bdac6cd9db0.webp",
+        orig_width: 1280,
+        orig_height: 720,
+        status: "classified",
+        curation_status: "pending",
+        metadata: {
+          content_type: "mounted_in_pc",
+          view_angle: "angled",
+          primary_piece: "motherboard",
+          brand: "ASUS",
+          model: "TUF GAMING B550-PLUS",
+          bounding_boxes: {
+            component_crop: [120, 80, 880, 920],
+            sticker_crop: [750, 420, 840, 680],
+            socket_crop: [320, 380, 560, 620]
+          },
+          visible_text: "ASUS TUF GAMING B550-PLUS WIFI II; S/N: M9M0KC123456",
+          reasoning_content: "Detected motherboard mounted inside a desktop PC chassis. The TUF branding is clearly silkscreened onto the heatsink. Sticker near PCIe slot contains model number and serial barcode.",
+          prompt_tokens: 840,
+          completion_tokens: 140,
+          total_tokens: 980,
+          latency_ms: 385,
+          model: "gemini-3.8-flash-low"
+        }
+      },
+      {
+        stem: "818d3ea93ca47cec",
+        file: "818d3ea93ca47cec.webp",
+        image_url: "/data/images/cpu/AMD-RYZEN-5-5600X-AM4/818d3ea93ca47cec.webp",
+        orig_width: 1920,
+        orig_height: 1080,
+        status: "classified",
+        curation_status: "approved",
+        metadata: {
+          content_type: "bare_hardware",
+          view_angle: "top_pcb",
+          primary_piece: "cpu",
+          brand: "AMD",
+          model: "Ryzen 5 5600X",
+          bounding_boxes: {
+            component_crop: [200, 250, 800, 750],
+            sticker_crop: [0, 0, 0, 0],
+            socket_crop: [0, 0, 0, 0]
+          },
+          visible_text: "AMD RYZEN 5 5600X 100-000000065 DIFFUSED IN USA",
+          reasoning_content: "Bare AM4 CPU viewed directly from above. Laser etched heat spreader with full part number visible.",
+          prompt_tokens: 790,
+          completion_tokens: 95,
+          total_tokens: 885,
+          latency_ms: 340,
+          model: "gemini-3.8-flash-low"
+        }
+      },
+      {
+        stem: "85091316c96ed75f",
+        file: "85091316c96ed75f.webp",
+        image_url: "/data/images/cpu/AMD-RYZEN-5-5600X-AM4/85091316c96ed75f.webp",
+        orig_width: 1000,
+        orig_height: 1000,
+        status: "classified",
+        curation_status: "pending",
+        metadata: {
+          content_type: "retail_box",
+          view_angle: "angled",
+          primary_piece: "cpu",
+          brand: "AMD",
+          model: "Ryzen 5000 Series Packaging",
+          bounding_boxes: {
+            component_crop: [150, 150, 850, 850],
+            sticker_crop: [600, 700, 780, 820],
+            socket_crop: [0, 0, 0, 0]
+          },
+          visible_text: "AMD RYZEN 5 5000 SERIES PROCESSOR UNLOCKED",
+          reasoning_content: "Retail packaging box for AMD processor. Sticker barcode on side flap.",
+          prompt_tokens: 810,
+          completion_tokens: 110,
+          total_tokens: 920,
+          latency_ms: 410,
+          model: "gemini-3.8-flash-low"
+        }
+      }
+    ];
+  }
+}
+
+// Bootstrap Application
+window.app = new SteelyApp();
+window.addEventListener('DOMContentLoaded', () => window.app.init());
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,439 @@
+{
+  "version": "1.2",
+  "description": "Steely Scanner IA — L1-L5 Seed Taxonomy focused on GPU, CPU, and Motherboard (Brazilian & Global Market Top SKUs + Natural High-Yield Queries)",
+  "subreddits": {
+    "global_swap": [
+      "hardwareswap",
+      "HardwareSwapUK",
+      "CanadianHardwareSwap",
+      "buildapc",
+      "PcBuild",
+      "pcmasterrace",
+      "IndianGaming",
+      "GPURepair",
+      "sffpc",
+      "amd",
+      "nvidia"
+    ],
+    "brazil": [
+      "computadores",
+      "hardwarebrasil",
+      "craftmybox"
+    ],
+    "defects": [
+      "GPURepair",
+      "techsupport",
+      "PcBuildHelp",
+      "hardwarebrasil"
+    ]
+  },
+  "targets": [
+    {
+      "sku_id": "GIGABYTE-RX7600-GAMING-OC",
+      "L1_category": "gpu",
+      "L2_brand": "Gigabyte",
+      "L3_generation": "RX 7000-Series (RDNA 3)",
+      "L4_tier": "Gaming OC (x600)",
+      "L5_model": "Radeon RX 7600 Gaming OC 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 165, "power_pins": "1x 8-pin"},
+      "queries": ["Gigabyte RX 7600", "RX 7600 Gaming OC", "RX 7600 8GB"]
+    },
+    {
+      "sku_id": "ASROCK-RX7600-CHALLENGER",
+      "L1_category": "gpu",
+      "L2_brand": "ASRock",
+      "L3_generation": "RX 7000-Series (RDNA 3)",
+      "L4_tier": "Challenger (x600)",
+      "L5_model": "Radeon RX 7600 Challenger 8GB OC",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 165, "power_pins": "1x 8-pin"},
+      "queries": ["ASRock RX 7600", "RX 7600 Challenger", "RX 7600 Steel Legend"]
+    },
+    {
+      "sku_id": "MSI-RTX5060-SHADOW-2X",
+      "L1_category": "gpu",
+      "L2_brand": "MSI",
+      "L3_generation": "RTX 50-Series (Blackwell)",
+      "L4_tier": "Shadow 2X / Ventus 2X (xx60)",
+      "L5_model": "GeForce RTX 5060 Shadow 2X OC 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "5.0 x8", "tdp_w": 150, "power_pins": "1x 8-pin"},
+      "queries": ["RTX 5060", "MSI RTX 5060", "RTX 5060 Ti", "MSI Shadow 2X"]
+    },
+    {
+      "sku_id": "MSI-RTX4060-VENTUS-2X",
+      "L1_category": "gpu",
+      "L2_brand": "MSI",
+      "L3_generation": "RTX 40-Series (Ada)",
+      "L4_tier": "Ventus 2X Black (xx60)",
+      "L5_model": "GeForce RTX 4060 Ventus 2X Black 8GB OC",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 115, "power_pins": "1x 8-pin"},
+      "queries": ["MSI RTX 4060", "RTX 4060 Ventus 2X", "Ventus 2X 4060"]
+    },
+    {
+      "sku_id": "GALAX-RTX4060-1CLICK-OC",
+      "L1_category": "gpu",
+      "L2_brand": "Galax",
+      "L3_generation": "RTX 40-Series (Ada)",
+      "L4_tier": "1-Click OC 2X (xx60)",
+      "L5_model": "GeForce RTX 4060 1-Click OC 2X 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 115, "power_pins": "1x 8-pin"},
+      "queries": ["Galax RTX 4060", "RTX 4060 Galax", "RTX 4060 1-Click OC"]
+    },
+    {
+      "sku_id": "GENERIC-RX580-2048SP-8G",
+      "L1_category": "gpu",
+      "L2_brand": "Generic_RX580",
+      "L3_generation": "RX 500-Series (Polaris 2048SP)",
+      "L4_tier": "OEM / White-Label (Husky/Revenger/Soyo/Mancer)",
+      "L5_model": "Radeon RX 580 8GB 2048SP",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "3.0 x16", "tdp_w": 150, "power_pins": "1x 8-pin"},
+      "queries": ["RX 580 2048SP", "RX 580 8GB", "RX 580 Soyo", "RX 580 Mancer"]
+    },
+    {
+      "sku_id": "XFX-RX6750XT-QICK319",
+      "L1_category": "gpu",
+      "L2_brand": "XFX",
+      "L3_generation": "RX 6000-Series (RDNA 2)",
+      "L4_tier": "Speedster QICK 319 / SWFT (x750 XT)",
+      "L5_model": "Radeon RX 6750 XT Speedster QICK 319 12GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 12, "pcie": "4.0 x16", "tdp_w": 250, "power_pins": "2x 8-pin"},
+      "queries": ["RX 6750 XT", "XFX 6750 XT", "XFX QICK 319", "XFX SWFT 6600"]
+    },
+    {
+      "sku_id": "ASUS-DUAL-RTX3060-12G",
+      "L1_category": "gpu",
+      "L2_brand": "ASUS",
+      "L3_generation": "RTX 30-Series (Ampere)",
+      "L4_tier": "ASUS Dual (xx60)",
+      "L5_model": "GeForce RTX 3060 Dual 12GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 12, "pcie": "4.0 x16", "tdp_w": 170, "power_pins": "1x 8-pin"},
+      "queries": ["ASUS Dual 3060", "ASUS RTX 3060", "RTX 3060 Ti Dual"]
+    },
+    {
+      "sku_id": "ASUS-ROG-STRIX-RTX3070-8G",
+      "L1_category": "gpu",
+      "L2_brand": "ASUS",
+      "L3_generation": "RTX 30-Series (Ampere)",
+      "L4_tier": "ROG Strix (xx70)",
+      "L5_model": "GeForce RTX 3070 ROG Strix 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x16", "tdp_w": 220, "power_pins": "2x 8-pin"},
+      "queries": ["Strix 3070", "Strix 3080", "ROG Strix RTX 3070"]
+    },
+    {
+      "sku_id": "ASUS-TUF-RTX4070-12G",
+      "L1_category": "gpu",
+      "L2_brand": "ASUS",
+      "L3_generation": "RTX 40-Series (Ada)",
+      "L4_tier": "TUF Gaming (xx70)",
+      "L5_model": "GeForce RTX 4070 TUF Gaming 12GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 12, "pcie": "4.0 x16", "tdp_w": 200, "power_pins": "1x 8-pin / 12VHPWR"},
+      "queries": ["TUF 4070", "TUF 3070", "ASUS TUF RTX"]
+    },
+    {
+      "sku_id": "MSI-VENTUS-2X-RTX3060TI-8G",
+      "L1_category": "gpu",
+      "L2_brand": "MSI",
+      "L3_generation": "RTX 30-Series (Ampere)",
+      "L4_tier": "Ventus 2X (xx60 Ti)",
+      "L5_model": "GeForce RTX 3060 Ti Ventus 2X 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x16", "tdp_w": 200, "power_pins": "1x 8-pin"},
+      "queries": ["MSI Ventus 3060", "Ventus 2X 3060", "MSI Ventus 3070"]
+    },
+    {
+      "sku_id": "MSI-MECH-2X-RX6600-8G",
+      "L1_category": "gpu",
+      "L2_brand": "MSI",
+      "L3_generation": "RX 6000-Series (RDNA 2)",
+      "L4_tier": "Mech 2X (x600)",
+      "L5_model": "Radeon RX 6600 Mech 2X 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 132, "power_pins": "1x 8-pin"},
+      "queries": ["MSI Mech RX 6600", "RX 6600 XT Mech", "RX 6600 MSI"]
+    },
+    {
+      "sku_id": "ASROCK-CHALLENGER-RX6600-8G",
+      "L1_category": "gpu",
+      "L2_brand": "ASRock",
+      "L3_generation": "RX 6000-Series (RDNA 2)",
+      "L4_tier": "Challenger D (x600)",
+      "L5_model": "Radeon RX 6600 Challenger D 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 132, "power_pins": "1x 8-pin"},
+      "queries": ["ASRock RX 6600", "RX 6600 Challenger", "RX 6600 CLD"]
+    },
+    {
+      "sku_id": "SAPPHIRE-PULSE-RX6700XT-12G",
+      "L1_category": "gpu",
+      "L2_brand": "Sapphire",
+      "L3_generation": "RX 6000-Series (RDNA 2)",
+      "L4_tier": "Pulse (x700 XT)",
+      "L5_model": "Radeon RX 6700 XT Pulse 12GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 12, "pcie": "4.0 x16", "tdp_w": 230, "power_pins": "1x 8-pin + 1x 6-pin"},
+      "queries": ["Sapphire Pulse 6700", "Sapphire Pulse 6600", "Sapphire Nitro 6700"]
+    },
+    {
+      "sku_id": "GIGABYTE-EAGLE-RTX4060-8G",
+      "L1_category": "gpu",
+      "L2_brand": "Gigabyte",
+      "L3_generation": "RTX 40-Series (Ada)",
+      "L4_tier": "Eagle / Windforce (xx60)",
+      "L5_model": "GeForce RTX 4060 Eagle OC 8GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 8, "pcie": "4.0 x8", "tdp_w": 115, "power_pins": "1x 8-pin"},
+      "queries": ["Gigabyte RTX 4060", "Gigabyte Eagle 3060", "Gigabyte Gaming OC 3070"]
+    },
+    {
+      "sku_id": "GALAX-EX-GTX1660SUPER-6G",
+      "L1_category": "gpu",
+      "L2_brand": "Galax",
+      "L3_generation": "GTX 16-Series (Turing)",
+      "L4_tier": "1-Click OC (1660S)",
+      "L5_model": "GeForce GTX 1660 Super 1-Click OC 6GB",
+      "detection_mode": "visual_hierarchy_plus_ocr",
+      "specs": {"vram_gb": 6, "pcie": "3.0 x16", "tdp_w": 125, "power_pins": "1x 8-pin"},
+      "queries": ["Galax 1660", "Galax RTX 3060", "GTX 1660 Super"]
+    },
+    {
+      "sku_id": "AMD-RYZEN-5-5500-AM4",
+      "L1_category": "cpu",
+      "L2_brand": "AMD",
+      "L3_generation": "Socket AM4 (Ryzen 3000/5000)",
+      "L4_tier": "Ryzen 5 (Cezanne)",
+      "L5_model": "Ryzen 5 5500",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "AM4", "package": "PGA-1331", "tdp_w": 65, "ram_type": "DDR4"},
+      "queries": ["Ryzen 5 5500", "Ryzen 5500", "R5 5500"]
+    },
+    {
+      "sku_id": "AMD-RYZEN-7-5700X3D-AM4",
+      "L1_category": "cpu",
+      "L2_brand": "AMD",
+      "L3_generation": "Socket AM4 (Ryzen 3000/5000)",
+      "L4_tier": "Ryzen 7 X3D (Zen 3)",
+      "L5_model": "Ryzen 7 5700X3D",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "AM4", "package": "PGA-1331", "tdp_w": 105, "ram_type": "DDR4"},
+      "queries": ["5700X3D", "Ryzen 7 5700X3D", "Ryzen 7 5700X", "5700X"]
+    },
+    {
+      "sku_id": "AMD-RYZEN-5-5600GT-AM4",
+      "L1_category": "cpu",
+      "L2_brand": "AMD",
+      "L3_generation": "Socket AM4 (Ryzen 3000/5000)",
+      "L4_tier": "Ryzen 5 G-Series APU",
+      "L5_model": "Ryzen 5 5600GT",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "AM4", "package": "PGA-1331", "tdp_w": 65, "ram_type": "DDR4"},
+      "queries": ["5600GT", "5600G", "Ryzen 5 5600G", "Ryzen 5 5600GT"]
+    },
+    {
+      "sku_id": "AMD-RYZEN-5-5600X-AM4",
+      "L1_category": "cpu",
+      "L2_brand": "AMD",
+      "L3_generation": "Socket AM4 (Ryzen 3000/5000)",
+      "L4_tier": "Ryzen 5 (Zen 3)",
+      "L5_model": "Ryzen 5 5600X",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "AM4", "package": "PGA-1331", "tdp_w": 65, "ram_type": "DDR4"},
+      "queries": ["5600X", "Ryzen 5600", "5700X", "5800X3D"]
+    },
+    {
+      "sku_id": "AMD-RYZEN-7-7800X3D-AM5",
+      "L1_category": "cpu",
+      "L2_brand": "AMD",
+      "L3_generation": "Socket AM5 (Ryzen 7000/9000)",
+      "L4_tier": "Ryzen 7 X3D (Zen 4)",
+      "L5_model": "Ryzen 7 7800X3D",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "AM5", "package": "LGA-1718", "tdp_w": 120, "ram_type": "DDR5"},
+      "queries": ["7800X3D", "7600X", "7700X"]
+    },
+    {
+      "sku_id": "AMD-RYZEN-7-9800X3D-AM5",
+      "L1_category": "cpu",
+      "L2_brand": "AMD",
+      "L3_generation": "Socket AM5 (Ryzen 7000/9000)",
+      "L4_tier": "Ryzen 7 X3D (Zen 5)",
+      "L5_model": "Ryzen 7 9800X3D",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "AM5", "package": "LGA-1718", "tdp_w": 120, "ram_type": "DDR5"},
+      "queries": ["9800X3D", "Ryzen 7 9800X3D", "9700X"]
+    },
+    {
+      "sku_id": "INTEL-CORE-I5-12400F-LGA1700",
+      "L1_category": "cpu",
+      "L2_brand": "Intel",
+      "L3_generation": "Socket LGA1700 (12th-14th Gen)",
+      "L4_tier": "Core i5",
+      "L5_model": "Core i5-12400F",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "LGA1700", "package": "LGA-1700", "tdp_w": 65, "ram_type": "DDR4/DDR5"},
+      "queries": ["12400F", "13600K", "13700K", "i5 12400"]
+    },
+    {
+      "sku_id": "INTEL-CORE-I5-14600K-LGA1700",
+      "L1_category": "cpu",
+      "L2_brand": "Intel",
+      "L3_generation": "Socket LGA1700 (12th-14th Gen)",
+      "L4_tier": "Core i5 K-Series",
+      "L5_model": "Core i5-14600K",
+      "detection_mode": "visual_socket_plus_ihs_ocr",
+      "specs": {"socket": "LGA1700", "package": "LGA-1700", "tdp_w": 125, "ram_type": "DDR4/DDR5"},
+      "queries": ["14600K", "14600KF", "14700K", "i5 14400F"]
+    },
+    {
+      "sku_id": "GIGABYTE-B550M-AORUS-ELITE",
+      "L1_category": "motherboard",
+      "L2_brand": "Gigabyte",
+      "L3_generation": "AM4 B550",
+      "L4_tier": "Aorus Elite (mATX)",
+      "L5_model": "B550M Aorus Elite",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "B550", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["B550M Aorus", "B550 Aorus Elite", "B450 Aorus"]
+    },
+    {
+      "sku_id": "MSI-A520M-A-PRO",
+      "L1_category": "motherboard",
+      "L2_brand": "MSI",
+      "L3_generation": "AM4 A520",
+      "L4_tier": "A520M-A PRO (mATX)",
+      "L5_model": "MSI A520M-A PRO",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "A520", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["MSI A520M-A PRO", "A520M-A PRO", "MSI B450M-A PRO MAX"]
+    },
+    {
+      "sku_id": "ASUS-TUF-A520M-PLUS-II",
+      "L1_category": "motherboard",
+      "L2_brand": "ASUS",
+      "L3_generation": "AM4 A520",
+      "L4_tier": "TUF Gaming A520M-Plus II (mATX)",
+      "L5_model": "ASUS TUF Gaming A520M-Plus II",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "A520", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["TUF A520M-Plus", "A520M-Plus II", "ASUS TUF A520M"]
+    },
+    {
+      "sku_id": "ASUS-TUF-GAMING-B550M-PLUS",
+      "L1_category": "motherboard",
+      "L2_brand": "ASUS",
+      "L3_generation": "AM4 B550",
+      "L4_tier": "TUF Gaming Plus (mATX)",
+      "L5_model": "TUF Gaming B550M-Plus",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "B550", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["TUF B550M", "TUF B550", "ASUS TUF B650"]
+    },
+    {
+      "sku_id": "MSI-B550M-PRO-VDH-WIFI",
+      "L1_category": "motherboard",
+      "L2_brand": "MSI",
+      "L3_generation": "AM4 B550",
+      "L4_tier": "B550M PRO-VDH WIFI (mATX)",
+      "L5_model": "MSI B550M PRO-VDH WIFI",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "B550", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["B550M PRO-VDH", "MSI B550M PRO VDH", "B550M PRO-VDH WIFI"]
+    },
+    {
+      "sku_id": "ASUS-TUF-B650M-E-WIFI",
+      "L1_category": "motherboard",
+      "L2_brand": "ASUS",
+      "L3_generation": "AM5 B650",
+      "L4_tier": "TUF Gaming B650M-E / Plus (mATX)",
+      "L5_model": "ASUS TUF Gaming B650M-E WIFI",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM5", "chipset": "B650", "form_factor": "Micro-ATX", "ram_type": "DDR5"},
+      "queries": ["TUF B650M", "ASUS TUF B650M-Plus", "B650M Aorus Elite"]
+    },
+    {
+      "sku_id": "MACHINIST-X99-LGA2011",
+      "L1_category": "motherboard",
+      "L2_brand": "Machinist",
+      "L3_generation": "LGA2011-v3 X99",
+      "L4_tier": "X99 PR9 / MR9A / Huananzhi",
+      "L5_model": "Machinist X99 PR9 / MR9A PRO",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "LGA2011-3", "chipset": "X99", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["Kit Xeon X99", "Machinist X99", "Huananzhi X99", "X99 PR9"]
+    },
+    {
+      "sku_id": "GIGABYTE-A520M-DS3H",
+      "L1_category": "motherboard",
+      "L2_brand": "Gigabyte",
+      "L3_generation": "AM4 A520",
+      "L4_tier": "A520M DS3H (mATX)",
+      "L5_model": "A520M DS3H",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "A520", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["Gigabyte A520M", "A520M DS3H", "A520M K V2", "A520M S2H", "Gigabyte A520", "ab520m gigabyte"]
+    },
+    {
+      "sku_id": "ASROCK-B450M-STEEL-LEGEND",
+      "L1_category": "motherboard",
+      "L2_brand": "ASRock",
+      "L3_generation": "AM4 B450/B550",
+      "L4_tier": "Steel Legend (mATX)",
+      "L5_model": "B450M Steel Legend",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "B450", "form_factor": "Micro-ATX", "ram_type": "DDR4"},
+      "queries": ["B450M Steel Legend", "B550 Steel Legend", "Steel Legend"]
+    },
+    {
+      "sku_id": "MSI-MAG-B550-TOMAHAWK",
+      "L1_category": "motherboard",
+      "L2_brand": "MSI",
+      "L3_generation": "AM4 B550",
+      "L4_tier": "MAG Tomahawk / Mortar",
+      "L5_model": "MAG B550 Tomahawk",
+      "detection_mode": "visual_hierarchy_plus_silkscreen_ocr",
+      "specs": {"socket": "AM4", "chipset": "B550", "form_factor": "ATX", "ram_type": "DDR4"},
+      "queries": ["B550 Tomahawk", "B550M Mortar", "B650 Tomahawk"]
+    },
+    {
+      "sku_id": "OCR-LABEL-RAM-DDR4-DDR5",
+      "L1_category": "ram",
+      "L2_brand": "Generic_RAM",
+      "L3_generation": "DDR4_DDR5",
+      "L4_tier": "Heatspreader_Sticker_Crop",
+      "L5_model": "RAM Sticker OCR Sample",
+      "detection_mode": "ocr_label_only",
+      "specs": {},
+      "queries": ["Fury Beast DDR4", "Vengeance LPX", "Trident Z DDR5"]
+    },
+    {
+      "sku_id": "OCR-LABEL-PSU-ATX",
+      "L1_category": "psu",
+      "L2_brand": "Generic_PSU",
+      "L3_generation": "ATX_PSU",
+      "L4_tier": "PSU_Spec_Label_Crop",
+      "L5_model": "PSU Sticker OCR Sample",
+      "detection_mode": "ocr_label_only",
+      "specs": {},
+      "queries": ["RM750x", "RM850x", "MSI MAG A650BN", "Core Reactor"]
+    },
+    {
+      "sku_id": "DEFECT-CAPTCHA-SEED-PINS-OXIDATION",
+      "L1_category": "defect_sample",
+      "L2_brand": "Unknown",
+      "L3_generation": "Physical_Defect_UC05",
+      "L4_tier": "Bent_Pins_Or_Oxidation",
+      "L5_model": "Hardware Captcha Control Sample",
+      "detection_mode": "defect_detector_uc05",
+      "specs": {},
+      "queries": ["bent CPU pins", "bent socket pins", "burnt GPU", "pino torto", "placa oxidada"]
+    }
+  ]
+}
