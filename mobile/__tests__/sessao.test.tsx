@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
-import { SessaoProvider, useSessao } from '../src/SessaoContext'
+import { SessaoProvider, useSessao, comNome } from '../src/SessaoContext'
 import { chamar, TEMPO_LIMITE } from '../src/api'
 import { resetarMock } from '../src/mock'
 import { salvarTokens, lerAccess, apagarChaves } from '../src/secureStorage'
@@ -55,6 +55,58 @@ it('chamar limpa e manda pro login se o refresh falhar', async ()=>{
   expect(res.status).toBe(401)
   expect(await lerAccess()).toBeNull()
   expect(mockReplace).toHaveBeenCalledWith('/login')
+})
+
+it('refresh que nao existe no backend (404) encerra a sessao', async ()=>{
+  await salvarTokens('access-velho', 'refresh-mock-1')
+  const original = globalThis.fetch
+  globalThis.fetch = (async (url: any, opcoes: any)=>{
+    if(String(url).includes('/auth/refresh')) return new Response(JSON.stringify({code: 'NOT_FOUND', detail: 'Not Found'}), {status: 404})
+    return original(url, opcoes)
+  }) as any
+  const res = await chamar('/me/profile')
+  globalThis.fetch = original
+  expect(res.status).toBe(401)
+  expect(await lerAccess()).toBeNull()
+  expect(mockReplace).toHaveBeenCalledWith('/login')
+})
+
+it('refresh que da 500 nao apaga nada', async ()=>{
+  await salvarTokens('access-velho', 'refresh-mock-1')
+  const original = globalThis.fetch
+  globalThis.fetch = (async (url: any, opcoes: any)=>{
+    if(String(url).includes('/auth/refresh')) return new Response('{}', {status: 500})
+    return original(url, opcoes)
+  }) as any
+  const res = await chamar('/me/profile')
+  globalThis.fetch = original
+  expect(res.status).toBe(401)
+  expect(await lerAccess()).toBe('access-velho')
+  expect(mockReplace).not.toHaveBeenCalled()
+})
+
+it('/me do backend sem displayName usa o comeco do e-mail', async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
+  const original = globalThis.fetch
+  globalThis.fetch = (async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/me')) return new Response(JSON.stringify({id: 'u1', email: 'joana.silva@exemplo.com', role: 'USER'}), {status: 200})
+    return original(url, opcoes)
+  }) as any
+  function MostraNome(){
+    const {usuario, carregando} = useSessao()
+    if(carregando || !usuario) return <Text>carregando</Text>
+    return <Text>{'ola ' + usuario.displayName}</Text>
+  }
+  await render(<SessaoProvider><MostraNome/></SessaoProvider>)
+  expect(await screen.findByText('ola joana.silva')).toBeTruthy()
+  globalThis.fetch = original
+})
+
+it('comNome mantem o displayName quando vem', ()=>{
+  expect(comNome({id: 'u1', displayName: 'Ana P.', email: 'ana@exemplo.com'}).displayName).toBe('Ana P.')
+  expect(comNome({id: 'u1', email: 'ana@exemplo.com'}).displayName).toBe('ana')
+  expect(comNome({id: 'u1'}).displayName).toBe('')
+  expect(comNome(null)).toBeNull()
 })
 
 it('refresh sem internet nao apaga nada', async ()=>{
