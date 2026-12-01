@@ -1,13 +1,17 @@
-"""
-Pydantic v2 Schemas: Anuncios (CRUD, Pausar, Boost, Estatisticas),
-Busca PostGIS, Favoritos, Comparador e Fotos WebP sem EXIF.
-Conforms to: ADR-11, ADR-13, RB-06 (EDTS-373 / SPRINT13_006)
+"""Esquemas Pydantic v2 dos anúncios: criar, editar, pausar, boost e estatísticas, busca
+por raio, favoritos, comparador e fotos em WebP sem EXIF.
+
+Atendem ADR-11, ADR-13 e RB-06 (EDTS-373 / SPRINT13_006).
 """
 
 from datetime import datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field
+
+# Mesmo teto da proposta (R$ 1.000.000,00). Sem teto, um número gigante estourava o
+# banco e a resposta era 500.
+MAX_PRICE_CENTS = 100_000_000
 
 
 def _check_specs(specs: dict[str, str]) -> dict[str, str]:
@@ -27,7 +31,7 @@ class AnuncioCreateRequest(BaseModel):
     marca: str | None = Field(default=None, max_length=80)
     modelo_ou_sku: str | None = Field(default=None, max_length=120)
     condicao: str = Field(default="USADO", pattern="^(NOVO|SEMINOVO|USADO|DEFEITO_SUCATA)$")
-    preco_centavos: int = Field(..., ge=0)
+    preco_centavos: int = Field(..., ge=0, le=MAX_PRICE_CENTS)
     bairro_aproximado: str | None = Field(default=None, max_length=120)
     cidade: str = Field(..., min_length=2, max_length=100)
     estado: str = Field(..., min_length=2, max_length=2)
@@ -40,7 +44,7 @@ class AnuncioUpdateRequest(BaseModel):
     titulo: str | None = Field(default=None, min_length=3, max_length=150)
     descricao: str | None = Field(default=None, max_length=4000)
     condicao: str | None = Field(default=None, pattern="^(NOVO|SEMINOVO|USADO|DEFEITO_SUCATA)$")
-    preco_centavos: int | None = Field(default=None, ge=0)
+    preco_centavos: int | None = Field(default=None, ge=0, le=MAX_PRICE_CENTS)
     specs: Specs | None = None
 
 

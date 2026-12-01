@@ -287,12 +287,15 @@ class PostgresListingRepository:
             order = "distance_km"
         rows = await self.pool.fetch(
             f"{_SELECT}, {distance} AS distance_km {_FROM}"
-            f" WHERE {' AND '.join(where)} ORDER BY {order}",
+            f" WHERE {' AND '.join(where)} ORDER BY {order}, o.id"
+            f" LIMIT {bind(f.limit)} OFFSET {bind(f.offset)}",
             *params,
         )
         return [self._listing(r) for r in rows]
 
-    async def update(self, listing_id: str, changes: dict) -> Listing:
+    async def update(
+        self, listing_id: str, changes: dict, *, allowed_status: tuple[str, ...] | None = None
+    ) -> Listing:
         key = uuid.UUID(listing_id)
         columns = {
             "titulo": ("title", ""),
@@ -308,9 +311,22 @@ class PostgresListingRepository:
                 params.append(changes[field_name])
                 assignments.append(f"{column} = ${len(params)}{cast}")
         async with self.pool.acquire() as conn, conn.transaction():
-            await conn.execute(
-                f"UPDATE public.offers SET {', '.join(assignments)} WHERE id = $1", *params
+            guard = ""
+            if allowed_status is not None:
+                params.append(list(allowed_status))
+                guard = f" AND status::text = ANY(${len(params)}::text[])"
+            # A situação é conferida no próprio UPDATE: sem isso, uma reserva feita entre a
+            # leitura e a gravação seria sobrescrita.
+            changed = await conn.fetchval(
+                f"UPDATE public.offers SET {', '.join(assignments)} WHERE id = $1{guard}"
+                " RETURNING id",
+                *params,
             )
+            if changed is None:
+                raise ProblemError(
+                    409, "OFFER_NOT_AVAILABLE",
+                    "O anúncio mudou de situação. Atualize e tente de novo.",
+                )
             if "specs" in changes:
                 await conn.execute(
                     "DELETE FROM public.offer_specs WHERE offer_id = $1 AND spec_key <> $2",
@@ -336,6 +352,16 @@ class PostgresListingRepository:
         try:
             async with self.pool.acquire() as conn, conn.transaction():
                 await ensure_account(conn, user, email)
+                # Trava o anúncio: só o que está ativo recebe destaque (STY018-RN01).
+                status = await conn.fetchval(
+                    "SELECT status::text FROM public.offers WHERE id = $1 FOR UPDATE",
+                    uuid.UUID(listing_id),
+                )
+                if status != "ATIVA":
+                    raise ProblemError(
+                        409, "OFFER_NOT_AVAILABLE",
+                        "O anúncio mudou de situação. Atualize e tente de novo.",
+                    )
                 result = await conn.fetchval(
                     "SELECT private.activate_offer_boost($1, $2, $3, $4, $5)::text",
                     uuid.UUID(listing_id),

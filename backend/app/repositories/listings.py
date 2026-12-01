@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
+from app.core.errors import ProblemError
 from app.schemas.anuncio import AnuncioPhotoItem
 
 
@@ -71,6 +72,8 @@ class SearchFilters:
     lat: float | None = None
     lon: float | None = None
     raio_km: float = 25.0
+    limit: int = 50
+    offset: int = 0
 
 
 @dataclass
@@ -93,8 +96,14 @@ class ListingRepository(Protocol):
 
     async def search(self, filters: SearchFilters) -> list[Listing]: ...
 
-    async def update(self, listing_id: str, changes: dict) -> Listing:
-        """`changes`: titulo, descricao, condicao, preco_centavos, specs e/ou status."""
+    async def update(
+        self, listing_id: str, changes: dict, *, allowed_status: tuple[str, ...] | None = None
+    ) -> Listing:
+        """`changes`: titulo, descricao, condicao, preco_centavos, specs e/ou status.
+
+        Com `allowed_status`, só altera se o anúncio ainda está numa dessas situações; senão
+        levanta `409 OFFER_NOT_AVAILABLE` (outra operação mudou o anúncio no meio).
+        """
 
     async def boost(
         self,
@@ -219,13 +228,19 @@ class InMemoryListingRepository:
                     continue
             found.append(self._view(item, distance))
         if near:
-            found.sort(key=lambda i: i.distancia_km)
+            found.sort(key=lambda i: (i.distancia_km, i.id))
         else:
-            found.sort(key=lambda i: i.created_at, reverse=True)
-        return found
+            found.sort(key=lambda i: (i.created_at, i.id), reverse=True)
+        return found[f.offset : f.offset + f.limit]
 
-    async def update(self, listing_id: str, changes: dict) -> Listing:
+    async def update(
+        self, listing_id: str, changes: dict, *, allowed_status: tuple[str, ...] | None = None
+    ) -> Listing:
         item = self._items[listing_id]
+        if allowed_status is not None and item.status not in allowed_status:
+            raise ProblemError(
+                409, "OFFER_NOT_AVAILABLE", "O anúncio mudou de situação. Atualize e tente de novo."
+            )
         for key, value in changes.items():
             setattr(item, key, value)
         item.updated_at = self.clock()

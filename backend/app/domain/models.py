@@ -474,6 +474,7 @@ class Dispute:
     resolution_notes: str | None = None
     resolved_at: datetime | None = None
     escalation_request_deadline: datetime | None = None  # PRM-33: 10 dias após a decisão
+    seller_responded_at: datetime | None = None  # só a resposta do vendedor evita a revelia
     timeline: list[TimelineEvent] = field(default_factory=list)
 
 
