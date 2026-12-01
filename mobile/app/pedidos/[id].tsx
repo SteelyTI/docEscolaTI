@@ -4,6 +4,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
+import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
 const DIA = 86400000
@@ -33,15 +34,37 @@ function comCentavos(cents: number){
   return (cents / 100).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})
 }
 
+function evento(p: any, codigo: string){
+  return (p.timeline || []).find((t: any)=> t.code == codigo)
+}
+
+function etapas(p: any){
+  const pago = evento(p, 'PAYMENT_HELD')
+  const combinado = evento(p, 'MEETUP_CONFIRMED')
+  const entregue = evento(p, 'DELIVERED')
+  const liberado = evento(p, 'ESCROW_RELEASED')
+  let encontro: any = {kind: 'MEETUP', done: false, at: null, place: null}
+  if(p.meetup) encontro = {kind: 'MEETUP', done: p.meetup.status == 'CONFIRMADO', at: p.meetup.scheduledAt, place: p.meetup.placeName}
+  else if(combinado) encontro = {kind: 'MEETUP', done: true, at: combinado.at, place: combinado.label.replace('Encontro confirmado: ', '')}
+  const garantiaAte = p.escrow.custodyReleasesAt
+  return [
+    {kind: 'CONFIRMED', done: true, at: pago ? pago.at : p.createdAt},
+    encontro,
+    {kind: 'DELIVERED', done: !!entregue, at: entregue ? entregue.at : p.deliveredAt},
+    {kind: 'WARRANTY', done: !!liberado || (!!garantiaAte && new Date(garantiaAte).getTime() <= Date.now()), at: garantiaAte},
+  ]
+}
+
 function etapa(t: any){
   if(t.kind == 'CONFIRMED') return {titulo: 'Pedido confirmado', texto: data(t.at) + ' · ' + hora(t.at), icone: 'checkmark'}
-  if(t.kind == 'MEETUP') return {titulo: t.done ? 'Encontro combinado' : 'Encontro a combinar', texto: t.done ? (t.place ? t.place.replace('Ponto seguro · ', '') + ' · ' : '') + data(t.at) + ', ' + hora(t.at) : 'Combine o horário pelo chat', icone: 'checkmark'}
+  if(t.kind == 'MEETUP') return {titulo: t.done ? 'Encontro combinado' : 'Encontro a combinar', texto: t.at ? (t.place ? t.place + ' · ' : '') + data(t.at) + ', ' + hora(t.at) : 'Combine o horário pelo chat', icone: 'checkmark'}
   if(t.kind == 'DELIVERED') return {titulo: 'Entrega confirmada por QR Code', texto: t.done ? data(t.at) + ' · ' + hora(t.at) : 'No encontro, mostre ou leia o QR Code', icone: 'checkmark'}
   return {titulo: 'Garantia de 7 dias', texto: t.at ? (t.done ? 'Encerrada em ' : 'Válida até ') + data(t.at) + ' · ' + hora(t.at) : 'Começa a contar na entrega', icone: 'shield-outline'}
 }
 
 export default function DetalhePedido(){
   const router = useRouter()
+  const sessao = useSessao()
   const params = useLocalSearchParams()
   const id = Array.isArray(params.id) ? params.id[0] : params.id
   const idValido = !!id && /^[A-Za-z0-9-]+$/.test(id)
@@ -113,33 +136,34 @@ export default function DetalhePedido(){
   }
 
   const p = pedido
-  const comprador = p.role == 'BUYER'
-  const outro = p.counterpart || {}
+  const comprador = !!(sessao && sessao.usuario) && p.buyerId == sessao.usuario.id
+  const linhas = etapas(p)
+  const liberaEm = p.escrow.custodyReleasesAt
 
   let custodiaTitulo = 'Valor em custódia'
   let custodiaSelo = 'Retido'
   let custodiaTexto = ''
-  if(p.escrow.status == 'HELD' && (p.escrowStatus == 'RESERVADO' || p.status == 'AWAITING_MEETUP')){
+  if(p.escrow.status == 'RETIDO' && p.status == 'AWAITING_MEETUP'){
     custodiaTitulo = 'Valor reservado'
     custodiaSelo = 'Reservado'
     custodiaTexto = comprador ? 'Entra em custódia na entrega, quando o vendedor ler o seu QR Code. Depois disso são 7 dias de garantia.' : 'Entra em custódia quando você ler o QR Code do comprador na entrega. Você recebe 7 dias depois, se ele não abrir uma disputa.'
-  }else if(p.escrow.status == 'HELD' && p.escrow.releasesAt){
-    custodiaTexto = comprador ? 'Liberado ao vendedor em ' + faltam(p.escrow.releasesAt) + ', se você não abrir uma disputa.' : 'Você recebe em ' + faltam(p.escrow.releasesAt) + ', se o comprador não abrir uma disputa.'
-  }else if(p.escrow.status == 'HELD'){
-    custodiaTexto = comprador ? 'Fica retido até 7 dias depois da entrega por QR Code.' : 'Você recebe 7 dias depois da entrega por QR Code, se o comprador não abrir uma disputa.'
-  }else if(p.escrow.status == 'BLOCKED'){
+  }else if(p.escrow.status == 'RETIDO' && p.status == 'DISPUTED'){
     custodiaSelo = 'Bloqueado'
     custodiaTexto = 'A liberação está parada até a decisão da disputa.'
-  }else if(p.escrow.status == 'RELEASED'){
+  }else if(p.escrow.status == 'RETIDO' && liberaEm){
+    custodiaTexto = comprador ? 'Liberado ao vendedor em ' + faltam(liberaEm) + ', se você não abrir uma disputa.' : 'Você recebe em ' + faltam(liberaEm) + ', se o comprador não abrir uma disputa.'
+  }else if(p.escrow.status == 'RETIDO'){
+    custodiaTexto = comprador ? 'Fica retido até 7 dias depois da entrega por QR Code.' : 'Você recebe 7 dias depois da entrega por QR Code, se o comprador não abrir uma disputa.'
+  }else if(p.escrow.status == 'LIBERADO'){
     custodiaTitulo = 'Valor liberado'
     custodiaSelo = 'Liberado'
-    custodiaTexto = 'Liberado ao vendedor em ' + data(p.escrow.releasesAt) + '.'
+    custodiaTexto = 'Liberado ao vendedor em ' + data(p.escrow.finalizedAt || liberaEm) + '.'
   }else{
     custodiaTitulo = 'Valor estornado'
     custodiaSelo = 'Estornado'
     custodiaTexto = 'O valor voltou para o comprador.'
   }
-  const bloqueado = p.escrow.status == 'BLOCKED'
+  const bloqueado = p.status == 'DISPUTED'
 
   const acoes: any[] = []
   if(p.status == 'AWAITING_MEETUP' && comprador) acoes.push({texto: 'Meu QR de entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id})
@@ -153,7 +177,7 @@ export default function DetalhePedido(){
 
   return (
     <View style={styles.container}>
-      <Topo titulo={'Pedido #' + p.code}/>
+      <Topo titulo={'Pedido #' + p.number}/>
       <ScrollView
         testID="pedido"
         contentContainerStyle={{padding:24, gap:14, paddingBottom:40}}
@@ -166,7 +190,7 @@ export default function DetalhePedido(){
           </View>
           <View style={{flex:1, gap:2}}>
             <Text style={styles.titulo}>{p.offerTitle}</Text>
-            <Text style={styles.caption}>{comprador ? 'Vendedor' : 'Comprador'}: {outro.displayName}{p.neighborhood ? ' · ' + p.neighborhood : ''}</Text>
+            <Text style={styles.caption}>{comprador ? 'Sua compra' : 'Sua venda'}</Text>
             <Text style={styles.preco}>R$ {reais(p.amountCents)}</Text>
           </View>
         </View>
@@ -183,9 +207,9 @@ export default function DetalhePedido(){
         </View>
 
         <View style={styles.card} accessibilityLabel="Linha do tempo do pedido">
-          {p.timeline.map((t: any, i: number) => {
+          {linhas.map((t: any, i: number) => {
             const e = etapa(t)
-            const ultima = i == p.timeline.length - 1
+            const ultima = i == linhas.length - 1
             return (
               <View key={t.kind} style={styles.etapa} accessible accessibilityLabel={e.titulo + ', ' + e.texto + (t.done ? ', concluído' : ', pendente')}>
                 <View style={{alignItems:'center'}}>
@@ -206,21 +230,21 @@ export default function DetalhePedido(){
         <View>
           <View style={styles.resumo}>
             <Text style={styles.caption}>Valor do item</Text>
-            <Text style={styles.textobranco}>R$ {reais(p.itemCents)}</Text>
+            <Text style={styles.textobranco}>R$ {reais(p.amountCents)}</Text>
           </View>
           {p.discountCents > 0 ? (
             <View style={styles.resumo}>
-              <Text style={styles.caption}>Moedas ESG ({p.coinsUsed})</Text>
+              <Text style={styles.caption}>Moedas ESG ({p.coinsDiscountUsed})</Text>
               <Text style={[styles.textobranco, {color:cores.verdeEsg}]}>- R$ {comCentavos(p.discountCents)}</Text>
             </View>
           ) : null}
           <View style={styles.resumo}>
             <Text style={styles.caption}>Taxa da plataforma</Text>
-            <Text style={styles.textobranco}>R$ {comCentavos(p.feeCents)}</Text>
+            <Text style={styles.textobranco}>R$ {comCentavos(p.platformFeeCents)}</Text>
           </View>
           <View style={[styles.resumo, {borderBottomWidth:0}]}>
-            <Text style={styles.caption}>Total pago{p.paymentMethod == 'CARTAO' && p.installments > 1 ? ' (' + p.installments + 'x)' : ''}</Text>
-            <Text style={[styles.textobranco, {color:cores.verde}]}>R$ {reais(p.amountCents)}</Text>
+            <Text style={styles.caption}>Total pago</Text>
+            <Text style={[styles.textobranco, {color:cores.verde}]}>R$ {reais(p.paidCents)}</Text>
           </View>
         </View>
 
@@ -235,9 +259,9 @@ export default function DetalhePedido(){
 
         {aviso ? <Text style={styles.aviso} accessibilityLiveRegion="polite">{aviso}</Text> : null}
 
-        {p.threadId ? (
-          <TouchableOpacity onPress={()=> router.push('/conversa/' + p.threadId)} accessibilityRole="button" accessibilityLabel={'Abrir conversa com ' + outro.displayName}>
-            <Text style={styles.link}>Abrir conversa com {outro.displayName}</Text>
+        {comprador ? (
+          <TouchableOpacity onPress={()=> router.push('/conversa/nova?anuncio=' + p.offerId)} accessibilityRole="button" accessibilityLabel="Abrir conversa com o vendedor">
+            <Text style={styles.link}>Abrir conversa com o vendedor</Text>
           </TouchableOpacity>
         ) : null}
       </ScrollView>

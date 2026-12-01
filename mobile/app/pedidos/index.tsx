@@ -6,11 +6,16 @@ import { reais } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
+const PAPEIS = [
+  {nome: 'Compras', role: 'COMPRADOR'},
+  {nome: 'Vendas', role: 'VENDEDOR'},
+]
+
 const FILTROS = [
   {nome: 'Todos', status: ''},
-  {nome: 'Em andamento', status: 'AWAITING_MEETUP,IN_CUSTODY'},
-  {nome: 'Entregues', status: 'COMPLETED'},
-  {nome: 'Em disputa', status: 'DISPUTED'},
+  {nome: 'Aguardando encontro', status: 'AWAITING_MEETUP'},
+  {nome: 'Em custódia', status: 'IN_CUSTODY'},
+  {nome: 'Concluídos', status: 'COMPLETED'},
 ]
 
 const STATUS: any = {
@@ -40,9 +45,9 @@ export default function Pedidos(){
   const router = useRouter()
 
   const [pedidos, setPedidos] = useState<any[]>([])
+  const [papel, setPapel] = useState(0)
   const [filtro, setFiltro] = useState(0)
   const [busca, setBusca] = useState('')
-  const [total, setTotal] = useState(0)
   const [cursor, setCursor] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
   const [atualizando, setAtualizando] = useState(false)
@@ -51,33 +56,31 @@ export default function Pedidos(){
   const [aviso, setAviso] = useState('')
   const pedindo = useRef(false)
   const versao = useRef(0)
+  const papelAtual = useRef(0)
   const filtroAtual = useRef(0)
-  const buscaAtual = useRef('')
+  papelAtual.current = papel
   filtroAtual.current = filtro
-  buscaAtual.current = busca
 
-  function montar(qual: number, texto: string, depois: any){
-    let url = '/orders?limit=10'
+  function montar(quem: number, qual: number, depois: any){
+    let url = '/orders?limit=10&role=' + PAPEIS[quem].role
     if(FILTROS[qual].status) url += '&status=' + FILTROS[qual].status
-    if(texto.trim()) url += '&q=' + encodeURIComponent(texto.trim())
-    if(depois) url += '&cursor=' + depois
+    if(depois) url += '&cursor=' + encodeURIComponent(depois)
     return url
   }
 
-  async function carregar(qual = filtro, texto = busca){
+  async function carregar(quem = papel, qual = filtro){
     const minha = versao.current + 1
     versao.current = minha
     pedindo.current = false
     setMaisCarregando(false)
     setErro('')
     try{
-      const res = await chamar(montar(qual, texto, null))
+      const res = await chamar(montar(quem, qual, null))
       const dados = await lerResposta(res)
       if(minha != versao.current) return
       if(res.ok){
         setPedidos(dados.data || [])
         setCursor(dados.meta && dados.meta.hasMore ? dados.meta.nextCursor : null)
-        setTotal(dados.meta && dados.meta.total != undefined ? dados.meta.total : (dados.data || []).length)
       }else{
         setErro(dados.detail || 'erro ao carregar os pedidos')
       }
@@ -95,7 +98,7 @@ export default function Pedidos(){
     pedindo.current = true
     setMaisCarregando(true)
     try{
-      const res = await chamar(montar(filtro, busca, cursor))
+      const res = await chamar(montar(papel, filtro, cursor))
       const dados = await lerResposta(res)
       if(minha != versao.current) return
       if(res.ok){
@@ -113,30 +116,43 @@ export default function Pedidos(){
   }
 
   useFocusEffect(useCallback(()=>{
-    carregar(filtroAtual.current, buscaAtual.current)
+    carregar(papelAtual.current, filtroAtual.current)
   },[]))
+
+  function trocarPapel(i: number){
+    setPapel(i)
+    setAviso('')
+    setCarregando(true)
+    carregar(i, filtro)
+  }
 
   function trocarFiltro(i: number){
     setFiltro(i)
     setAviso('')
     setCarregando(true)
-    carregar(i, busca)
-  }
-
-  function buscar(){
-    setCarregando(true)
-    carregar(filtro, busca)
+    carregar(papel, i)
   }
 
   function acoes(p: any){
+    const comprador = PAPEIS[papel].role == 'COMPRADOR'
     const lista: any[] = [{texto: 'Ver detalhes', rota: '/pedidos/' + p.id}]
-    if(p.status == 'AWAITING_MEETUP' && p.role == 'BUYER') lista.push({texto: 'Meu QR de entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id, cheio: true})
-    if(p.status == 'AWAITING_MEETUP' && p.role == 'SELLER') lista.push({texto: 'Validar entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id, cheio: true})
-    if(p.status == 'IN_CUSTODY' && p.role == 'BUYER') lista.push({texto: 'Solicitar garantia', icone: 'shield-outline', rota: '/garantia/' + p.id, cheio: true})
+    if(p.status == 'AWAITING_MEETUP' && comprador) lista.push({texto: 'Meu QR de entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id, cheio: true})
+    if(p.status == 'AWAITING_MEETUP' && !comprador) lista.push({texto: 'Validar entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id, cheio: true})
+    if(p.status == 'IN_CUSTODY' && comprador) lista.push({texto: 'Solicitar garantia', icone: 'shield-outline', rota: '/garantia/' + p.id, cheio: true})
     if(p.status == 'DISPUTED' && p.disputeId) lista.push({texto: 'Ver disputa', icone: 'warning-outline', rota: '/disputa/' + p.disputeId, cheio: true})
-    if(p.status == 'COMPLETED' && p.role == 'BUYER') lista.push({texto: 'Avaliar compra', emBreve: true})
+    if(p.status == 'COMPLETED' && comprador) lista.push({texto: 'Avaliar compra', emBreve: true})
     return lista
   }
+
+  function lugar(p: any){
+    if(p.meetup) return p.meetup.placeName
+    const e = (p.timeline || []).find((t: any)=> t.code == 'MEETUP_CONFIRMED')
+    if(e) return e.label.replace('Encontro confirmado: ', '')
+    return 'Encontro a combinar'
+  }
+
+  const texto = busca.trim().toLowerCase().replace('#', '')
+  const visiveis = texto ? pedidos.filter(p => String(p.offerTitle).toLowerCase().includes(texto) || String(p.number).toLowerCase().includes(texto)) : pedidos
 
   return (
     <View style={styles.container}>
@@ -154,17 +170,24 @@ export default function Pedidos(){
           style={styles.input}
           value={busca}
           onChangeText={setBusca}
-          onSubmitEditing={buscar}
           returnKeyType="search"
           placeholder="Buscar por peça ou #pedido"
           placeholderTextColor={cores.placeholder}
           accessibilityLabel="Buscar por peça ou número do pedido"
         />
         {busca ? (
-          <TouchableOpacity onPress={()=>{ setBusca(''); setCarregando(true); carregar(filtro, '') }} accessibilityRole="button" accessibilityLabel="Limpar busca" hitSlop={8}>
+          <TouchableOpacity onPress={()=> setBusca('')} accessibilityRole="button" accessibilityLabel="Limpar busca" hitSlop={8}>
             <Ionicons name="close-circle" size={18} color={cores.cinza}/>
           </TouchableOpacity>
         ) : null}
+      </View>
+
+      <View style={styles.papeis} accessibilityRole="tablist">
+        {PAPEIS.map((p, i) => (
+          <TouchableOpacity key={p.nome} style={[styles.papel, papel == i && styles.papelativo]} onPress={()=> trocarPapel(i)} accessibilityRole="tab" accessibilityState={{selected: papel == i}} accessibilityLabel={p.nome}>
+            <Text style={[styles.textofiltro, {color: papel == i ? cores.verde : cores.cinza}]}>{p.nome}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       <View>
@@ -172,7 +195,6 @@ export default function Pedidos(){
           {FILTROS.map((f, i) => (
             <TouchableOpacity key={f.nome} style={[styles.filtro, filtro == i && styles.filtroativo]} onPress={()=> trocarFiltro(i)} accessibilityRole="tab" accessibilityState={{selected: filtro == i}} accessibilityLabel={f.nome}>
               <Text style={[styles.textofiltro, {color: filtro == i ? cores.fundo : cores.cinza}]}>{f.nome}</Text>
-              {filtro == i && !carregando && !erro ? <View style={styles.contador}><Text style={styles.numero}>{total}</Text></View> : null}
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -192,7 +214,7 @@ export default function Pedidos(){
       ) : (
         <FlatList
           testID="pedidos"
-          data={pedidos}
+          data={visiveis}
           keyExtractor={(item)=> item.id}
           contentContainerStyle={{padding:24, gap:12, paddingBottom:60}}
           onEndReached={carregarMais}
@@ -202,7 +224,7 @@ export default function Pedidos(){
           ListEmptyComponent={
             <View style={styles.vazio}>
               <Ionicons name="bag-handle-outline" size={36} color={cores.cinza}/>
-              <Text style={styles.textovazio}>{busca.trim() ? 'Nenhum pedido encontrado para essa busca.' : filtro == 0 ? 'Você ainda não tem pedidos.' : 'Nenhum pedido ' + FILTROS[filtro].nome.toLowerCase() + '.'}</Text>
+              <Text style={styles.textovazio}>{texto ? 'Nenhum pedido encontrado para essa busca.' : filtro == 0 ? (papel == 0 ? 'Você ainda não tem compras.' : 'Você ainda não tem vendas.') : 'Nenhum pedido ' + FILTROS[filtro].nome.toLowerCase() + '.'}</Text>
             </View>
           }
           renderItem={({item})=>{
@@ -210,22 +232,22 @@ export default function Pedidos(){
             return (
               <View style={[styles.card, item.status == 'AWAITING_MEETUP' && {borderColor:cores.verde}]}>
                 <View style={styles.cabeca}>
-                  <Text style={styles.caption}>#{item.code} · {quando(item.createdAt)}{item.role == 'SELLER' ? ' · Venda' : ''}</Text>
+                  <Text style={styles.caption}>#{item.number} · {quando(item.createdAt)}</Text>
                   <View style={[styles.selo, {borderColor:s.cor}]}>
                     <Ionicons name={s.icone} size={13} color={s.cor}/>
                     <Text style={[styles.textoselo, {color:s.cor}]}>{s.texto}</Text>
                   </View>
                 </View>
 
-                <TouchableOpacity style={styles.linha} onPress={()=> router.push('/pedidos/' + item.id)} accessibilityRole="button" accessibilityLabel={'Pedido ' + item.code + ', ' + item.offerTitle + ', ' + s.texto + ', R$ ' + reais(item.amountCents)}>
+                <TouchableOpacity style={styles.linha} onPress={()=> router.push('/pedidos/' + item.id)} accessibilityRole="button" accessibilityLabel={'Pedido ' + item.number + ', ' + item.offerTitle + ', ' + s.texto + ', R$ ' + reais(item.amountCents)}>
                   <View style={styles.foto}>
                     <Ionicons name="hardware-chip-outline" size={20} color={cores.cinza}/>
                   </View>
                   <View style={{flex:1}}>
                     <Text style={styles.titulo} numberOfLines={1}>{item.offerTitle}</Text>
-                    <Text style={styles.caption} numberOfLines={1}>{item.meetupPlace || 'Encontro a combinar'} · <Text style={{color: item.status == 'AWAITING_MEETUP' ? cores.verde : cores.branco}}>R$ {reais(item.amountCents)}</Text></Text>
+                    <Text style={styles.caption} numberOfLines={1}>{lugar(item)} · <Text style={{color: item.status == 'AWAITING_MEETUP' ? cores.verde : cores.branco}}>R$ {reais(item.amountCents)}</Text></Text>
                     {item.status == 'AWAITING_MEETUP' ? <Text style={styles.caption} numberOfLines={1}>Valor reservado · entra em custódia na entrega</Text> : null}
-                    {item.status == 'IN_CUSTODY' && item.escrow && item.escrow.releasesAt ? <Text style={styles.caption} numberOfLines={1}>Valor em custódia · liberado em {faltam(item.escrow.releasesAt)}</Text> : null}
+                    {item.status == 'IN_CUSTODY' && item.escrow && item.escrow.custodyReleasesAt ? <Text style={styles.caption} numberOfLines={1}>Valor em custódia · liberado em {faltam(item.escrow.custodyReleasesAt)}</Text> : null}
                   </View>
                 </TouchableOpacity>
 
@@ -261,12 +283,13 @@ const styles = StyleSheet.create({
   titulotopo:  {fontFamily:fontes.titulo, fontSize:18, color:cores.branco},
   busca:       {flexDirection:'row', alignItems:'center', gap:8, marginHorizontal:24, paddingHorizontal:14, minHeight:48, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo},
   input:       {flex:1, color:cores.branco, fontFamily:fontes.texto, fontSize:15},
+  papeis:      {flexDirection:'row', marginHorizontal:24, marginTop:12, borderBottomWidth:1, borderBottomColor:cores.borda},
+  papel:       {flex:1, minHeight:44, alignItems:'center', justifyContent:'center'},
+  papelativo:  {borderBottomWidth:2, borderBottomColor:cores.verde},
   filtros:     {gap:8, paddingHorizontal:24, paddingTop:12},
   filtro:      {flexDirection:'row', alignItems:'center', gap:6, minHeight:40, paddingHorizontal:16, borderRadius:999, borderWidth:1, borderColor:cores.borda},
   filtroativo: {borderColor:cores.verde, backgroundColor:cores.verde},
   textofiltro: {fontFamily:fontes.textoForte, fontSize:14},
-  contador:    {minWidth:20, height:20, paddingHorizontal:6, borderRadius:10, backgroundColor:cores.fundo, alignItems:'center', justifyContent:'center'},
-  numero:      {fontFamily:fontes.textoForte, fontSize:11, color:cores.verde},
   aviso:       {fontFamily:fontes.textoMedio, fontSize:13, color:cores.vermelho, paddingHorizontal:24, paddingTop:12},
   card:        {padding:14, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.card, gap:12},
   cabeca:      {flexDirection:'row', alignItems:'center', justifyContent:'space-between', gap:8},
