@@ -279,7 +279,7 @@ export default function ConfirmarEntrega(){
           <Text style={styles.textobranco}>Abrir disputa</Text>
         </TouchableOpacity>
         {fechado ? (
-          <TouchableOpacity style={[styles.botao, {flex:1}]} onPress={()=> router.back()} accessibilityRole="button">
+          <TouchableOpacity style={[styles.botao, {flex:1}]} onPress={()=> router.dismissTo('/pedidos/' + id)} accessibilityRole="button">
             <Text style={styles.textobotao}>Voltar ao pedido</Text>
           </TouchableOpacity>
         ) : (
