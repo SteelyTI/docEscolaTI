@@ -46,6 +46,7 @@ PROTECTED_POST_PATTERNS = [
     re.compile(rf"^{API_PREFIX}/arbitragem/disputas/[^/]+/decisoes/?$"),
     re.compile(rf"^{API_PREFIX}/denuncias/?$"),
     re.compile(rf"^{API_PREFIX}/denuncias/[^/]+/(decisao|sancao)/?$"),
+    re.compile(rf"^{API_PREFIX}/ong/requests/[^/]+/donations/?$"),
 ]
 
 

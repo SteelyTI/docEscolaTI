@@ -17,7 +17,7 @@ from app.api import (
     wallet,
 )
 from app.api.deps import Svc
-from app.api.v1.endpoints import anuncios
+from app.api.v1.endpoints import anuncios, esg, ong
 from app.core.errors import PROBLEM_RESPONSES
 from app.core.schemas import CamelModel
 from app.repositories.profiles import FALLBACK_NAME
@@ -27,7 +27,7 @@ router = APIRouter(responses=PROBLEM_RESPONSES)
 
 for module in (
     wallet, orders, proposals, chat, meetups, notifications,
-    disputes, arbitragem, complaints, anuncios, auth,
+    disputes, arbitragem, complaints, anuncios, auth, esg, ong,
 ):
     router.include_router(module.router)
 
