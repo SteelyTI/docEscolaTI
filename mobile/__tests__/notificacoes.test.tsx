@@ -213,4 +213,20 @@ describe('push no development build', ()=>{
     desligar()
     expect(avisos.addPushTokenListener.mock.results[0].value.remove).toHaveBeenCalled()
   })
+
+  it('o evento do token que o proprio pedido de token dispara nao vira loop', async ()=>{
+    let vezes = 0
+    avisos.getExpoPushTokenAsync.mockImplementation(async ()=>{
+      vezes++
+      const ouvinte = avisos.addPushTokenListener.mock.calls[0][0]
+      if(vezes < 50) ouvinte({type: 'ios', data: 'token-apns-fixo'})
+      throw new Error('No "projectId" found')
+    })
+    const aviso = jest.spyOn(console, 'warn').mockImplementation(()=>{})
+    const desligar = ligarAvisos()
+    await new Promise(r => setTimeout(r, 50))
+    expect(vezes).toBeLessThanOrEqual(2)
+    desligar()
+    aviso.mockRestore()
+  })
 })

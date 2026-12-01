@@ -20,6 +20,7 @@ const ROTAS = [
 ]
 
 let tokenAtual = ''
+let tokenDoAparelho = ''
 let motivoSemPush = ''
 
 export function semPushPorque(){
@@ -130,7 +131,10 @@ export function ligarAvisos(){
       handleNotification: async ()=> ({shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false})
     })
     assinatura = Notifications.addNotificationResponseReceivedListener(abrirAviso)
-    trocaDeToken = Notifications.addPushTokenListener(()=>{
+    trocaDeToken = Notifications.addPushTokenListener((novo: any)=>{
+      const dado = novo && novo.data ? String(novo.data) : ''
+      if(!dado || dado == tokenDoAparelho) return
+      tokenDoAparelho = dado
       registrarAparelho()
     })
     Notifications.getLastNotificationResponseAsync().then(r => { if(r) abrirAviso(r) }).catch(()=>{})
