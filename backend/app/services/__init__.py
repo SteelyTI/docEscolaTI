@@ -4,9 +4,10 @@ import logging
 
 from app.core.config import Settings
 from app.domain.store import MemoryStore
+from app.repositories.chat import InMemoryChatRepository
 from app.security.qr_signature import QrSigner
 from app.services.base import Clock, Context, utc_now
-from app.services.chat import ChatService
+from app.services.chat import ChatService, MemoryOfferLookup
 from app.services.complaints import ComplaintService
 from app.services.disputes import DisputeService
 from app.services.gateway import SandboxGateway
@@ -39,7 +40,13 @@ class Services:
         self.wallet = WalletService(ctx)
         self.offers = OfferService(ctx, self.notifications)
         self.proposals = ProposalService(ctx, self.offers, self.notifications)
-        self.chat = ChatService(ctx, self.offers, self.notifications)
+        # Com banco, `main.py` troca o repositório e a consulta de anúncios do chat.
+        self.chat = ChatService(
+            ctx,
+            InMemoryChatRepository(ctx.store),
+            MemoryOfferLookup(self.offers),
+            self.notifications,
+        )
         self.gateway = SandboxGateway(settings.payment_gateway_provider)
         self.orders = OrderService(
             ctx, self.offers, self.proposals, self.wallet, self.notifications, self.gateway

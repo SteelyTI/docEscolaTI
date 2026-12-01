@@ -11,6 +11,7 @@ import io
 import sys
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -23,6 +24,7 @@ from app.core.config import Settings
 from app.core.database import normalize_dsn
 from app.core.errors import ProblemError
 from app.repositories.accounts import DuplicateAccount, PostgresAccountRepository
+from app.repositories.chat import PostgresChatRepository
 from app.repositories.listings import NewListing, PhotoUpload, SearchFilters
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
@@ -186,6 +188,30 @@ async def check_accounts(conn: asyncpg.Connection, seller: str, buyer: str, emai
     expect(await attempts.blocked_seconds(email) == 0, "liberar a conta")
 
 
+async def check_chat(
+    conn: asyncpg.Connection, listing_id: str, seller: str, buyer: str, email: str
+) -> None:
+    chat = PostgresChatRepository(SingleConnectionPool(conn))
+    now = datetime.now(UTC)
+    thread, created = await chat.create(listing_id, buyer, email, seller, now)
+    expect(created and thread.seller_id == seller, "abrir conversa")
+    again, created = await chat.create(listing_id, buyer, email, seller, now)
+    expect(not created and again.id == thread.id, "uma conversa por anúncio e comprador")
+    expect((await chat.find(listing_id, buyer)).id == thread.id, "achar a conversa")
+    first = await chat.add_message(thread, buyer, "Ainda está disponível?", now)
+    second = await chat.add_message(thread, seller, "Está, sim.", now)
+    stored = await chat.messages(thread.id)
+    expect(
+        [m.content for m in stored] == ["Ainda está disponível?", "Está, sim."]
+        and first.seq < second.seq,
+        "gravar e ler mensagens em ordem",
+    )
+    expect((await chat.get(thread.id)).updated_at == second.created_at, "atualizar a conversa")
+    expect([t.id for t in await chat.list_for(seller)] == [thread.id], "listar as conversas")
+    await chat.mark_read([stored[0]], now)
+    expect((await chat.messages(thread.id))[0].read_at == now, "marcar como lida")
+
+
 async def check_cycle(
     conn: asyncpg.Connection, storage, supabase_url: str, http: httpx.AsyncClient
 ) -> None:
@@ -278,6 +304,7 @@ async def check_cycle(
     # O comprador precisa existir para o teste de CPF repetido.
     await repo.toggle_favorite(created.id, buyer, email)
     await check_accounts(conn, seller, buyer, f"{marker}-vendedor@example.com")
+    await check_chat(conn, created.id, seller, buyer, email)
 
 
 async def main() -> int:

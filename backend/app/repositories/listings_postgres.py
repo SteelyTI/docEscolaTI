@@ -14,6 +14,7 @@ import asyncpg
 
 from app.core.errors import ProblemError
 from app.repositories.listings import Listing, NewListing, PhotoUpload, SearchFilters
+from app.repositories.users import ensure_account, user_uuid
 from app.schemas.anuncio import AnuncioPhotoItem
 from app.services.media_sanitizer import MAX_PHOTOS_PER_LISTING
 from app.services.storage import StorageError, SupabaseStorage, public_url
@@ -58,17 +59,6 @@ def _uuid_or_none(value: str | None) -> uuid.UUID | None:
         return uuid.UUID(value) if value else None
     except ValueError:
         return None
-
-
-def _user_uuid(user_id: str) -> uuid.UUID:
-    parsed = _uuid_or_none(user_id)
-    if parsed is None:
-        raise ProblemError(
-            422,
-            "VALIDATION_ERROR",
-            "O banco exige que o id do usuário no token (sub) seja um UUID.",
-        )
-    return parsed
 
 
 def _photo(media: dict) -> AnuncioPhotoItem:
@@ -156,43 +146,6 @@ class PostgresListingRepository:
         return photos
 
     @staticmethod
-    async def _ensure_user(conn: asyncpg.Connection, user_id: uuid.UUID, email: str | None) -> None:
-        """Cria usuário, perfil e carteira na primeira escrita.
-
-        O gatilho da migration 0010 só cobre contas do Supabase Auth, e a API ainda não tem
-        cadastro próprio.
-        """
-        if not await conn.fetchval("SELECT 1 FROM public.users WHERE id = $1", user_id):
-            await PostgresListingRepository._insert_user(conn, user_id, email)
-        await conn.execute(
-            "INSERT INTO public.profiles (user_id, display_name)"
-            " SELECT id, left(split_part(email, '@', 1), 120) FROM public.users WHERE id = $1"
-            " ON CONFLICT (user_id) DO NOTHING",
-            user_id,
-        )
-        await conn.execute(
-            "INSERT INTO public.wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
-            user_id,
-        )
-
-    @staticmethod
-    async def _insert_user(
-        conn: asyncpg.Connection, user_id: uuid.UUID, email: str | None
-    ) -> None:
-        if not email:
-            raise ProblemError(422, "VALIDATION_ERROR", "O token precisa informar o e-mail.")
-        try:
-            await conn.execute(
-                "INSERT INTO public.users (id, email) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
-                user_id,
-                email,
-            )
-        except asyncpg.UniqueViolationError as exc:
-            raise ProblemError(
-                409, "CONFLICT", "Já existe outra conta com o e-mail deste token."
-            ) from exc
-
-    @staticmethod
     async def _write_specs(
         conn: asyncpg.Connection, listing_id: uuid.UUID, specs: dict[str, str]
     ) -> None:
@@ -204,7 +157,7 @@ class PostgresListingRepository:
             )
 
     async def create(self, seller_id: str, email: str | None, data: NewListing) -> Listing:
-        seller = _user_uuid(seller_id)
+        seller = user_uuid(seller_id)
         async with self.pool.acquire() as conn, conn.transaction():
             category_id = await conn.fetchval(
                 "SELECT id FROM public.hardware_categories WHERE slug = $1 AND is_active",
@@ -218,7 +171,7 @@ class PostgresListingRepository:
                 raise ProblemError(
                     422, "VALIDATION_ERROR", f"Categoria inválida. Categorias aceitas: {valid}."
                 )
-            await self._ensure_user(conn, seller, email)
+            await ensure_account(conn, seller, email)
             # RB-06: a coluna pública recebe só a posição arredondada (cerca de 1 km).
             listing_id = await conn.fetchval(
                 """
@@ -378,10 +331,10 @@ class PostgresListingRepository:
     ) -> datetime:
         # A função da migration 0008 debita a carteira, grava o extrato e estende o destaque
         # numa só transação. Repetir a mesma chave devolve o resultado sem cobrar de novo.
-        user = _user_uuid(user_id)
+        user = user_uuid(user_id)
         try:
             async with self.pool.acquire() as conn, conn.transaction():
-                await self._ensure_user(conn, user, email)
+                await ensure_account(conn, user, email)
                 result = await conn.fetchval(
                     "SELECT private.activate_offer_boost($1, $2, $3, $4, $5)::text",
                     uuid.UUID(listing_id),
@@ -479,7 +432,7 @@ class PostgresListingRepository:
     async def toggle_favorite(
         self, listing_id: str, user_id: str, email: str | None
     ) -> tuple[bool, int]:
-        key, user = uuid.UUID(listing_id), _user_uuid(user_id)
+        key, user = uuid.UUID(listing_id), user_uuid(user_id)
         async with self.pool.acquire() as conn, conn.transaction():
             removed = await conn.fetchval(
                 "DELETE FROM public.offer_favorites WHERE offer_id = $1 AND user_id = $2"
@@ -488,7 +441,7 @@ class PostgresListingRepository:
                 user,
             )
             if not removed:
-                await self._ensure_user(conn, user, email)
+                await ensure_account(conn, user, email)
                 await conn.execute(
                     "INSERT INTO public.offer_favorites (offer_id, user_id) VALUES ($1, $2)"
                     " ON CONFLICT DO NOTHING",

@@ -103,7 +103,8 @@ Ainda fora do banco:
 - Excluir ou pausar um anúncio não apaga as fotos: quem tiver o link público ainda as vê. A miniatura 400x400 do ADR-11 ainda não é gerada.
 - O saldo de `GET /wallet` ainda vem da carteira em memória, não da do banco.
 - Pausar não suspende o prazo do boost (STY018-RN04), e só moedas são aceitas (sem cartão nem cota de ONG).
-- Propostas, chat e checkout ainda usam o cadastro em memória (`OfferService`) e não enxergam os anúncios do banco.
+- Propostas e checkout ainda usam o cadastro em memória (`OfferService`) e não enxergam os anúncios do banco.
+- **Chat:** com `DATABASE_URL`, conversas e mensagens ficam em `chat_threads` e `chat_messages` sobre os anúncios do banco. A marcação de lida segue em memória (falta `read_at`), as notificações também, e os contatos não são liberados enquanto a reserva não for gravada.
 
 ## Cadastro e login
 

@@ -16,6 +16,7 @@ from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
+from app.repositories.chat import PostgresChatRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
@@ -28,6 +29,7 @@ from app.security.turnstile import (
 from app.services import Services, demo_seed
 from app.services.auth import AuthService
 from app.services.base import Clock, utc_now
+from app.services.chat import ListingOfferLookup
 from app.services.storage import SupabaseStorage
 from app.services.supabase_auth import SupabaseAuth
 
@@ -65,6 +67,8 @@ def create_app(
             pool, storage, supabase_url=settings.supabase_url
         )
         app.state.health_checks = {"core_db": partial(database.check, pool)}
+        app.state.services.chat.repository = PostgresChatRepository(pool)
+        app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
         if settings.supabase_publishable_key and settings.supabase_url:
             # Contas no banco: o contador de falhas também passa a ser persistente (ADR-21).
             app.state.captcha_gate.attempts = login_attempts or PostgresLoginAttemptStore(pool)

@@ -1,51 +1,108 @@
 """Chat de negociação (tela 022; STY021) com bloqueio de contatos antes da reserva (ADR-02)."""
 
+from dataclasses import dataclass
+from typing import Protocol
+
 from app.core.errors import ProblemError
 from app.domain.models import ChatMessage, ChatThread, OfferStatus
+from app.repositories.chat import ChatRepository
+from app.repositories.listings import ListingRepository
 from app.services.base import Context, not_found
 from app.services.content_moderation import ensure_clean
 from app.services.notifications import NotificationService
 from app.services.offers import OfferService
 
 
+@dataclass(frozen=True)
+class OfferView:
+    """O que o chat precisa saber do anúncio."""
+
+    id: str
+    seller_id: str
+    title: str
+    price_cents: int
+    status: OfferStatus
+    reserved_for: str | None = None
+
+
+class OfferLookup(Protocol):
+    async def get(self, offer_id: str) -> OfferView: ...
+
+
+class MemoryOfferLookup:
+    def __init__(self, offers: OfferService) -> None:
+        self.offers = offers
+
+    async def get(self, offer_id: str) -> OfferView:
+        offer = self.offers.get(offer_id)
+        return OfferView(
+            offer.id,
+            offer.seller_id,
+            offer.title,
+            offer.price_cents,
+            offer.status,
+            offer.reserved_for,
+        )
+
+
+class ListingOfferLookup:
+    """Anúncios gravados no banco. A reserva ainda não tem coluna em `public.offers`."""
+
+    def __init__(self, listings: ListingRepository) -> None:
+        self.listings = listings
+
+    async def get(self, offer_id: str) -> OfferView:
+        listing = await self.listings.get(offer_id)
+        if listing is None:
+            raise not_found("Anúncio")
+        # Rascunho não existe na negociação: tratado como indisponível.
+        known = listing.status in OfferStatus.__members__
+        return OfferView(
+            listing.id,
+            listing.seller_id,
+            listing.titulo,
+            listing.preco_centavos,
+            OfferStatus(listing.status) if known else OfferStatus.REMOVIDA,
+        )
+
+
 class ChatService:
     def __init__(
-        self, ctx: Context, offers: OfferService, notifications: NotificationService
+        self,
+        ctx: Context,
+        repository: ChatRepository,
+        offers: OfferLookup,
+        notifications: NotificationService,
     ) -> None:
         self.ctx = ctx
+        self.repository = repository
         self.offers = offers
         self.notifications = notifications
 
-    def open(self, buyer_id: str, offer_id: str) -> tuple[ChatThread, bool]:
+    async def open(
+        self, buyer_id: str, buyer_email: str | None, offer_id: str
+    ) -> tuple[ChatThread, bool]:
         """Abre ou recupera a conversa (uma por oferta e comprador)."""
-        offer = self.offers.get(offer_id)
+        offer = await self.offers.get(offer_id)
         if offer.seller_id == buyer_id:
             raise ProblemError(422, "OWN_OFFER", "O vendedor responde pelas conversas já abertas.")
-        for thread in self.ctx.store.threads.values():
-            if thread.offer_id == offer_id and thread.buyer_id == buyer_id:
-                return thread, False
+        thread = await self.repository.find(offer.id, buyer_id)
+        if thread:
+            return thread, False
         if offer.status not in (OfferStatus.ATIVA, OfferStatus.RESERVADA):
             raise ProblemError(409, "OFFER_NOT_AVAILABLE", "O anúncio não está disponível.")
-        store = self.ctx.store
-        now = self.ctx.now()
-        thread = ChatThread(
-            id=store.new_id(), seq=store.next_seq(), offer_id=offer_id, buyer_id=buyer_id,
-            seller_id=offer.seller_id, created_at=now, updated_at=now,
+        return await self.repository.create(
+            offer.id, buyer_id, buyer_email, offer.seller_id, self.ctx.now()
         )
-        store.threads[thread.id] = thread
-        return thread, True
 
-    def get(self, user_id: str, chat_id: str) -> ChatThread:
-        thread = self.ctx.store.threads.get(chat_id)
+    async def get(self, user_id: str, chat_id: str) -> ChatThread:
+        thread = await self.repository.get(chat_id)
         if thread is None or user_id not in (thread.buyer_id, thread.seller_id):
             raise not_found("Conversa")
         return thread
 
-    def list_for(self, user_id: str) -> list[ChatThread]:
-        return [
-            t for t in self.ctx.store.threads.values()
-            if user_id in (t.buyer_id, t.seller_id)
-        ]
+    async def list_for(self, user_id: str) -> list[ChatThread]:
+        return await self.repository.list_for(user_id)
 
     def _has_order(self, thread: ChatThread) -> bool:
         return any(
@@ -53,41 +110,34 @@ class ChatService:
             for o in self.ctx.store.orders.values()
         )
 
-    def contacts_released(self, thread: ChatThread) -> bool:
+    def contacts_released(self, thread: ChatThread, offer: OfferView) -> bool:
         """Liberado só entre as partes de uma reserva formalizada (STY021-RN03)."""
-        offer = self.offers.get(thread.offer_id)
         reserved = (
             offer.status is OfferStatus.RESERVADA and offer.reserved_for == thread.buyer_id
         )
         return reserved or self._has_order(thread)
 
-    def is_read_only(self, thread: ChatThread) -> bool:
+    def is_read_only(self, thread: ChatThread, offer: OfferView) -> bool:
         """Oferta encerrada mantém o histórico só para leitura (STY021-RN07)."""
-        status = self.offers.get(thread.offer_id).status
-        if status in (OfferStatus.ATIVA, OfferStatus.RESERVADA):
+        if offer.status in (OfferStatus.ATIVA, OfferStatus.RESERVADA):
             return False
-        if status is OfferStatus.VENDIDA:  # garantia em curso: só quem comprou
+        if offer.status is OfferStatus.VENDIDA:  # garantia em curso: só quem comprou
             return not self._has_order(thread)
         return True
 
-    def send(self, user_id: str, chat_id: str, content: str) -> ChatMessage:
-        thread = self.get(user_id, chat_id)
-        if self.is_read_only(thread):
+    async def send(self, user_id: str, chat_id: str, content: str) -> ChatMessage:
+        thread = await self.get(user_id, chat_id)
+        offer = await self.offers.get(thread.offer_id)
+        if self.is_read_only(thread, offer):
             raise ProblemError(
                 409, "CHAT_READ_ONLY", "O anúncio foi encerrado: a conversa é só para leitura."
             )
-        if not self.contacts_released(thread):
+        if not self.contacts_released(thread, offer):
             ensure_clean(content, "body.content", user_id)
             # Contato quebrado em várias mensagens: confere junto com as últimas do remetente.
-            self._ensure_not_split(thread, user_id, content)
+            await self._ensure_not_split(thread, user_id, content)
 
-        store = self.ctx.store
-        message = ChatMessage(
-            id=store.new_id(), seq=store.next_seq(), thread_id=thread.id, sender_id=user_id,
-            content=content, created_at=self.ctx.now(),
-        )
-        store.messages.append(message)
-        thread.updated_at = message.created_at
+        message = await self.repository.add_message(thread, user_id, content, self.ctx.now())
         recipient = thread.seller_id if user_id == thread.buyer_id else thread.buyer_id
         preview = content if len(content) <= 80 else content[:77] + "..."
         self.notifications.notify(
@@ -96,7 +146,7 @@ class ChatService:
         )
         return message
 
-    def _ensure_not_split(self, thread: ChatThread, user_id: str, content: str) -> None:
+    async def _ensure_not_split(self, thread: ChatThread, user_id: str, content: str) -> None:
         """Pega "44 999" + "88-7766": só vale para sequências de mensagens quase só numéricas."""
 
         def mostly_digits(text: str) -> bool:
@@ -106,7 +156,7 @@ class ChatService:
         if not mostly_digits(content):
             return
         previous: list[str] = []
-        for message in reversed(self.messages(thread)):
+        for message in reversed(await self.messages(thread)):
             if message.sender_id != user_id:
                 continue
             if not mostly_digits(message.content) or len(previous) == 3:
@@ -115,16 +165,9 @@ class ChatService:
         if previous:
             ensure_clean(" ".join([*previous, content]), "body.content", user_id)
 
-    def messages(self, thread: ChatThread) -> list[ChatMessage]:
-        return [m for m in self.ctx.store.messages if m.thread_id == thread.id]
+    async def messages(self, thread: ChatThread) -> list[ChatMessage]:
+        return await self.repository.messages(thread.id)
 
-    def mark_read(self, user_id: str, messages: list[ChatMessage]) -> None:
-        now = self.ctx.now()
-        for message in messages:
-            if message.sender_id != user_id and message.read_at is None:
-                message.read_at = now
-
-    def unread_count(self, user_id: str, thread: ChatThread) -> int:
-        return sum(
-            1 for m in self.messages(thread) if m.sender_id != user_id and m.read_at is None
-        )
+    async def mark_read(self, user_id: str, messages: list[ChatMessage]) -> None:
+        unread = [m for m in messages if m.sender_id != user_id and m.read_at is None]
+        await self.repository.mark_read(unread, self.ctx.now())
