@@ -97,8 +97,16 @@ export function useCriarAnuncio() {
   return useMutation({
     mutationFn: async ({ dados, fotos }: { dados: NovoAnuncio; fotos: File[] }) => {
       const anuncio = await resultado(cliente.POST('/api/v1/anuncios/', { body: dados }))
-      if (fotos.length) await enviarFotos(anuncio.id, fotos)
-      return anuncio
+      // O anúncio já existe: falha nas fotos não pode virar "não publicou" (o reenvio duplicaria).
+      let erroFotos: unknown = null
+      if (fotos.length) {
+        try {
+          await enviarFotos(anuncio.id, fotos)
+        } catch (erro) {
+          erroFotos = erro
+        }
+      }
+      return { ...anuncio, erroFotos }
     },
     onSuccess: invalidar,
   })

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { MessageCircle } from 'lucide-react'
 import { EnviarPropostaDialog } from '@/features/negocios/PropostasPage'
@@ -251,6 +251,40 @@ function PainelDono({ anuncio }: { anuncio: Anuncio }) {
   )
 }
 
+/** Foto grande com miniaturas para trocar. Abre na capa; `children` fica sobre a foto grande. */
+function Galeria({ anuncio, children }: { anuncio: Anuncio; children: ReactNode }) {
+  const fotos = (anuncio.fotos ?? []).filter((f) => f.url)
+  const [escolhida, setEscolhida] = useState<string>()
+  const atual = fotos.find((f) => f.id === escolhida) ?? fotos.find((f) => f.is_cover) ?? fotos[0]
+  const numero = atual ? fotos.indexOf(atual) + 1 : 0
+
+  return (
+    <>
+      <div className="relative">
+        <MidiaAnuncio categoria={anuncio.categoria} grande foto={atual?.url} descricao={`Foto ${numero} de ${anuncio.titulo}`} className="h-64 md:h-96" />
+        {children}
+      </div>
+      {fotos.length > 1 && (
+        <ul className="flex gap-2 overflow-x-auto border-t border-line p-2">
+          {fotos.map((f, i) => (
+            <li key={f.id}>
+              <button
+                type="button"
+                aria-label={`Ver foto ${i + 1}`}
+                aria-pressed={f.id === atual?.id}
+                onClick={() => setEscolhida(f.id)}
+                className="touch-target block overflow-hidden rounded-md border border-line aria-pressed:border-brand"
+              >
+                <MidiaAnuncio categoria={anuncio.categoria} foto={f.url} className="size-16" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
 /** Detalhe do anúncio (telas 001 a 019: destino do cartão do feed e da busca). */
 export default function AnuncioPage() {
   const { id = '' } = useParams()
@@ -293,16 +327,17 @@ export default function AnuncioPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:items-start">
         <div className="flex flex-col gap-6">
-          <div className="relative overflow-hidden rounded-lg border border-line">
-            <MidiaAnuncio categoria={anuncio.categoria} grande className="h-64 md:h-96" />
-            {boostAtivo(anuncio.boost_active_until) && (
-              <Etiqueta className="absolute left-3 top-3" icon={<Zap className="size-3" />}>
-                Impulsionado
-              </Etiqueta>
-            )}
-            <p className="absolute bottom-3 left-3 rounded-full bg-overlay px-3 py-1 text-11 font-medium text-muted">
-              {anuncio.fotos?.length ?? 0} {anuncio.fotos?.length === 1 ? 'foto' : 'fotos'} sem metadados de localização
-            </p>
+          <div className="overflow-hidden rounded-lg border border-line">
+            <Galeria key={anuncio.id} anuncio={anuncio}>
+              {boostAtivo(anuncio.boost_active_until) && (
+                <Etiqueta className="absolute left-3 top-3" icon={<Zap className="size-3" />}>
+                  Impulsionado
+                </Etiqueta>
+              )}
+              <p className="absolute bottom-3 left-3 rounded-full bg-overlay px-3 py-1 text-11 font-medium text-muted">
+                {anuncio.fotos?.length ?? 0} {anuncio.fotos?.length === 1 ? 'foto' : 'fotos'} sem metadados de localização
+              </p>
+            </Galeria>
           </div>
 
           {anuncio.descricao && (

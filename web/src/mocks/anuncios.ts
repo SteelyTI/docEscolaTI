@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { ID_ANA, ID_BRUNO } from './ids'
 
 /**
  * Simulação dos anúncios com o mesmo contrato do FastAPI (EDTS-373): snake_case, cursor,
@@ -56,13 +57,13 @@ function semente(): Registro[] {
     ...r,
   })
   return [
-    base({ id: 'an-rtx3060ti', seller_id: 'usr_ana', titulo: 'RTX 3060 Ti 8 GB ASUS Dual', categoria: 'gpu', marca: 'ASUS', modelo_ou_sku: 'DUAL-RTX3060TI-O8G', condicao: 'SEMINOVO', preco_centavos: 175000, descricao: 'Placa testada, sem mineração. Acompanha caixa.', specs: { VRAM: '8 GB GDDR6', TDP: '200 W' }, boost_active_until: new Date(Date.now() + 86_400_000).toISOString(), views_count: 48 }, 30),
-    base({ id: 'an-ryzen5600', seller_id: 'usr_bruno', titulo: 'Ryzen 5 5600 com cooler box', categoria: 'cpu', marca: 'AMD', modelo_ou_sku: '100-100000927BOX', preco_centavos: 62000, bairro_aproximado: 'Centro', latitude: -23.42, longitude: -51.93, specs: { Núcleos: '6', Threads: '12', Soquete: 'AM4' } }, 5),
-    base({ id: 'an-ddr4-16', seller_id: 'usr_ana', titulo: 'Kit 16 GB DDR4 3200 (2x8)', categoria: 'ram', marca: 'Kingston', condicao: 'USADO', preco_centavos: 18000, specs: { Capacidade: '16 GB', Frequência: '3200 MHz' } }, 12),
-    base({ id: 'an-ssd-1tb', seller_id: 'usr_bruno', titulo: 'SSD NVMe 1 TB', categoria: 'storage', marca: 'WD', condicao: 'SEMINOVO', preco_centavos: 32000, cidade: 'Londrina', bairro_aproximado: 'Gleba Palhano', latitude: -23.33, longitude: -51.18, specs: { Capacidade: '1 TB', Interface: 'PCIe 3.0 x4' } }, 20),
-    base({ id: 'an-b550', seller_id: 'usr_ana', titulo: 'Placa-mãe B550M AORUS Elite', categoria: 'motherboard', marca: 'Gigabyte', preco_centavos: 54000, specs: { Soquete: 'AM4', Formato: 'Micro-ATX' } }, 40),
-    base({ id: 'an-gtx960', seller_id: 'usr_bruno', titulo: 'GTX 960 2 GB com defeito (artefatos)', categoria: 'gpu', marca: 'MSI', condicao: 'DEFEITO_SUCATA', preco_centavos: 9000, descricao: 'Liga, mas mostra artefatos na tela. Boa para peças ou reciclagem.', specs: { VRAM: '2 GB GDDR5', TDP: '120 W' } }, 60),
-    base({ id: 'an-fonte650', seller_id: 'usr_ana', titulo: 'Fonte 650 W 80 Plus Bronze', categoria: 'psu', marca: 'Corsair', preco_centavos: 28000, cidade: 'Curitiba', bairro_aproximado: 'Batel', latitude: -25.44, longitude: -49.29, specs: { Potência: '650 W', Certificação: '80 Plus Bronze' } }, 8),
+    base({ id: 'an-rtx3060ti', seller_id: ID_ANA, titulo: 'RTX 3060 Ti 8 GB ASUS Dual', categoria: 'gpu', marca: 'ASUS', modelo_ou_sku: 'DUAL-RTX3060TI-O8G', condicao: 'SEMINOVO', preco_centavos: 175000, descricao: 'Placa testada, sem mineração. Acompanha caixa.', specs: { VRAM: '8 GB GDDR6', TDP: '200 W' }, boost_active_until: new Date(Date.now() + 86_400_000).toISOString(), views_count: 48 }, 30),
+    base({ id: 'an-ryzen5600', seller_id: ID_BRUNO, titulo: 'Ryzen 5 5600 com cooler box', categoria: 'cpu', marca: 'AMD', modelo_ou_sku: '100-100000927BOX', preco_centavos: 62000, bairro_aproximado: 'Centro', latitude: -23.42, longitude: -51.93, specs: { Núcleos: '6', Threads: '12', Soquete: 'AM4' } }, 5),
+    base({ id: 'an-ddr4-16', seller_id: ID_ANA, titulo: 'Kit 16 GB DDR4 3200 (2x8)', categoria: 'ram', marca: 'Kingston', condicao: 'USADO', preco_centavos: 18000, specs: { Capacidade: '16 GB', Frequência: '3200 MHz' } }, 12),
+    base({ id: 'an-ssd-1tb', seller_id: ID_BRUNO, titulo: 'SSD NVMe 1 TB', categoria: 'storage', marca: 'WD', condicao: 'SEMINOVO', preco_centavos: 32000, cidade: 'Londrina', bairro_aproximado: 'Gleba Palhano', latitude: -23.33, longitude: -51.18, specs: { Capacidade: '1 TB', Interface: 'PCIe 3.0 x4' } }, 20),
+    base({ id: 'an-b550', seller_id: ID_ANA, titulo: 'Placa-mãe B550M AORUS Elite', categoria: 'motherboard', marca: 'Gigabyte', preco_centavos: 54000, specs: { Soquete: 'AM4', Formato: 'Micro-ATX' } }, 40),
+    base({ id: 'an-gtx960', seller_id: ID_BRUNO, titulo: 'GTX 960 2 GB com defeito (artefatos)', categoria: 'gpu', marca: 'MSI', condicao: 'DEFEITO_SUCATA', preco_centavos: 9000, descricao: 'Liga, mas mostra artefatos na tela. Boa para peças ou reciclagem.', specs: { VRAM: '2 GB GDDR5', TDP: '120 W' } }, 60),
+    base({ id: 'an-fonte650', seller_id: ID_ANA, titulo: 'Fonte 650 W 80 Plus Bronze', categoria: 'psu', marca: 'Corsair', preco_centavos: 28000, cidade: 'Curitiba', bairro_aproximado: 'Batel', latitude: -25.44, longitude: -49.29, specs: { Potência: '650 W', Certificação: '80 Plus Bronze' } }, 8),
   ]
 }
 

@@ -151,7 +151,11 @@ export default function AnunciarPage() {
       { dados, fotos: r.fotos },
       {
         onSuccess: (anuncio) => {
-          avisar('Anúncio publicado!')
+          if (anuncio.erroFotos) {
+            avisar(`Anúncio publicado sem as fotos. ${mensagemDeErro(anuncio.erroFotos)}`, 'erro')
+          } else {
+            avisar('Anúncio publicado!')
+          }
           navigate(`/anuncios/${anuncio.id}`, { replace: true })
         },
       },

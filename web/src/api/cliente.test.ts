@@ -7,6 +7,7 @@ import { assinarJwt, lerSessaoDoToken } from '@/mocks/jwt'
 import { cliente, resultado } from './cliente'
 import { ApiError } from './http'
 import { tokenDeAcesso } from './token'
+import { ID_ANA } from '@/mocks/ids'
 
 describe('cliente gerado do contrato do FastAPI (openapi-fetch)', () => {
   it('lê GET /health tipado', async () => {
@@ -46,7 +47,7 @@ describe('cliente gerado do contrato do FastAPI (openapi-fetch)', () => {
 describe('JWT de desenvolvimento (formato do Supabase Auth)', () => {
   it('é um HS256 válido para o mesmo segredo do backend e carrega o id da sessão', async () => {
     const segredo = 'segredo-de-teste'
-    const token = await assinarJwt({ sub: 'usr_ana', aud: 'authenticated', sid: 'ses_1', exp: 9_999_999_999 }, segredo)
+    const token = await assinarJwt({ sub: ID_ANA, aud: 'authenticated', sid: 'ses_1', exp: 9_999_999_999 }, segredo)
     const [cabecalho, carga, assinatura] = token.split('.')
     const esperada = createHmac('sha256', segredo).update(`${cabecalho}.${carga}`).digest('base64url')
     expect(assinatura).toBe(esperada)

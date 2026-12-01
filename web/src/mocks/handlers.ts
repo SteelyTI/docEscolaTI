@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { CODIGOS_ERRO, FOTO_MAX_BYTES, FOTO_TIPOS } from '@steely/schemas'
 import { codigos, db, desafios2fa, salvar, segredos2fa, tentativasLogin, usuarioPorSessao, type UsuarioMock } from './db'
 import { DEMO, SEGREDO_JWT_DEV } from './demo'
+import { idDoEmail } from './ids'
 import { assinarJwt, lerSessaoDoToken } from './jwt'
 import { handlersAnuncios } from './anuncios'
 import { handlersNegocios, papelDe, temPedidoEmAndamento } from './negocios'
@@ -236,7 +237,7 @@ export const handlers = [
     }
     const nomes = dados.fullName.trim().split(/\s+/)
     db.usuarios.push({
-      id: `usr_${crypto.randomUUID().slice(0, 8)}`,
+      id: await idDoEmail(dados.email),
       fullName: dados.fullName,
       displayName: `${nomes[0]} ${nomes.at(-1)?.[0] ?? ''}.`,
       email: dados.email.toLowerCase(),

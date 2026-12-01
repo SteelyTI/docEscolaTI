@@ -4,6 +4,7 @@ import { reiniciarNegocios } from './negocios'
 import { reiniciarGarantia } from './garantia'
 import { reiniciarLeiloes } from './leiloes'
 import { reiniciarScanner } from './scanner'
+import { ID_ANA, ID_BRUNO, ID_CARLA } from './ids'
 
 /** Estado em memória da API simulada. No navegador, persiste na sessionStorage da aba. */
 
@@ -52,7 +53,7 @@ export function estadoInicial(): Estado {
     cookieRenovacao: null,
     usuarios: [
       {
-        id: 'usr_ana',
+        id: ID_ANA,
         fullName: 'Ana Pereira Souza',
         displayName: 'Ana P.',
         email: DEMO.contas[0].email,
@@ -86,7 +87,7 @@ export function estadoInicial(): Estado {
         coins: 340,
       },
       {
-        id: 'usr_bruno',
+        id: ID_BRUNO,
         fullName: 'Bruno Lima Costa',
         displayName: 'Bruno L.',
         email: DEMO.contas[1].email,
@@ -109,7 +110,7 @@ export function estadoInicial(): Estado {
         coins: 0,
       },
       {
-        id: 'usr_carla',
+        id: ID_CARLA,
         fullName: 'Carla Souza Prado',
         displayName: 'Carla S.',
         email: DEMO.contas[2].email,
@@ -135,7 +136,7 @@ export function estadoInicial(): Estado {
   }
 }
 
-const CHAVE = 'steely-mock-db'
+const CHAVE = 'steely-mock-db-v2'
 
 function carregar(): Estado {
   try {

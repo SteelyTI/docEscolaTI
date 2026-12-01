@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Heart, MapPin, Zap } from 'lucide-react'
 import { useAlternarFavorito, type Anuncio } from '@/api/anuncios'
@@ -12,9 +12,37 @@ import { Carregando } from '@/components/ui/Spinner'
 import { CaixaInfo } from '@/components/ui/Exibicao'
 import { Button } from '@/components/ui/Button'
 
-/** Área de mídia com o ícone da categoria (thumbs do Design System: GPU, CPU, memória, armazenamento). */
-export function MidiaAnuncio({ categoria: cat, className, grande }: { categoria: string; className?: string; grande?: boolean }) {
+/** Link da foto de capa (ou da primeira), quando o servidor guarda as imagens. */
+export function capaDoAnuncio({ fotos }: Pick<Anuncio, 'fotos'>) {
+  return (fotos?.find((f) => f.is_cover) ?? fotos?.[0])?.url
+}
+
+/**
+ * Foto do anúncio. Sem foto, ou se ela não carregar, mostra o ícone da categoria (thumbs do
+ * Design System: GPU, CPU, memória, armazenamento).
+ */
+export function MidiaAnuncio({
+  categoria: cat,
+  className,
+  grande,
+  foto,
+  descricao = '',
+}: {
+  categoria: string
+  className?: string
+  grande?: boolean
+  foto?: string | null
+  descricao?: string
+}) {
   const { icone: Icone, rotulo } = categoria(cat)
+  const [fotoComFalha, setFotoComFalha] = useState<string>()
+  if (foto && foto !== fotoComFalha) {
+    return (
+      <div className={cn('flex items-center justify-center bg-raised', className)}>
+        <img src={foto} alt={descricao} loading="lazy" onError={() => setFotoComFalha(foto)} className={cn('size-full', grande ? 'object-contain' : 'object-cover')} />
+      </div>
+    )
+  }
   return (
     <div className={cn('flex items-center justify-center bg-raised text-icon', className)}>
       <Icone aria-hidden="true" className={grande ? 'size-20' : 'size-10'} strokeWidth={1.5} />
@@ -58,7 +86,7 @@ export function CartaoAnuncio({ anuncio, rodape }: { anuncio: Anuncio; rodape?: 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-md border border-line bg-surface hover:border-control">
       <div className="relative">
-        <MidiaAnuncio categoria={anuncio.categoria} className="h-36" />
+        <MidiaAnuncio categoria={anuncio.categoria} foto={capaDoAnuncio(anuncio)} className="h-36" />
         {impulsionado && (
           <span className="absolute left-2 top-2 inline-flex min-h-6 items-center gap-1 rounded-full bg-overlay px-2 text-11 font-medium text-brand">
             <Zap aria-hidden="true" className="size-3" /> Impulsionado

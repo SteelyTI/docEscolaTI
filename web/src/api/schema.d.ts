@@ -369,6 +369,11 @@ export interface components {
             size_bytes: number;
             /** Storage Path */
             storage_path: string;
+            /**
+             * Url
+             * @description Link público para exibir a foto
+             */
+            url?: string | null;
             /** Width */
             width: number;
         };

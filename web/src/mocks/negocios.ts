@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { obterAnuncio } from './anuncios'
+import { ID_ANA, ID_BRUNO, ID_CARLA } from './ids'
 
 /**
  * Simulação de carteira, checkout, pedidos, propostas, chat, encontros e notificações, no
@@ -43,7 +44,7 @@ const avaliacoes = new Map<string, Avaliacao>()
 function carteiraDe(id: string): Carteira {
   let c = carteiras.get(id)
   if (!c) {
-    c = { moedas: id === 'usr_ana' ? 340 : 0, saldoCentavos: 0, vendasEmCustodia: 0, comprasEmCustodia: 0 }
+    c = { moedas: id === ID_ANA ? 340 : 0, saldoCentavos: 0, vendasEmCustodia: 0, comprasEmCustodia: 0 }
     carteiras.set(id, c)
   }
   return c
@@ -620,7 +621,7 @@ export function reiniciarNegocios() {
   notificacoes.clear()
   qrs.clear()
   avaliacoes.clear()
-  for (const id of ['usr_ana', 'usr_bruno']) {
+  for (const id of [ID_ANA, ID_BRUNO]) {
     notificar(id, 'Bem-vindo ao Steely', 'Veja anúncios perto de você e faça sua primeira proposta.', 'CONTA')
   }
 }
@@ -661,5 +662,5 @@ export function temPedidoEmAndamento(usuarioId: string) {
 
 /** Papel do usuário, como no JWT do backend (`moderador` decide disputas e denúncias). */
 export function papelDe(id: string): 'moderador' | 'authenticated' {
-  return id === 'usr_bruno' || id === 'usr_carla' ? 'moderador' : 'authenticated'
+  return id === ID_BRUNO || id === ID_CARLA ? 'moderador' : 'authenticated'
 }

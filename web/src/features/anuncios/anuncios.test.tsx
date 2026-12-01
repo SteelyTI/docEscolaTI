@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
 import { DEMO } from '@/mocks/demo'
+import { server } from '@/mocks/server'
 import { useComparador } from '@/stores/comparador'
 import { esperarSemViolacoes, logarComo, renderizarApp } from '@/test/utilidades'
 
@@ -46,6 +48,35 @@ describe('Detalhe do anúncio', () => {
 
     await usuario.click(screen.getByRole('button', { name: /Favoritar: RTX/ }))
     expect(await screen.findByRole('heading', { name: 'Acesse sua conta' })).toBeInTheDocument()
+  })
+
+  it('mostra a capa, troca pela miniatura e volta ao ícone se a imagem falhar', async () => {
+    const foto = (id: string, is_cover: boolean) => ({
+      id, is_cover, url: `https://exemplo.invalid/${id}.webp`, storage_path: id, format: 'WEBP',
+      exif_stripped: true, sha256_hash: '', size_bytes: 1, width: 8, height: 6,
+    })
+    server.use(
+      http.get('*/api/v1/anuncios/com-foto', () =>
+        HttpResponse.json({
+          id: 'com-foto', seller_id: 'outra-pessoa', titulo: 'Placa com foto', categoria: 'gpu', condicao: 'USADO',
+          preco_centavos: 1000, status: 'ATIVA', cidade: 'Maringá', estado: 'PR', fuzzy_latitude: 0, fuzzy_longitude: 0,
+          specs: {}, fotos: [foto('verso', false), foto('capa', true)], views_count: 0, favorites_count: 0,
+          created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }),
+      ),
+    )
+    const { usuario } = renderizarApp('/anuncios/com-foto')
+
+    const capa = await screen.findByRole('img', { name: 'Foto 2 de Placa com foto' })
+    expect(capa).toHaveAttribute('src', 'https://exemplo.invalid/capa.webp')
+    await esperarSemViolacoes()
+
+    await usuario.click(screen.getByRole('button', { name: 'Ver foto 1' }))
+    const verso = screen.getByRole('img', { name: 'Foto 1 de Placa com foto' })
+    expect(verso).toHaveAttribute('src', 'https://exemplo.invalid/verso.webp')
+
+    fireEvent.error(verso)
+    expect(screen.queryByRole('img', { name: 'Foto 1 de Placa com foto' })).not.toBeInTheDocument()
   })
 
   it('anúncio inexistente mostra aviso', async () => {

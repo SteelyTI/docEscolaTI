@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { ID_ANA, ID_BRUNO } from './ids'
 
 /**
  * Simulação do motor de leilões (EDTS-417). Regras do backend (branch EDTS-410): Idempotency-Key
@@ -29,16 +30,16 @@ const lancesPorChave = new Map<string, unknown>()
 function semente() {
   const agora = Date.now()
   leiloes.set('auc-demo-rtx3060', {
-    id: 'auc-demo-rtx3060', oferta_id: 'an-rtx3060ti', seller_id: 'usr_bruno', titulo: 'RTX 3060 Ti 8 GB (leilão exclusivo)',
+    id: 'auc-demo-rtx3060', oferta_id: 'an-rtx3060ti', seller_id: ID_BRUNO, titulo: 'RTX 3060 Ti 8 GB (leilão exclusivo)',
     categoria: 'gpu', lance_inicial_centavos: 80_000, incremento_minimo_centavos: 500, valor_vigente_centavos: 0,
     vencedor_id: null, termina_em: new Date(agora + 2 * 3_600_000).toISOString(), prorrogacoes_anti_sniping: 0,
     status: 'ABERTO', realtime_channel: 'realtime:auctions:auc-demo-rtx3060', lider_id: null,
   })
   leiloes.set('auc-demo-ryzen', {
-    id: 'auc-demo-ryzen', oferta_id: 'an-ryzen5600', seller_id: 'usr_bruno', titulo: 'Ryzen 5 5600 com cooler (leilão encerrado)',
+    id: 'auc-demo-ryzen', oferta_id: 'an-ryzen5600', seller_id: ID_BRUNO, titulo: 'Ryzen 5 5600 com cooler (leilão encerrado)',
     categoria: 'cpu', lance_inicial_centavos: 40_000, incremento_minimo_centavos: 500, valor_vigente_centavos: 46_500,
-    vencedor_id: 'usr_ana', termina_em: new Date(agora - 60_000).toISOString(), prorrogacoes_anti_sniping: 0,
-    status: 'ENCERRADO', realtime_channel: 'realtime:auctions:auc-demo-ryzen', lider_id: 'usr_ana',
+    vencedor_id: ID_ANA, termina_em: new Date(agora - 60_000).toISOString(), prorrogacoes_anti_sniping: 0,
+    status: 'ENCERRADO', realtime_channel: 'realtime:auctions:auc-demo-ryzen', lider_id: ID_ANA,
   })
 }
 semente()

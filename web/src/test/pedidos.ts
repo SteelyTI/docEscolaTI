@@ -1,12 +1,13 @@
 import { DEMO } from '@/mocks/demo'
 import { logarComo } from './utilidades'
+import { ID_ANA, ID_BRUNO, ID_CARLA } from '@/mocks/ids'
 
 export const ANA = DEMO.contas[0].email
 export const BRUNO = DEMO.contas[1].email
 export const CARLA = DEMO.contas[2].email
-export const SESSAO_ANA = 'ses_teste_usr_ana'
-export const SESSAO_BRUNO = 'ses_teste_usr_bruno'
-export const SESSAO_CARLA = 'ses_teste_usr_carla'
+export const SESSAO_ANA = `ses_teste_${ID_ANA}`
+export const SESSAO_BRUNO = `ses_teste_${ID_BRUNO}`
+export const SESSAO_CARLA = `ses_teste_${ID_CARLA}`
 
 /** Chamada direta à API simulada, com a chave de idempotência que o backend exige. */
 export async function chamar(caminho: string, sessao: string, metodo: string, corpo?: unknown) {
