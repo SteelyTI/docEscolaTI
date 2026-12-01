@@ -253,7 +253,7 @@ n003 = f'''<div class="screen" style="gap:14px">
 <div class="info" style="padding:14px;border-radius:18px;background:rgba(29,219,106,0.07);border-color:rgba(29,219,106,0.2)">
 <div class="tile" style="width:44px;height:44px;background:rgba(29,219,106,0.12);border:1px solid rgba(29,219,106,0.22)">{ic("scan",22,"g",1.75)}</div>
 <div class="col grow" style="gap:4px"><span class="h3">Use o Scanner IA</span><span class="small">Fotografe a etiqueta e a IA preenche os detalhes. <span class="esg">+20 moedas</span></span></div></div>
-<div class="row between"><span class="label-s">Suas fotos</span><span class="caption"><span class="white">3</span> de 10</span></div>
+<div class="row between"><span class="label-s">Suas fotos</span><span class="caption"><span class="white">3</span> de 6</span></div>
 <div class="col" style="gap:10px">
 <div class="row" style="gap:10px">{photo(212,212,1,True,64)}<div class="col" style="gap:10px">{photo(101,101,2)}{photo(101,101,3)}</div></div>
 <div class="row" style="gap:10px"><div class="tile addtile" style="width:101px;height:101px">{ic("camera",22,"g")}<span class="caption green">Adicionar</span></div>
