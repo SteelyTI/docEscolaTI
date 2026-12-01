@@ -54,6 +54,11 @@ async function contar(){
 }
 
 it('lista as notificacoes agrupadas e destaca as nao lidas', async ()=>{
+  const meioDia = new Date()
+  meioDia.setHours(12, 0, 0, 0)
+  const relogio = jest.spyOn(Date, 'now').mockReturnValue(meioDia.getTime())
+  resetarMock()
+  relogio.mockRestore()
   await render(<Notificacoes/>)
   expect(await screen.findByText('Nova proposta recebida')).toBeTruthy()
   expect(screen.getByText('Hoje')).toBeTruthy()
