@@ -92,7 +92,7 @@ Como funciona:
 - **Autorização:** a conexão do `DATABASE_URL` não passa pela RLS; quem confere o dono do anúncio é a API (ADR-09).
 - **Usuários:** como a API ainda não tem cadastro, usuário, perfil e carteira são criados na primeira escrita, com o `sub` (precisa ser UUID) e o `email` do JWT. Contas do Supabase Auth já são criadas pelo gatilho da migration `0010`.
 - **Situação:** o vendedor só edita, pausa, reativa ou exclui anúncio ativo ou pausado. Excluído responde `404`; reservado, vendido ou finalizado, `409 OFFER_NOT_AVAILABLE`.
-- **Boost (STY018):** só em anúncio ativo, pago em moedas: 24 h = 20, 72 h = 50, 168 h = 100 (`BOOST_PRICES`; valores da tela do web, a confirmar). O servidor define o preço. A cobrança usa `private.activate_offer_boost`, que não repete o débito com a mesma `Idempotency-Key`.
+- **Boost (STY018):** só em anúncio ativo, pago em moedas: 24 h = 20, 72 h = 50, 168 h = 100 (`BOOST_PRICES`; valores da tela do web, a confirmar). O servidor define o preço. A cobrança usa `private.activate_offer_boost`, que consome os lotes FIFO (ADR-10) e não repete o débito com a mesma `Idempotency-Key`.
 - **Localização (RB-06):** só a posição arredondada (cerca de 1 km) é gravada em `offers.location_geom`; a distância da busca é calculada a partir dela.
 - **Modelo/SKU:** gravado em `offers.model_or_sku`. Anúncios anteriores à `0008` guardam o texto em `offer_specs` (`__modelo_ou_sku`), ainda lido pela API.
 - **Categorias:** precisam existir em `public.hardware_categories`; outra devolve `422`.
@@ -101,7 +101,6 @@ Como funciona:
 Ainda fora do banco:
 
 - Excluir ou pausar um anúncio não apaga as fotos: quem tiver o link público ainda as vê. A miniatura 400x400 do ADR-11 ainda não é gerada.
-- `private.activate_offer_boost` debita o saldo, mas não consome os lotes FIFO (`coin_fifo_lots`, ADR-10).
 - O saldo de `GET /wallet` ainda vem da carteira em memória, não da do banco.
 - Pausar não suspende o prazo do boost (STY018-RN04), e só moedas são aceitas (sem cartão nem cota de ONG).
 - Propostas, chat e checkout ainda usam o cadastro em memória (`OfferService`) e não enxergam os anúncios do banco.

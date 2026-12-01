@@ -127,15 +127,34 @@ async def check_boost(
         expect(False, "boost sem moedas é recusado")
     except ProblemError as exc:
         expect(exc.code == "INSUFFICIENT_BALANCE", "boost sem moedas é recusado")
-    # Moedas só para o teste: o ROLLBACK desfaz.
+    # Moedas só para o teste (o ROLLBACK desfaz): lançamento, lote FIFO e saldo (ADR-10).
+    user = uuid.UUID(seller)
+    entry = await conn.fetchval(
+        "INSERT INTO public.coin_ledger"
+        " (user_id, entry_type, delta_available, idempotency_key, request_hash)"
+        " VALUES ($1, 'ADMIN_ADJUSTMENT', 100, $2, $3) RETURNING id",
+        user,
+        str(uuid.uuid4()),
+        "0" * 64,
+    )
     await conn.execute(
-        "UPDATE public.wallets SET available_balance = 100 WHERE user_id = $1", uuid.UUID(seller)
+        "INSERT INTO public.coin_fifo_lots (ledger_id, user_id, initial_amount, remaining_amount)"
+        " VALUES ($1, $2, 100, 100)",
+        entry,
+        user,
+    )
+    await conn.execute(
+        "UPDATE public.wallets SET available_balance = 100 WHERE user_id = $1", user
     )
     key = str(uuid.uuid4())
     first = await boost(key)
     expect(await balance() == 80, "boost debita as moedas")
     expect(await boost(key) == first and await balance() == 80, "repetir a chave não cobra de novo")
     expect(await boost(str(uuid.uuid4())) > first and await balance() == 60, "boost acumula")
+    remaining = await conn.fetchval(
+        "SELECT remaining_amount FROM public.coin_fifo_lots WHERE ledger_id = $1", entry
+    )
+    expect(remaining == 60, "boost consome o lote FIFO")
 
 
 async def check_cycle(
