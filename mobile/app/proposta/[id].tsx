@@ -65,12 +65,14 @@ export default function Proposta(){
     travado.current = true
     setEnviando(true)
     try{
-      const res = await chamar('/offers/' + anuncio.id + '/proposals', {method: 'POST', body: JSON.stringify({amountCents: centavos, delivery: 'PONTO_SEGURO', message: mensagem.trim()})})
+      const corpo: any = {amountCents: centavos, deliveryMode: 'PONTO_SEGURO'}
+      if(mensagem.trim()) corpo.message = mensagem.trim()
+      const res = await chamar('/offers/' + anuncio.id + '/proposals', {method: 'POST', body: JSON.stringify(corpo)})
       const dados = await lerResposta(res)
       if(res.ok){
-        router.replace('/conversa/' + dados.threadId)
+        router.replace('/conversa/nova?anuncio=' + dados.offerId)
         return
-      }else if(dados.code == 'PROPOSAL_ABOVE_PRICE' || dados.code == 'VALIDATION_ERROR'){
+      }else if(dados.code == 'PROPOSAL_BELOW_MINIMUM' || dados.code == 'VALIDATION_ERROR'){
         setErroValor(dados.detail)
       }else{
         setErroEnvio(dados.detail || 'Não deu para enviar a proposta.')

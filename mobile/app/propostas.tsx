@@ -7,10 +7,16 @@ import { chamar, lerResposta } from '../src/api'
 import { cores, fontes } from '../src/cores'
 
 const ABAS = [
-  {nome: 'Pendentes', status: ['PENDENTE', 'CONTRAPROPOSTA']},
+  {nome: 'Pendentes', status: ['PENDENTE']},
   {nome: 'Aceitas', status: ['ACEITA']},
-  {nome: 'Recusadas', status: ['RECUSADA']},
+  {nome: 'Encerradas', status: ['RECUSADA', 'CANCELADA', 'EXPIRADA']},
 ]
+
+const ENCERRADA: any = {
+  RECUSADA: 'Recusada',
+  CANCELADA: 'Cancelada',
+  EXPIRADA: 'Expirada',
+}
 
 function expira(data: string){
   const h = Math.ceil((new Date(data).getTime() - Date.now()) / 3600000)
@@ -22,6 +28,7 @@ export default function Propostas(){
   const router = useRouter()
 
   const [todas, setTodas] = useState<any[]>([])
+  const [anuncios, setAnuncios] = useState<any>({})
   const [aba, setAba] = useState(0)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
@@ -31,13 +38,32 @@ export default function Propostas(){
   const [erroContra, setErroContra] = useState('')
   const [ocupado, setOcupado] = useState('')
 
+  async function buscarAnuncios(lista: any[]){
+    const ids = lista.map(p => p.offerId).filter((id, i, todos)=> todos.indexOf(id) == i && !anuncios[id])
+    const achados: any = {}
+    await Promise.all(ids.map(async (id: string)=>{
+      try{
+        const res = await chamar('/offers/' + id)
+        const dados = await lerResposta(res)
+        if(res.ok) achados[id] = {title: dados.title, priceCents: dados.priceCents}
+      }catch(e){
+        return
+      }
+    }))
+    setAnuncios((atual: any)=> ({...atual, ...achados}))
+  }
+
   async function carregar(){
     setErro('')
     try{
-      const res = await chamar('/proposals/received')
+      const res = await chamar('/proposals?role=VENDEDOR&limit=100')
       const dados = await lerResposta(res)
-      if(res.ok) setTodas(dados.data || [])
-      else setErro(dados.detail || 'erro ao carregar as propostas')
+      if(res.ok){
+        setTodas(dados.data || [])
+        await buscarAnuncios(dados.data || [])
+      }else{
+        setErro(dados.detail || 'erro ao carregar as propostas')
+      }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
     }
@@ -55,12 +81,12 @@ export default function Propostas(){
       const res = await chamar('/proposals/' + p.id + '/' + acao, {method: 'POST', body: corpo ? JSON.stringify(corpo) : undefined})
       const dados = await lerResposta(res)
       if(res.ok){
-        setTodas(lista => lista.map(x => x.id == p.id ? dados : x))
+        setTodas(lista => lista.map(x => x.id == p.id ? dados : (acao == 'accept' && x.offerId == p.offerId && x.status == 'PENDENTE' ? {...x, status: 'CANCELADA'} : x)))
         setContraDe('')
         setValorContra('')
-        if(acao == 'accept') setAviso('Proposta aceita. Combine o encontro pelo chat.')
+        if(acao == 'accept') setAviso('Proposta aceita. O anúncio fica reservado para o comprador pagar.')
         if(acao == 'reject') setAviso('Proposta recusada.')
-        if(acao == 'counter') setAviso('Contraproposta enviada para ' + p.buyer.displayName + '.')
+        if(acao == 'counter') setAviso('Contraproposta enviada. Agora é a vez do comprador.')
       }else if(acao == 'counter'){
         setErroContra(dados.detail || 'Valor inválido.')
       }else{
@@ -84,7 +110,8 @@ export default function Propostas(){
       setErroContra('A contraproposta precisa ser maior que a oferta.')
       return
     }
-    if(c > p.offerPriceCents){
+    const preco = anuncios[p.offerId] ? anuncios[p.offerId].priceCents : 0
+    if(preco && c > preco){
       setErroContra('Não pode passar do seu preço anunciado.')
       return
     }
@@ -92,7 +119,7 @@ export default function Propostas(){
   }
 
   const lista = todas.filter(p => ABAS[aba].status.includes(p.status))
-  const pendentes = todas.filter(p => p.status == 'PENDENTE').length
+  const pendentes = todas.filter(p => p.status == 'PENDENTE' && p.awaiting == 'VENDEDOR').length
 
   return (
     <View style={styles.container}>
@@ -132,15 +159,18 @@ export default function Propostas(){
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           ListEmptyComponent={<Text style={styles.textovazio}>Nenhuma proposta {ABAS[aba].nome.toLowerCase()}.</Text>}
-          renderItem={({item})=>(
+          renderItem={({item})=>{
+            const anuncio = anuncios[item.offerId] || {}
+            const minhaVez = item.status == 'PENDENTE' && item.awaiting == 'VENDEDOR'
+            return (
             <View style={styles.card}>
               <View style={styles.linha}>
                 <View style={styles.icone}>
                   <Ionicons name="hardware-chip-outline" size={18} color={cores.verde}/>
                 </View>
                 <View style={{flex:1}}>
-                  <Text style={styles.titulo} numberOfLines={1}>{item.offerTitle}</Text>
-                  <Text style={styles.caption}>Seu preço: R$ {reais(item.offerPriceCents)}</Text>
+                  <Text style={styles.titulo} numberOfLines={1}>{anuncio.title || 'Anúncio'}</Text>
+                  {anuncio.priceCents ? <Text style={styles.caption}>Seu preço: R$ {reais(anuncio.priceCents)}</Text> : null}
                 </View>
               </View>
 
@@ -151,29 +181,31 @@ export default function Propostas(){
                   <Ionicons name="person-outline" size={18} color={cores.branco}/>
                 </View>
                 <View style={{flex:1}}>
-                  <Text style={styles.titulo}>{item.buyer.displayName}</Text>
-                  <Text style={styles.caption}>Trust Score {item.buyer.trustScore}%</Text>
+                  <Text style={styles.titulo}>Comprador</Text>
+                  <Text style={styles.caption}>{item.counterRounds > 0 ? item.counterRounds + (item.counterRounds == 1 ? ' contraproposta' : ' contrapropostas') : 'Primeira oferta'}</Text>
                 </View>
-                {item.status == 'PENDENTE' ? <Text style={styles.caption}>{expira(item.expiresAt)}</Text> : null}
+                {item.status == 'PENDENTE' ? <Text style={styles.caption}>{expira(item.expiresAt)}</Text> : <Text style={styles.caption}>{ENCERRADA[item.status] || ''}</Text>}
               </View>
 
               <View style={styles.valorlinha}>
-                <Text style={styles.caption}>Oferta · Ponto seguro</Text>
+                <Text style={styles.caption}>Oferta · {item.deliveryMode == 'LOCAL_COMBINADO' ? 'Local combinado' : 'Ponto seguro'}</Text>
                 <Text style={styles.valor}>R$ {reais(item.amountCents)}</Text>
               </View>
 
+              {item.tradeDescription ? <Text style={styles.caption}>Troca: {item.tradeDescription} (R$ {reais(item.tradeValueCents)}) + R$ {reais(item.cashAmountCents)} em dinheiro</Text> : null}
+
               {item.message ? <Text style={styles.mensagem}>“{item.message}”</Text> : null}
 
-              {item.status == 'CONTRAPROPOSTA' ? <Text style={[styles.caption, {color:cores.verde}]}>Você mandou R$ {reais(item.counterCents)}. Esperando o comprador.</Text> : null}
+              {item.status == 'PENDENTE' && item.awaiting == 'COMPRADOR' ? <Text style={[styles.caption, {color:cores.verde}]}>Você mandou R$ {reais(item.amountCents)}. Esperando o comprador.</Text> : null}
 
-              {item.status == 'PENDENTE' && contraDe == item.id ? (
+              {minhaVez && contraDe == item.id ? (
                 <View style={{gap:8}}>
                   <TextInput
                     style={[styles.input, erroContra ? {borderColor:cores.vermelho} : null]}
                     value={valorContra}
                     onChangeText={(t)=>{ setValorContra(t.replace(/[^\d,.]/g, '')); setErroContra('') }}
                     keyboardType="decimal-pad"
-                    placeholder={'Entre ' + reais(item.amountCents) + ' e ' + reais(item.offerPriceCents)}
+                    placeholder={anuncio.priceCents ? 'Entre ' + reais(item.amountCents) + ' e ' + reais(anuncio.priceCents) : 'Acima de ' + reais(item.amountCents)}
                     placeholderTextColor={cores.placeholder}
                     accessibilityLabel="Valor da contraproposta"
                   />
@@ -187,27 +219,22 @@ export default function Propostas(){
                     </TouchableOpacity>
                   </View>
                 </View>
-              ) : item.status == 'PENDENTE' ? (
+              ) : minhaVez ? (
                 <View style={styles.linha}>
-                  <TouchableOpacity style={[styles.botaopequeno, styles.cheio, {flex:1}]} onPress={()=> responder(item, 'accept')} disabled={ocupado == item.id} accessibilityRole="button" accessibilityLabel={'Aceitar proposta de ' + item.buyer.displayName}>
+                  <TouchableOpacity style={[styles.botaopequeno, styles.cheio, {flex:1}]} onPress={()=> responder(item, 'accept')} disabled={ocupado == item.id} accessibilityRole="button" accessibilityLabel={'Aceitar proposta de R$ ' + reais(item.amountCents)}>
                     <Text style={[styles.textopequeno, {color:cores.fundo}]}>Aceitar</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.botaopequeno, {flex:1.4, paddingHorizontal:8}]} onPress={()=>{ setContraDe(item.id); setValorContra(''); setErroContra('') }} accessibilityRole="button" accessibilityLabel={'Contraproposta para ' + item.buyer.displayName}>
+                  <TouchableOpacity style={[styles.botaopequeno, {flex:1.4, paddingHorizontal:8}]} onPress={()=>{ setContraDe(item.id); setValorContra(''); setErroContra('') }} accessibilityRole="button" accessibilityLabel={'Contraproposta para a oferta de R$ ' + reais(item.amountCents)}>
                     <Text style={styles.textopequeno} numberOfLines={1}>Contraproposta</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.botaopequeno, {borderColor:cores.borda}]} onPress={()=> responder(item, 'reject')} disabled={ocupado == item.id} accessibilityRole="button" accessibilityLabel={'Recusar proposta de ' + item.buyer.displayName}>
+                  <TouchableOpacity style={[styles.botaopequeno, {borderColor:cores.borda}]} onPress={()=> responder(item, 'reject')} disabled={ocupado == item.id} accessibilityRole="button" accessibilityLabel={'Recusar proposta de R$ ' + reais(item.amountCents)}>
                     <Text style={[styles.textopequeno, {color:cores.cinza}]}>Recusar</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}
-
-              {item.threadId ? (
-                <TouchableOpacity onPress={()=> router.push('/conversa/' + item.threadId)} accessibilityRole="button" accessibilityLabel={'Abrir conversa com ' + item.buyer.displayName}>
-                  <Text style={styles.link}>Abrir conversa</Text>
-                </TouchableOpacity>
-              ) : null}
             </View>
-          )}
+            )
+          }}
         />
       )}
     </View>
@@ -239,7 +266,6 @@ const styles = StyleSheet.create({
   botaopequeno:{height:44, paddingHorizontal:12, borderRadius:10, borderWidth:1, borderColor:cores.verde, alignItems:'center', justifyContent:'center'},
   cheio:       {backgroundColor:cores.verde},
   textopequeno:{fontFamily:fontes.textoForte, fontSize:13, color:cores.verde},
-  link:        {fontFamily:fontes.textoForte, fontSize:13, color:cores.verde, textAlign:'center', paddingVertical:4},
   vazio:       {alignItems:'center', gap:12, marginTop:60, paddingHorizontal:24},
   textovazio:  {fontFamily:fontes.texto, fontSize:14, color:cores.cinza, textAlign:'center', marginTop:30},
   botao:       {height:48, paddingHorizontal:18, borderRadius:12, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center'},

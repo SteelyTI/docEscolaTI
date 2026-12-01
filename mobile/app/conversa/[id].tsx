@@ -10,7 +10,8 @@ const STATUS: any = {
   PENDENTE: 'Esperando resposta',
   ACEITA: 'Aceita',
   RECUSADA: 'Recusada',
-  CONTRAPROPOSTA: 'Contraproposta enviada',
+  CANCELADA: 'Cancelada',
+  EXPIRADA: 'Expirada',
 }
 
 function hora(data: string){
@@ -230,13 +231,14 @@ export default function Conversa(){
           const minha = item.senderId != conversa.other.id
           if(item.kind == 'PROPOSAL' && item.proposal){
             const p = item.proposal
+            const minhaVez = p.status == 'PENDENTE' && p.awaiting == (comprador ? 'COMPRADOR' : 'VENDEDOR')
             return (
               <View style={[styles.proposta, minha ? {alignSelf:'flex-end'} : {alignSelf:'flex-start'}]}>
                 <Text style={styles.caption}>{minha ? 'Proposta enviada' : 'Proposta recebida'}</Text>
                 <Text style={styles.valor}>R$ {reais(p.amountCents)}</Text>
                 {item.content ? <Text style={styles.texto}>{item.content}</Text> : null}
-                <Text style={[styles.caption, p.status == 'ACEITA' && {color:cores.verde}]}>{STATUS[p.status] || p.status}{p.counterCents ? ' · R$ ' + reais(p.counterCents) : ''}</Text>
-                {!comprador && !minha && p.status == 'PENDENTE' ? (
+                <Text style={[styles.caption, p.status == 'ACEITA' && {color:cores.verde}]}>{minhaVez ? 'Esperando sua resposta' : (STATUS[p.status] || p.status)}{p.counterRounds > 0 ? ' · contraproposta' : ''}</Text>
+                {minhaVez ? (
                   <View style={styles.linha}>
                     <TouchableOpacity style={[styles.botaopequeno, {flex:1, backgroundColor:cores.verde}]} onPress={()=> responder(p, 'accept')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Aceitar proposta">
                       <Text style={[styles.textopequeno, {color:cores.fundo}]}>Aceitar</Text>

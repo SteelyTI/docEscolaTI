@@ -111,20 +111,63 @@ function conversasIniciais(){
   ]
 }
 
+const HORA = 3600000
+const MAXIMO_CONTRAPROPOSTAS = 3
+const PAPEIS = ['COMPRADOR', 'VENDEDOR']
+const STATUS_PROPOSTA = ['PENDENTE', 'ACEITA', 'RECUSADA', 'CANCELADA', 'EXPIRADA']
+const CAMPOS_PROPOSTA = ['amountCents', 'deliveryMode', 'safePointId', 'tradeItem', 'message']
+const CAMPOS_CONTRA = ['amountCents', 'message']
+
 function propostasIniciais(){
-  const hora = 3600000
   const agora = Date.now()
+  const quando = (h: number)=> new Date(agora + h * HORA).toISOString()
+  const base = {sellerId: 'u1', deliveryMode: 'PONTO_SEGURO', safePointId: null, tradeDescription: null, tradeValueCents: 0, counterRounds: 0}
   return [
-    {id: 'p1', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', offerPriceCents: 165000, buyerId: 'c1', sellerId: 'u1', threadId: 't2', amountCents: 155000, delivery: 'PONTO_SEGURO', message: 'Consigo buscar amanhã às 18h no ponto seguro.', status: 'PENDENTE', expiresAt: new Date(agora + 18 * hora).toISOString(), createdAt: new Date(agora - 2 * hora).toISOString()},
-    {id: 'p2', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', offerPriceCents: 165000, buyerId: 'c2', sellerId: 'u1', threadId: 't3', amountCents: 140000, delivery: 'PONTO_SEGURO', message: '', status: 'PENDENTE', expiresAt: new Date(agora + 9 * hora).toISOString(), createdAt: new Date(agora - 5 * hora).toISOString()},
-    {id: 'p3', offerId: 'a2', offerTitle: 'Processador 6 núcleos + cooler', offerPriceCents: 72000, buyerId: 'c2', sellerId: 'u1', threadId: null, amountCents: 70000, delivery: 'PONTO_SEGURO', message: '', status: 'ACEITA', expiresAt: new Date(agora - 20 * hora).toISOString(), createdAt: new Date(agora - 40 * hora).toISOString()},
-    {id: 'p4', offerId: 'a2', offerTitle: 'Processador 6 núcleos + cooler', offerPriceCents: 72000, buyerId: 'c1', sellerId: 'u1', threadId: null, amountCents: 50000, delivery: 'PONTO_SEGURO', message: '', status: 'RECUSADA', expiresAt: new Date(agora - 30 * hora).toISOString(), createdAt: new Date(agora - 50 * hora).toISOString()},
+    {...base, id: 'p1', offerId: 'a1', buyerId: 'c1', threadId: 't2', amountCents: 155000, message: 'Consigo buscar amanhã às 18h no ponto seguro.', status: 'PENDENTE', awaiting: 'VENDEDOR', expiresAt: quando(18), createdAt: quando(-2), updatedAt: quando(-2)},
+    {...base, id: 'p2', offerId: 'a1', buyerId: 'c2', threadId: 't3', amountCents: 140000, message: null, status: 'PENDENTE', awaiting: 'VENDEDOR', expiresAt: quando(9), createdAt: quando(-5), updatedAt: quando(-5)},
+    {...base, id: 'p3', offerId: 'a2', buyerId: 'c2', threadId: null, amountCents: 70000, message: null, status: 'ACEITA', awaiting: 'VENDEDOR', expiresAt: quando(-20), createdAt: quando(-40), updatedAt: quando(-30)},
+    {...base, id: 'p4', offerId: 'a2', buyerId: 'c1', threadId: null, amountCents: 50000, message: null, status: 'RECUSADA', awaiting: 'VENDEDOR', expiresAt: quando(-30), createdAt: quando(-50), updatedAt: quando(-45)},
   ]
 }
 
+function expirarPropostas(){
+  const agora = Date.now()
+  propostas.forEach(p => {
+    if(p.status == 'PENDENTE' && new Date(p.expiresAt).getTime() <= agora){
+      p.status = 'EXPIRADA'
+      p.updatedAt = new Date(agora).toISOString()
+    }
+  })
+}
+
 function propostaPublica(p: any){
-  const {buyerId, ...resto} = p
-  return {...resto, buyer: pessoa(buyerId)}
+  return {
+    id: p.id,
+    offerId: p.offerId,
+    buyerId: p.buyerId,
+    sellerId: p.sellerId,
+    amountCents: p.amountCents,
+    cashAmountCents: p.amountCents - p.tradeValueCents,
+    tradeDescription: p.tradeDescription,
+    tradeValueCents: p.tradeValueCents,
+    deliveryMode: p.deliveryMode,
+    safePointId: p.safePointId,
+    message: p.message,
+    status: p.status,
+    awaiting: p.awaiting,
+    counterRounds: p.counterRounds,
+    expiresAt: p.expiresAt,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  }
+}
+
+function valorValido(n: any){
+  return typeof n == 'number' && Number.isInteger(n) && n > 0 && n <= 100000000
+}
+
+function anuncioDaProposta(p: any){
+  return anuncios.find(a => a.id == p.offerId) || vitrine.find(v => v.id == p.offerId) || null
 }
 
 function resumoConversa(t: any, eu: string){
@@ -143,8 +186,9 @@ function resumoConversa(t: any, eu: string){
 
 function mensagemPublica(m: any){
   if(m.kind != 'PROPOSAL') return m
+  expirarPropostas()
   const p = propostas.find(x => x.id == m.proposalId)
-  return {...m, proposal: p ? {id: p.id, amountCents: p.amountCents, status: p.status, expiresAt: p.expiresAt, counterCents: p.counterCents || null} : null}
+  return {...m, proposal: p ? propostaPublica(p) : null}
 }
 
 export function semAcento(t: string){
@@ -532,49 +576,91 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(metodo == 'POST' && fazerProposta){
     const v = vitrine.find(x => x.id == fazerProposta[1])
     if(!v) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
-    if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu')
-    if(v.status != 'ATIVA' || v.inAuction) return erro(409, 'OFFER_INVALID_STATUS', 'Anúncio indisponível', 'Esse anúncio não está aceitando propostas agora.')
-    const valor = Number(body && body.amountCents)
-    if(!valor || valor < 100) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'Informe o valor da proposta.')
-    if(valor > v.priceCents) return erro(422, 'PROPOSAL_ABOVE_PRICE', 'Valor acima do anúncio', 'A proposta não pode passar do preço anunciado.')
-    if(temDadoPessoal((body && body.message) || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Tire telefone ou e-mail da mensagem.')
-    if(propostas.find(p => p.offerId == v.id && p.buyerId == 'u1' && p.status == 'PENDENTE')) return erro(409, 'PROPOSAL_ALREADY_OPEN', 'Você já tem uma proposta aberta', 'Espere o vendedor responder a proposta anterior.')
+    const b = body || {}
+    if(Object.keys(b).some(k => !CAMPOS_PROPOSTA.includes(k))) return erro(422, 'VALIDATION_ERROR', 'Campo desconhecido no corpo')
+    if(!valorValido(b.amountCents)) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'Informe o valor da proposta.')
+    if(b.deliveryMode != undefined && b.deliveryMode != 'PONTO_SEGURO' && b.deliveryMode != 'LOCAL_COMBINADO') return erro(422, 'VALIDATION_ERROR', 'Forma de entrega inválida')
+    if(b.message != undefined && b.message != null && String(b.message).length > 500) return erro(422, 'VALIDATION_ERROR', 'Mensagem muito longa', 'Use até 500 caracteres.')
+    if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu', 'Não é possível fazer proposta no próprio anúncio.')
+    if(v.status != 'ATIVA') return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível', 'O anúncio não está disponível.')
+    if(v.inAuction) return erro(422, 'PROPOSALS_NOT_ALLOWED', 'Anúncio sem propostas', 'O anúncio não aceita propostas.')
+    if(b.tradeItem) return erro(422, 'TRADE_NOT_ALLOWED', 'Anúncio sem troca', 'O anúncio não aceita troca.')
+    if(temDadoPessoal(b.message || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Tire telefone ou e-mail da mensagem.')
+    expirarPropostas()
+    if(propostas.find(p => p.offerId == v.id && p.buyerId == 'u1' && p.status == 'PENDENTE')) return erro(409, 'PROPOSAL_ALREADY_PENDING', 'Proposta pendente', 'Você já tem uma proposta pendente neste anúncio.')
     let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
     if(!t){
       t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, offerTitle: v.title, priceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, status: 'ABERTA', mensagens: []}
       conversas.push(t)
     }
-    const p = {id: 'p' + Date.now() + contador++, offerId: v.id, offerTitle: v.title, offerPriceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, threadId: t.id, amountCents: valor, delivery: 'PONTO_SEGURO', message: (body && body.message) || '', status: 'PENDENTE', expiresAt: new Date(Date.now() + 24 * 3600000).toISOString(), createdAt: new Date().toISOString()}
+    const agora = new Date().toISOString()
+    const p = {id: 'p' + Date.now() + contador++, offerId: v.id, buyerId: 'u1', sellerId: v.sellerId, threadId: t.id, amountCents: b.amountCents, deliveryMode: b.deliveryMode || 'PONTO_SEGURO', safePointId: b.safePointId || null, tradeDescription: null, tradeValueCents: 0, message: b.message || null, status: 'PENDENTE', awaiting: 'VENDEDOR', counterRounds: 0, expiresAt: new Date(Date.now() + 24 * HORA).toISOString(), createdAt: agora, updatedAt: agora}
     propostas.push(p)
-    t.mensagens.push({id: 'm' + Date.now() + contador++, senderId: 'u1', kind: 'PROPOSAL', content: p.message, proposalId: p.id, createdAt: p.createdAt, readAt: null})
+    t.mensagens.push({id: 'm' + Date.now() + contador++, senderId: 'u1', kind: 'PROPOSAL', content: p.message || '', proposalId: p.id, createdAt: agora, readAt: null})
     return responder(201, propostaPublica(p))
   }
 
-  if(metodo == 'GET' && caminho.startsWith('/proposals/received')){
+  if(metodo == 'GET' && (caminho == '/proposals' || caminho.startsWith('/proposals?'))){
     const q = lerQuery(caminho)
-    let lista = propostas.filter(p => p.sellerId == 'u1')
-    const pendentes = lista.filter(p => p.status == 'PENDENTE').length
+    const papel = q.role || 'VENDEDOR'
+    const limite = q.limit == undefined ? 20 : Number(q.limit)
+    if(!PAPEIS.includes(papel)) return erro(422, 'VALIDATION_ERROR', 'Papel inválido')
+    if(q.status && !STATUS_PROPOSTA.includes(q.status)) return erro(422, 'VALIDATION_ERROR', 'Status inválido')
+    if(!Number.isInteger(limite) || limite < 1 || limite > 100) return erro(422, 'VALIDATION_ERROR', 'Limite inválido')
+    expirarPropostas()
+    let lista = propostas.filter(p => papel == 'VENDEDOR' ? p.sellerId == 'u1' : p.buyerId == 'u1')
     if(q.status) lista = lista.filter(p => p.status == q.status)
+    if(q.offerId) lista = lista.filter(p => p.offerId == q.offerId)
     lista.sort((a, b)=> String(b.createdAt).localeCompare(String(a.createdAt)))
-    return responder(200, {data: lista.map(propostaPublica), meta: {nextCursor: null, limit: 20, hasMore: false, pending: pendentes}})
+    const inicio = Number(q.cursor) || 0
+    const temMais = inicio + limite < lista.length
+    return responder(200, {data: lista.slice(inicio, inicio + limite).map(propostaPublica), meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}})
+  }
+
+  const umaProposta = caminho.match(/^\/proposals\/(\w+)$/)
+  if(metodo == 'GET' && umaProposta){
+    expirarPropostas()
+    const p = propostas.find(x => x.id == umaProposta[1])
+    if(!p || (p.sellerId != 'u1' && p.buyerId != 'u1')) return erro(404, 'NOT_FOUND', 'Proposta não encontrada')
+    return responder(200, propostaPublica(p))
   }
 
   const responderProposta = caminho.match(/^\/proposals\/(\w+)\/(accept|reject|counter)$/)
   if(metodo == 'POST' && responderProposta){
+    expirarPropostas()
     const p = propostas.find(x => x.id == responderProposta[1])
     if(!p || (p.sellerId != 'u1' && p.buyerId != 'u1')) return erro(404, 'NOT_FOUND', 'Proposta não encontrada')
-    if(p.sellerId != 'u1') return erro(403, 'FORBIDDEN', 'Só o vendedor responde a proposta')
-    if(p.status != 'PENDENTE') return erro(409, 'PROPOSAL_INVALID_STATUS', 'Essa proposta já foi respondida')
-    if(new Date(p.expiresAt).getTime() < Date.now()) return erro(409, 'PROPOSAL_EXPIRED', 'Proposta expirada', 'Essa proposta passou das 24 h.')
-    if(responderProposta[2] == 'accept') p.status = 'ACEITA'
-    if(responderProposta[2] == 'reject') p.status = 'RECUSADA'
-    if(responderProposta[2] == 'counter'){
-      const valor = Number(body && body.amountCents)
-      if(!valor || valor <= p.amountCents) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'A contraproposta precisa ser maior que a oferta.')
-      if(valor > p.offerPriceCents) return erro(422, 'PROPOSAL_ABOVE_PRICE', 'Valor acima do anúncio', 'A contraproposta não pode passar do preço anunciado.')
-      p.status = 'CONTRAPROPOSTA'
-      p.counterCents = valor
+    const acao = responderProposta[2]
+    const meuPapel = p.buyerId == 'u1' ? 'COMPRADOR' : 'VENDEDOR'
+    if(p.status != 'PENDENTE') return erro(409, 'PROPOSAL_NOT_PENDING', 'Proposta encerrada', 'A proposta está ' + p.status.toLowerCase() + '.')
+    if(acao != 'reject' && p.awaiting != meuPapel) return erro(409, 'PROPOSAL_NOT_YOUR_TURN', 'Não é sua vez', 'Aguarde a resposta da outra parte.')
+    const a = anuncioDaProposta(p)
+    if(acao != 'reject' && a && a.status != 'ATIVA') return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível', 'O anúncio não está disponível.')
+    const agora = new Date().toISOString()
+    if(acao == 'counter'){
+      const b = body || {}
+      if(Object.keys(b).some(k => !CAMPOS_CONTRA.includes(k))) return erro(422, 'VALIDATION_ERROR', 'Campo desconhecido no corpo')
+      if(!valorValido(b.amountCents)) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'Informe o valor da contraproposta.')
+      if(p.counterRounds >= MAXIMO_CONTRAPROPOSTAS) return erro(409, 'COUNTER_LIMIT_REACHED', 'Limite de contrapropostas', 'Limite de contrapropostas atingido: aceite ou recuse.')
+      if(b.amountCents <= p.tradeValueCents) return erro(422, 'VALIDATION_ERROR', 'Valor inválido', 'O valor precisa ser maior que o da peça de troca.')
+      if(temDadoPessoal(b.message || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Tire telefone ou e-mail da mensagem.')
+      p.amountCents = b.amountCents
+      p.message = b.message || null
+      p.counterRounds++
+      p.awaiting = meuPapel == 'COMPRADOR' ? 'VENDEDOR' : 'COMPRADOR'
+      p.expiresAt = new Date(Date.now() + 24 * HORA).toISOString()
     }
+    if(acao == 'accept'){
+      p.status = 'ACEITA'
+      propostas.forEach(x => {
+        if(x.id != p.id && x.offerId == p.offerId && x.status == 'PENDENTE'){
+          x.status = 'CANCELADA'
+          x.updatedAt = agora
+        }
+      })
+    }
+    if(acao == 'reject') p.status = p.awaiting == meuPapel ? 'RECUSADA' : 'CANCELADA'
+    p.updatedAt = agora
     return responder(200, propostaPublica(p))
   }
 
