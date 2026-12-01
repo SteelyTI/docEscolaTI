@@ -72,6 +72,7 @@ Só registrado aqui, nada foi decidido pelo grupo.
 | Status do leilão | ADR-15: `ACTIVE`. Migration 0002: `AGENDADO`, `ABERTO`, `ENCERRADO`, `CANCELADO` e `AGUARDANDO_RESGATE`. | Segue a migration. |
 | Captcha no lance | ADR-21 só fala de login, cadastro, compra e formulários. | Extensão: na 3ª tentativa de lance em 60 s a API responde `CAPTCHA_REQUIRED` e o app abre o desafio do 041 e reenvia com `X-Turnstile-Token`. O desafio é local e só abre em modo de desenvolvimento; no build de release o app pede para dar o lance pelo site, como já faz o login. O Turnstile de verdade (em WebView) fica para depois. |
 | Quem cria o leilão | Casos de uso: "Criação de leilão (admin)", no back-office web (STY036). Protótipo 042: tela do vendedor no app. | Fluxo do vendedor no app, a partir de "Meus anúncios". |
+| Proposta em qualquer anúncio | RF-08 e UC-14: propostas e contrapropostas em ofertas de lotes, com reserva dos itens. O protótipo 023 (Enviar Proposta, ainda "a fazer" no guia) não limita a lotes. | Decisão minha: dá para mandar proposta em qualquer anúncio, com validade de 24 h. O app não reserva itens; isso fica com o backend. |
 | Dados pessoais no chat | ADR-02: mascarar com `***` e entregar a mensagem. | O app recebe 422 `PII_OR_CONTACT_DETECTED`, não manda a mensagem e mostra o aviso. |
 | Banco local | ADR-23: WatermelonDB. | `expo-sqlite`, já explicado em [DECISOES-EDTS-383.md](DECISOES-EDTS-383.md). |
 | Push | O pedido da tarefa falava em FCM direto. ADR-25: Expo Push Service. | Segue a ADR: `getExpoPushTokenAsync`, e o backend manda para a Expo Push API. |
@@ -111,7 +112,7 @@ npm test
 npx tsc --noEmit
 ```
 
-`npm test` roda 31 suítes e 410 testes. Para abrir no celular, `npx expo start` com `EXPO_PUBLIC_USAR_MOCK=sim` no `.env` e o Expo Go.
+Quando esta parte foi entregue, `npm test` rodava 31 suítes e 410 testes (o número cresce com as outras tarefas). Para abrir no celular, `npx expo start` com `EXPO_PUBLIC_USAR_MOCK=sim` no `.env` e o Expo Go.
 
 Deep links úteis (`steely://...` ou pelo `router`):
 

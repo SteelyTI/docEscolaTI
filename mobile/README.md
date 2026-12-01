@@ -23,6 +23,11 @@ Aplicativo Android do Steely: anunciar com o Scanner IA, negociar pelo chat, ir 
 
 A [ADR-18](../02-adrs/md/ADR-18_Gerenciamento_de_Estado_e_Dados_no_Cliente.md) (TanStack Query e Zustand) é do web. O app chama a API pelo `src/api.ts` e guarda o estado em Context, sem TanStack Query nem Zod. Apesar do nome do arquivo, a ADR-19 trata dos tokens de design compartilhados, não de validação.
 
+Duas diferenças que ficaram combinadas no mobile:
+
+- A [ADR-13](../02-adrs/md/ADR-13_Contrato_e_Versionamento_da_API.md) pede cliente gerado do OpenAPI (openapi-fetch). O app usa o `fetch` escrito à mão em `src/api.ts`, com os mesmos campos do backend da EDTS-411. Quando o OpenAPI do backend estiver publicado, dá para gerar os tipos e trocar.
+- A ADR-19 fala de tokens de design compartilhados com o web. O app usa as cores fixas de `src/cores.ts`, copiadas dos protótipos, porque o pacote de tokens ainda não existe.
+
 Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/).
 
 ## Código
@@ -30,7 +35,7 @@ Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/)
 | Pasta | O que tem |
 |---|---|
 | `app/(abas)` | Abas Início (feed, 001), Buscar (014 e 015), Chat (022) e Perfil. |
-| `app/anunciar` | Criar anúncio em 5 telas (protótipos 002 a 006): fotos, câmera, detalhes, preço e revisão. |
+| `app/anunciar` | Criar anúncio em 5 telas (protótipos 003 a 006): fotos, câmera, detalhes, preço e revisão. |
 | `app/anuncios` | Meus anúncios (007 a 010): pausar, reabrir, excluir, editar e leiloar. |
 | `app/detalhes`, `app/vendedor`, `app/proposta` | Detalhes do anúncio (016), perfil do vendedor (017) e enviar proposta (023). |
 | `app/conversa` | Conversa com o card da proposta (022). Propostas recebidas ficam em `app/propostas.tsx` (024). |
@@ -43,9 +48,9 @@ Telas de referência: [docs/05-design/prototipos](../docs/05-design/prototipos/)
 | `app/garantia` | Solicitar garantia (032) e acompanhar (033). |
 | `app/disputa` | Abrir disputa (034) e acompanhar (035). |
 | `app/esg` | Impacto ESG (050) e doação para ONG (051). |
-| `app/perfil` | Editar perfil, senha, 2FA, sessões e excluir conta (052 a 054). |
+| `app/perfil` | Meu perfil e editar perfil (052 e 053), senha, 2FA e sessões (054) e excluir conta (056). |
 | `app/login.tsx`, `app/notificacoes.tsx` | Login e central de notificações (002). |
-| `src` | Chamada à API (`api.ts`, com renovação de sessão e limite de 15 s), banco local (`banco/`, expo-sqlite), fila offline (`sincronizar.ts`), chaves e tokens (`secureStorage.ts`), QR de entrega (`qr.ts` e `entrega.ts`), push (`notificacoes.ts`), Realtime do leilão (`tempoReal.ts`), fotos e vídeo (`foto.ts`, `video.ts`), sessão e rascunho (Context) e o mock da API (`mock*.ts`). |
+| `src` | Chamada à API (`api.ts`, com renovação de sessão e limite de 15 s), banco local (`banco/`, expo-sqlite), fila offline (`sincronizar.ts`), chaves e tokens (`secureStorage.ts`), endereço da API (`config.ts`), mapa e encontro (`mapa.ts` e `encontro.ts`), limpeza dos dados antigos (`limpeza.ts`), QR de entrega (`qr.ts` e `entrega.ts`), push (`notificacoes.ts`), Realtime do leilão (`tempoReal.ts`), fotos e vídeo (`foto.ts`, `video.ts`), sessão e rascunho (Context) e o mock da API (`mock*.ts`). |
 | `__tests__` | Testes com Jest e Testing Library. |
 
 ### Como rodar
