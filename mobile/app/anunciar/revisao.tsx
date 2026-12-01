@@ -1,10 +1,11 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, ActivityIndicator } from 'react-native'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import * as Crypto from 'expo-crypto'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import Topo from '../../src/Topo'
 import { useRascunho, rascunhoVazio, reais, ESTADOS } from '../../src/RascunhoContext'
-import { URL_API, cabecalhos, lerResposta } from '../../src/api'
+import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 const NOME_ENTREGA: any = {
@@ -18,6 +19,7 @@ export default function Revisao(){
 
   const [publicando, setPublicando] = useState(false)
   const [erro, setErro] = useState<any>(null)
+  const envio = useRef<any>({corpo: '', chave: ''})
 
   const estado = ESTADOS.find(e => e.valor == anuncio.estado)
   const capa = anuncio.fotos[0]
@@ -27,12 +29,19 @@ export default function Revisao(){
   if(anuncio.aceitaPropostas) textoPropostas = anuncio.precoMinimoCents ? 'Aceita a partir de R$ ' + reais(anuncio.precoMinimoCents) : 'Aceita propostas'
 
   async function enviarFoto(f: any){
+    if(f.mediaId) return f.mediaId
     const form = new FormData()
     form.append('file', {uri: f.uri, name: f.id + '.webp', type: 'image/webp'} as any)
-    const res = await fetch(URL_API + '/media', {method: 'POST', headers: await cabecalhos(false), body: form})
+    const res = await chamar('/media', {method: 'POST', body: form}, false)
     const dados = await lerResposta(res)
     if(!res.ok) throw {code: dados.code || 'ERRO_UPLOAD', message: dados.detail || 'erro ao enviar a foto, tente de novo'}
+    guardarMediaId(f.id, dados.mediaId)
     return dados.mediaId
+  }
+
+  function guardarMediaId(id: string, mediaId: string){
+    const marcar = (lista: any[])=> lista.map((f: any)=> f.id == id ? {...f, mediaId: mediaId} : f)
+    setAnuncio((a: any)=> ({...a, fotos: marcar(a.fotos), fotosDefeito: marcar(a.fotosDefeito)}))
   }
 
   async function publicar(){
@@ -49,33 +58,31 @@ export default function Revisao(){
       const defectMediaIds = []
       for(const f of anuncio.fotosDefeito) defectMediaIds.push(await enviarFoto(f))
 
-      const res = await fetch(URL_API + '/offers', {
-        method: 'POST',
-        headers: await cabecalhos(),
-        body: JSON.stringify({
-          title: anuncio.titulo,
-          category: anuncio.categoria,
-          usageTime: anuncio.tempoUso,
-          operationalState: anuncio.estado,
-          specs: anuncio.especificacoes,
-          description: anuncio.descricao,
-          offerType: anuncio.tipoOferta,
-          model: anuncio.modelo,
-          serialNumber: anuncio.numeroSerie,
-          dataStatus: pedeDados ? anuncio.situacaoDados : null,
-          hazardousMaterial: anuncio.materialPerigoso,
-          priceCents: anuncio.precoCents,
-          allowsProposals: anuncio.aceitaPropostas,
-          minPriceCents: anuncio.aceitaPropostas ? anuncio.precoMinimoCents : null,
-          deliveryMethod: anuncio.entrega,
-          neighborhood: anuncio.bairro,
-          mediaIds: mediaIds,
-          defectMediaIds: defectMediaIds,
-          fieldOrigin: anuncio.origem,
-          usedScanner: !!anuncio.scanner,
-          sellerDeclarationAccepted: anuncio.aceite,
-        })
+      const corpo = JSON.stringify({
+        title: anuncio.titulo,
+        category: anuncio.categoria,
+        usageTime: anuncio.tempoUso,
+        operationalState: anuncio.estado,
+        specs: anuncio.especificacoes,
+        description: anuncio.descricao,
+        offerType: anuncio.tipoOferta,
+        model: anuncio.modelo,
+        serialNumber: anuncio.numeroSerie,
+        dataStatus: pedeDados ? anuncio.situacaoDados : null,
+        hazardousMaterial: anuncio.materialPerigoso,
+        priceCents: anuncio.precoCents,
+        allowsProposals: anuncio.aceitaPropostas,
+        minPriceCents: anuncio.aceitaPropostas ? anuncio.precoMinimoCents : null,
+        deliveryMethod: anuncio.entrega,
+        neighborhood: anuncio.bairro,
+        mediaIds: mediaIds,
+        defectMediaIds: defectMediaIds,
+        fieldOrigin: anuncio.origem,
+        usedScanner: !!anuncio.scanner,
+        sellerDeclarationAccepted: anuncio.aceite,
       })
+      if(envio.current.corpo != corpo) envio.current = {corpo: corpo, chave: Crypto.randomUUID()}
+      const res = await chamar('/offers', {method: 'POST', headers: {'Idempotency-Key': envio.current.chave}, body: corpo})
       const dados = await lerResposta(res)
       if(!res.ok){
         setErro({code: dados.code || 'ERRO', mensagem: dados.detail || 'erro ao publicar o anuncio'})
@@ -83,6 +90,7 @@ export default function Revisao(){
         return
       }
 
+      envio.current = {corpo: '', chave: ''}
       setAnuncio(rascunhoVazio)
       setPublicando(false)
       alert('Anúncio publicado! Ele passa pela moderação automática antes de aparecer.')
