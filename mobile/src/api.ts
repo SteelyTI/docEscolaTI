@@ -57,8 +57,20 @@ export async function sessaoExpirou(){
   router.replace('/login')
 }
 
+export const TEMPO_LIMITE = 15000
+
+async function buscarComLimite(caminho: string, opcoes: any, json: boolean){
+  const controle = new AbortController()
+  const relogio = setTimeout(()=> controle.abort(), TEMPO_LIMITE)
+  try{
+    return await fetch(URL_API + caminho, {...opcoes, headers: {...await cabecalhos(json), ...opcoes.headers}, signal: controle.signal})
+  }finally{
+    clearTimeout(relogio)
+  }
+}
+
 export async function chamar(caminho: string, opcoes: any = {}, json = true){
-  let res = await fetch(URL_API + caminho, {...opcoes, headers: {...await cabecalhos(json), ...opcoes.headers}})
+  let res = await buscarComLimite(caminho, opcoes, json)
   if(res.status == 401){
     const resultado = await renovarToken()
     if(resultado == 'invalido'){
@@ -66,7 +78,7 @@ export async function chamar(caminho: string, opcoes: any = {}, json = true){
       return res
     }
     if(resultado == 'erro') return res
-    res = await fetch(URL_API + caminho, {...opcoes, headers: {...await cabecalhos(json), ...opcoes.headers}})
+    res = await buscarComLimite(caminho, opcoes, json)
   }
   return res
 }
