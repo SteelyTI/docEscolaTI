@@ -56,13 +56,13 @@ Todas no prefixo `/api/v1` (ADR-13), com camelCase, listas no formato `{data, me
 | Cálculo da rota | ADR-26: Routes API só no FastAPI. | O app só chama `POST /meetups/{id}/route` e desenha a `polyline` que volta. Nenhuma chave de rota fica no app. |
 | Abrir no Maps | — | Link universal com o destino: `maps.apple.com/?daddr=` no iOS e `google.com/maps/dir/?api=1&destination=` no Android e na 049. Não precisa de chave. |
 | Cache dos mapas | ADR-23: `meeting_points` vale 7 dias. | Tabela nova `mapa_cache`, porque a `meeting_points` da EDTS-383 tinha outro formato. A chave junta o tipo (`ofertas`, `pontos`, `ecopontos`) com o contexto: posição com 2 casas, raio e filtros. Vale 7 dias. Sem internet ou com erro 5xx, mostra o que está salvo e a data. |
-| Cache do encontro e da rota | ADR-23: encontro 1 h e rota 24 h. | `appointments` e `routes` ganharam colunas (`dados`, `salvo_em`, `modo`, `origem`) numa migração com `PRAGMA user_version` 1, tudo numa transação, com `ROLLBACK` se der erro. O encontro vale até o horário + 60 min de tolerância + 15 min. A rota vale 24 h; vencida, não é desenhada. |
+| Cache do encontro e da rota | ADR-23: encontro 1 h e rota 24 h. | `appointments` e `routes` ganharam colunas (`dados`, `salvo_em`, `modo`, `origem`) numa migração com `PRAGMA user_version` 1 (hoje 3, depois da EDTS-445), tudo numa transação, com `ROLLBACK` se der erro. O encontro vale até o horário + 60 min de tolerância + 15 min. A rota vale 24 h; vencida, não é desenhada. |
 | Limpeza | ADR-23. | O `zerarBanco()` do logout e da exclusão de conta apaga também a `mapa_cache`. Os vencidos saem a cada sincronização. |
 | Check-in sem internet | ADR-14 e ADR-23. | O check-in vai para a fila `pending_mutations` com a mesma `Idempotency-Key` da tentativa. Se tocar de novo, não duplica. A fila é enviada ao abrir o encontro e quando a internet volta. |
 | Fila | ADR-23. | Erro 4xx definitivo (menos 408, 429 e `IDEMPOTENCY_IN_PROGRESS`) tira o item da fila, para não ficar tentando para sempre. A sincronização também roda ao entrar na sessão (`SessaoContext.tsx`). |
 | Status do encontro | Migration 0003: `AGENDADO`, `CONCLUIDO`, `CANCELADO` e `NAO_COMPARECEU`. | Segue o enum da migration. `EM_ANDAMENTO` ("Janela aberta") não vem da API: o app calcula quando falta menos que a tolerância para o horário. |
 | Horários | Regra dos pontos seguros: 08h às 20h. | Três horários de 1 h por dia: 10h, 14h e 18h. O mock recusa fora de 08h a 20h. |
-| Ordem dos ecopontos (049) | O protótipo 049 mostra o ecoponto físico mais perto em 1º e a "Coleta do fabricante" (envio pelos Correios) depois. | Ordena por distância, mas os pontos com envio pelos Correios (`mailIn: true`) ficam no fim, porque a distância deles não importa para quem vai mandar pelo correio. |
+| Ordem dos ecopontos (049) | O protótipo 049 mostra o ecoponto físico mais perto em 1º e a "Coleta do fabricante" (envio pelos Correios) depois. | A ordem vem da API: por distância, com os pontos de envio pelos Correios (`mailIn: true`) no fim, porque a distância deles não importa para quem vai mandar pelo correio. O mock (`src/mockMapa.ts`) ordena assim; o app mostra na ordem que recebe e marca o envio pelos Correios. |
 | Bolhas de bairro no mapa (019) | Nenhuma fonte. | Os 3 bairros com mais anúncios aparecem com nome e quantidade; os outros só com a quantidade, para os nomes não ficarem em cima um do outro. Tocando, aparece o nome. |
 | Texto da custódia no 025 | ADR-03: a custódia começa na leitura do QR (decisão da EDTS-445). | O aviso diz "com pagamento reservado" em vez de "reservado em custódia". |
 
@@ -94,7 +94,6 @@ Só registrado aqui, nada foi decidido pelo grupo.
 - Fila offline do descarte. Sem internet, o registro do descarte não é guardado.
 - Comprovante do descarte e lembrete do prazo de 30 dias.
 - Geocodificação reversa (mostrar o nome do bairro do usuário).
-- Timeout global em `src/api.ts`. Só o GPS tem prazo.
 - Chave do Google Maps e dev build.
 - Confirmação de entrega por QR, que é da EDTS-445.
 

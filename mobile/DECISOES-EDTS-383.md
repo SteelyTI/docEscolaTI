@@ -21,7 +21,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 | Tokens | ADR-24. | `expo-secure-store` com as chaves `STEELY_JWT_ACCESS`, `STEELY_JWT_REFRESH` e `STEELY_ED25519_PUB`, tudo em `src/secureStorage.ts`. A chave pública precisa ter 44 caracteres. |
 | Biometria | ADR-24: opcional. | Não foi feita nesta tarefa. |
 | Banco local | ADR-23: WatermelonDB. | `expo-sqlite` (veja "Por que não WatermelonDB" abaixo), com `routes`, `appointments`, `meeting_points` e `pending_mutations`, todas com `updated_at` e `is_deleted`. Validade: rotas 24 h, encontros 1 h, pontos 7 dias. Os vencidos são apagados a cada sincronização. |
-| Sincronização | ADR-23: ao voltar a internet, em até 10 s (RNF-07). | NetInfo dispara a fila e depois baixa as mudanças. A fila manda `Idempotency-Key` (ADR-14) e apaga o item quando dá certo ou quando vem `IDEMPOTENCY_KEY_REUSED`. |
+| Sincronização | ADR-23: ao voltar a internet, em até 10 s (RNF-07). | NetInfo dispara a fila e depois baixa as mudanças. A fila manda `Idempotency-Key` (ADR-14) e apaga o item quando dá certo ou quando vem um 4xx definitivo (menos 408, 429 e `IDEMPOTENCY_IN_PROGRESS`), como `IDEMPOTENCY_KEY_REUSED`. Se o servidor não responde, tenta de novo sozinha com backoff (até 5 min), mesmo sem o aparelho perder a rede. |
 | Rotas de sync | Nenhuma fonte define. | `GET /sync/pull?lastPulledAt=`, que devolve `{changes: {tabela: {created, updated, deleted}}, timestamp}`. Rotas, encontros e pontos só descem do servidor; o que o app manda sobe pela fila (`pending_mutations`), então não existe `/sync/push`. **Proposta, precisa combinar com o backend.** |
 | Limpeza | ADR-23: na exclusão ou revogação. | `limparAparelho()` zera o banco e apaga as 3 chaves. Na exclusão, tenta mandar a fila antes. |
 | Refresh com falha | ADR-24. | Só apaga o aparelho quando o servidor recusa o refresh (400, 401 ou 403). Sem internet ou com erro 5xx, mantém tudo e tenta de novo depois. Duas 401 ao mesmo tempo fazem um refresh só. |
@@ -63,7 +63,7 @@ Por isso o app usa o `expo-sqlite`, que sai junto com cada versão do Expo SDK. 
 | Exclusão | STY010 RN02: saldo de moedas pede confirmação extra. ADR-07: recusa. | Segue a STY010. A rota é `/me/deletion` (web); o backend antigo usava `/solicitar-exclusao`. |
 | QR do 2FA | STY007: QR e chave manual. | Mostra só a chave manual e o link `otpauth://`, porque o app não tem biblioteca de QR. |
 | Moedas na exclusão | O contrato da web não tem campo para a confirmação extra. | O app manda `acknowledgeCoins: true` na segunda tentativa. **Proposta, precisa combinar com o backend.** |
-| Abas | Protótipo: Início, Buscar, Anunciar, Chat e Perfil. | Início, Buscar e Chat são telas "em breve" (EDTS-415). |
+| Abas | Protótipo: Início, Buscar, Anunciar, Chat e Perfil. | Na entrega da EDTS-383, Início, Buscar e Chat eram telas "em breve". Hoje são telas de verdade, feitas na [EDTS-415](DECISOES-EDTS-415.md). |
 
 ## Outras divergências encontradas
 
