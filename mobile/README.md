@@ -69,6 +69,8 @@ npm test
 npx tsc --noEmit
 ```
 
+O workflow [mobile.yml](../.github/workflows/mobile.yml) roda os dois em todo PR que mexe em `mobile/`.
+
 Sem backend, o app usa o mock (`EXPO_PUBLIC_USAR_MOCK=sim`). As decisões, as diferenças em relação às ADRs e o que ainda falta combinar estão em:
 
 - [DECISOES-EDTS-381.md](DECISOES-EDTS-381.md): câmera, criar anúncio e meus anúncios
