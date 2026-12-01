@@ -21,6 +21,7 @@ const ROTAS = [
 
 let tokenAtual = ''
 let tokenDoAparelho = ''
+let abriuUltima = false
 let motivoSemPush = ''
 
 export function semPushPorque(){
@@ -137,7 +138,10 @@ export function ligarAvisos(){
       tokenDoAparelho = dado
       registrarAparelho()
     })
-    Notifications.getLastNotificationResponseAsync().then(r => { if(r) abrirAviso(r) }).catch(()=>{})
+    if(!abriuUltima){
+      abriuUltima = true
+      Notifications.getLastNotificationResponseAsync().then(r => { if(r) abrirAviso(r) }).catch(()=>{})
+    }
   }catch(e){
   }
   registrarAparelho()

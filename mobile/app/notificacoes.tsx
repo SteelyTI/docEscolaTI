@@ -82,14 +82,18 @@ export default function Notificacoes(){
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const jaCarregou = useRef(false)
+  const filtroAtual = useRef(0)
+  const pedido = useRef(0)
 
-  async function carregar(f = filtro, proximo: any = null){
+  async function carregar(f = filtroAtual.current, proximo: any = null){
+    const meu = ++pedido.current
     let caminho = '/notifications?limit=10'
     if(FILTROS[f].categoria) caminho += '&category=' + FILTROS[f].categoria
     if(proximo) caminho += '&cursor=' + proximo
     try{
       const res = await chamar(caminho)
       const dados = await lerResposta(res)
+      if(meu != pedido.current) return
       if(!res.ok){
         if(!proximo) setErro(dados.detail || 'erro ao carregar as notificações')
         return
@@ -112,6 +116,7 @@ export default function Notificacoes(){
 
   async function trocarFiltro(i: number){
     if(i == filtro) return
+    filtroAtual.current = i
     setFiltro(i)
     setAviso('')
     setCarregando(true)
