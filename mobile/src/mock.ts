@@ -78,36 +78,22 @@ function detalhePublico(v: any){
   }
 }
 
-const COMPRADORES: any = {
-  c1: {id: 'c1', displayName: 'Marina C.', trustScore: 92, deals: 14},
-  c2: {id: 'c2', displayName: 'Pedro A.', trustScore: 80, deals: 5},
-}
-
 let conversas: any[] = []
 let propostas: any[] = []
-
-function pessoa(id: string){
-  if(id == 'u1') return {id: 'u1', displayName: conta.displayName, trustScore: 95}
-  const p = VENDEDORES[id] || COMPRADORES[id]
-  return p ? {id: p.id, displayName: p.displayName, trustScore: p.trustScore} : {id: id, displayName: 'Usuário', trustScore: 0}
-}
 
 function conversasIniciais(){
   const min = 60000
   const agora = Date.now()
   const quando = (m: number)=> new Date(agora - m * min).toISOString()
   return [
-    {id: 't1', offerId: 'v1', offerTitle: 'Placa de vídeo 8GB GDDR6', priceCents: 165000, buyerId: 'u1', sellerId: 's1', status: 'ABERTA', mensagens: [
-      {id: 'm1', senderId: 'u1', kind: 'TEXT', content: 'Oi! A placa nunca foi aberta?', createdAt: quando(50), readAt: quando(48)},
-      {id: 'm2', senderId: 's1', kind: 'TEXT', content: 'Nunca abri, lacre intacto e laudo IA aprovado.', createdAt: quando(45), readAt: null},
+    {id: 't1', offerId: 'v1', buyerId: 'u1', sellerId: 's1', createdAt: quando(55), mensagens: [
+      {id: 'm1', senderId: 'u1', content: 'Oi! A placa nunca foi aberta?', createdAt: quando(50), readAt: quando(48)},
+      {id: 'm2', senderId: 's1', content: 'Nunca abri, lacre intacto e laudo IA aprovado.', createdAt: quando(45), readAt: null},
     ]},
-    {id: 't2', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', priceCents: 165000, buyerId: 'c1', sellerId: 'u1', status: 'ABERTA', mensagens: [
-      {id: 'm3', senderId: 'c1', kind: 'TEXT', content: 'Boa tarde! Ainda está disponível?', createdAt: quando(130), readAt: quando(120)},
-      {id: 'm4', senderId: 'c1', kind: 'PROPOSAL', content: 'Consigo buscar amanhã às 18h no ponto seguro.', proposalId: 'p1', createdAt: quando(125), readAt: null},
+    {id: 't2', offerId: 'a1', buyerId: 'c1', sellerId: 'u1', createdAt: quando(140), mensagens: [
+      {id: 'm3', senderId: 'c1', content: 'Boa tarde! Ainda está disponível?', createdAt: quando(130), readAt: null},
     ]},
-    {id: 't3', offerId: 'a1', offerTitle: 'Placa de vídeo genérica 8GB', priceCents: 165000, buyerId: 'c2', sellerId: 'u1', status: 'ABERTA', mensagens: [
-      {id: 'm5', senderId: 'c2', kind: 'PROPOSAL', content: '', proposalId: 'p2', createdAt: quando(300), readAt: quando(200)},
-    ]},
+    {id: 't3', offerId: 'a1', buyerId: 'c2', sellerId: 'u1', createdAt: quando(310), mensagens: []},
   ]
 }
 
@@ -123,10 +109,10 @@ function propostasIniciais(){
   const quando = (h: number)=> new Date(agora + h * HORA).toISOString()
   const base = {sellerId: 'u1', deliveryMode: 'PONTO_SEGURO', safePointId: null, tradeDescription: null, tradeValueCents: 0, counterRounds: 0}
   return [
-    {...base, id: 'p1', offerId: 'a1', buyerId: 'c1', threadId: 't2', amountCents: 155000, message: 'Consigo buscar amanhã às 18h no ponto seguro.', status: 'PENDENTE', awaiting: 'VENDEDOR', expiresAt: quando(18), createdAt: quando(-2), updatedAt: quando(-2)},
-    {...base, id: 'p2', offerId: 'a1', buyerId: 'c2', threadId: 't3', amountCents: 140000, message: null, status: 'PENDENTE', awaiting: 'VENDEDOR', expiresAt: quando(9), createdAt: quando(-5), updatedAt: quando(-5)},
-    {...base, id: 'p3', offerId: 'a2', buyerId: 'c2', threadId: null, amountCents: 70000, message: null, status: 'ACEITA', awaiting: 'VENDEDOR', expiresAt: quando(-20), createdAt: quando(-40), updatedAt: quando(-30)},
-    {...base, id: 'p4', offerId: 'a2', buyerId: 'c1', threadId: null, amountCents: 50000, message: null, status: 'RECUSADA', awaiting: 'VENDEDOR', expiresAt: quando(-30), createdAt: quando(-50), updatedAt: quando(-45)},
+    {...base, id: 'p1', offerId: 'a1', buyerId: 'c1', amountCents: 155000, message: 'Consigo buscar amanhã às 18h no ponto seguro.', status: 'PENDENTE', awaiting: 'VENDEDOR', expiresAt: quando(18), createdAt: quando(-2), updatedAt: quando(-2)},
+    {...base, id: 'p2', offerId: 'a1', buyerId: 'c2', amountCents: 140000, message: null, status: 'PENDENTE', awaiting: 'VENDEDOR', expiresAt: quando(9), createdAt: quando(-5), updatedAt: quando(-5)},
+    {...base, id: 'p3', offerId: 'a2', buyerId: 'c2', amountCents: 70000, message: null, status: 'ACEITA', awaiting: 'VENDEDOR', expiresAt: quando(-20), createdAt: quando(-40), updatedAt: quando(-30)},
+    {...base, id: 'p4', offerId: 'a2', buyerId: 'c1', amountCents: 50000, message: null, status: 'RECUSADA', awaiting: 'VENDEDOR', expiresAt: quando(-30), createdAt: quando(-50), updatedAt: quando(-45)},
   ]
 }
 
@@ -170,25 +156,42 @@ function anuncioDaProposta(p: any){
   return anuncios.find(a => a.id == p.offerId) || vitrine.find(v => v.id == p.offerId) || null
 }
 
-function resumoConversa(t: any, eu: string){
-  const ultima = t.mensagens[t.mensagens.length - 1]
-  return {
-    id: t.id,
-    offer: {id: t.offerId, title: t.offerTitle, priceCents: t.priceCents},
-    role: t.buyerId == eu ? 'BUYER' : 'SELLER',
-    other: pessoa(t.buyerId == eu ? t.sellerId : t.buyerId),
-    status: t.status,
-    lastMessage: ultima ? {kind: ultima.kind, content: ultima.content, senderId: ultima.senderId, createdAt: ultima.createdAt} : null,
-    unread: t.mensagens.filter((m: any)=> m.senderId != eu && !m.readAt).length,
-    updatedAt: ultima ? ultima.createdAt : null,
-  }
+function anuncioDaConversa(t: any){
+  return vitrine.find(v => v.id == t.offerId) || anuncios.find(a => a.id == t.offerId) || {id: t.offerId, title: 'Anúncio', priceCents: 0, status: 'REMOVIDA'}
 }
 
-function mensagemPublica(m: any){
-  if(m.kind != 'PROPOSAL') return m
+function conversaSoLeitura(t: any){
+  return !['ATIVA', 'RESERVADA'].includes(anuncioDaConversa(t).status)
+}
+
+function contatosLiberados(t: any){
+  const a = anuncioDaConversa(t)
+  return a.status == 'RESERVADA' && a.reservedFor == t.buyerId
+}
+
+function mensagemPublica(t: any, m: any){
+  return {id: m.id, chatId: t.id, senderId: m.senderId, content: m.content, createdAt: m.createdAt, readAt: m.readAt}
+}
+
+function resumoConversa(t: any, eu: string){
   expirarPropostas()
-  const p = propostas.find(x => x.id == m.proposalId)
-  return {...m, proposal: p ? propostaPublica(p) : null}
+  const ultima = t.mensagens[t.mensagens.length - 1]
+  const a = anuncioDaConversa(t)
+  const daConversa = propostas.filter(p => p.offerId == t.offerId && p.buyerId == t.buyerId)
+  daConversa.sort((x, y)=> String(y.createdAt).localeCompare(String(x.createdAt)))
+  return {
+    id: t.id,
+    offer: {id: a.id, title: a.title, priceCents: a.priceCents, status: a.status},
+    buyerId: t.buyerId,
+    sellerId: t.sellerId,
+    contactsReleased: contatosLiberados(t),
+    readOnly: conversaSoLeitura(t),
+    unreadCount: t.mensagens.filter((m: any)=> m.senderId != eu && !m.readAt).length,
+    lastMessage: ultima ? mensagemPublica(t, ultima) : null,
+    proposal: daConversa.length > 0 ? propostaPublica(daConversa[0]) : null,
+    createdAt: t.createdAt,
+    updatedAt: ultima ? ultima.createdAt : t.createdAt,
+  }
 }
 
 export function semAcento(t: string){
@@ -541,10 +544,10 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     const v = vitrine.find(x => x.id == (body && body.offerId))
     if(!v) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
     if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu')
-    if(v.status != 'ATIVA') return erro(409, 'OFFER_INVALID_STATUS', 'Anúncio indisponível', 'Esse anúncio não está aceitando conversas agora.')
     let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
     if(t) return responder(200, resumoConversa(t, 'u1'))
-    t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, offerTitle: v.title, priceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, status: 'ABERTA', mensagens: []}
+    if(v.status != 'ATIVA' && v.status != 'RESERVADA') return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível', 'O anúncio não está disponível.')
+    t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, buyerId: 'u1', sellerId: v.sellerId, createdAt: new Date().toISOString(), mensagens: []}
     conversas.push(t)
     return responder(201, resumoConversa(t, 'u1'))
   }
@@ -555,20 +558,29 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(!t || (t.buyerId != 'u1' && t.sellerId != 'u1')) return erro(404, 'NOT_FOUND', 'Conversa não encontrada')
     if(metodo == 'GET' && !chat[2]) return responder(200, resumoConversa(t, 'u1'))
     if(metodo == 'GET'){
+      const q = lerQuery(caminho)
+      const limite = q.limit == undefined ? 50 : Number(q.limit)
+      if(!Number.isInteger(limite) || limite < 1 || limite > 100) return erro(422, 'VALIDATION_ERROR', 'Limite inválido')
       const agora = new Date().toISOString()
-      const lista = t.mensagens.map(mensagemPublica)
-      t.mensagens.forEach((m: any)=>{ if(m.senderId != 'u1' && !m.readAt) m.readAt = agora })
-      return responder(200, {data: lista, meta: {nextCursor: null, limit: 50, hasMore: false}})
+      const novasPrimeiro = t.mensagens.slice().reverse()
+      const inicio = Number(q.cursor) || 0
+      const pagina = novasPrimeiro.slice(inicio, inicio + limite)
+      const temMais = inicio + limite < novasPrimeiro.length
+      const lista = pagina.map((m: any)=> mensagemPublica(t, m))
+      pagina.forEach((m: any)=>{ if(m.senderId != 'u1' && !m.readAt) m.readAt = agora })
+      return responder(200, {data: lista, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}})
     }
     if(metodo == 'POST'){
-      const texto = String((body && body.content) || '').trim()
+      const b = body || {}
+      if(Object.keys(b).some(k => k != 'content')) return erro(422, 'VALIDATION_ERROR', 'Campo desconhecido no corpo')
+      const texto = String(b.content || '').trim()
       if(!texto) return erro(422, 'VALIDATION_ERROR', 'Mensagem vazia')
-      if(texto.length > 1000) return erro(422, 'VALIDATION_ERROR', 'Mensagem muito longa', 'Use até 1000 caracteres.')
-      if(t.status != 'ABERTA') return erro(409, 'CHAT_CLOSED', 'Conversa encerrada')
-      if(temDadoPessoal(texto) || /\bpix\b/i.test(texto)) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Por segurança, não mande telefone, e-mail ou chave PIX pelo chat.')
-      const m = {id: 'm' + Date.now() + contador++, senderId: 'u1', kind: 'TEXT', content: texto, createdAt: new Date().toISOString(), readAt: null}
+      if(texto.length > 2000) return erro(422, 'VALIDATION_ERROR', 'Mensagem muito longa', 'Use até 2000 caracteres.')
+      if(conversaSoLeitura(t)) return erro(409, 'CHAT_READ_ONLY', 'Conversa só para leitura', 'O anúncio foi encerrado: a conversa é só para leitura.')
+      if(!contatosLiberados(t) && (temDadoPessoal(texto) || /\bpix\b/i.test(texto))) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Por segurança, não mande telefone, e-mail ou chave PIX pelo chat.')
+      const m = {id: 'm' + Date.now() + contador++, senderId: 'u1', content: texto, createdAt: new Date().toISOString(), readAt: null}
       t.mensagens.push(m)
-      return responder(201, m)
+      return responder(201, mensagemPublica(t, m))
     }
   }
 
@@ -588,15 +600,9 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(temDadoPessoal(b.message || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Tire telefone ou e-mail da mensagem.')
     expirarPropostas()
     if(propostas.find(p => p.offerId == v.id && p.buyerId == 'u1' && p.status == 'PENDENTE')) return erro(409, 'PROPOSAL_ALREADY_PENDING', 'Proposta pendente', 'Você já tem uma proposta pendente neste anúncio.')
-    let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
-    if(!t){
-      t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, offerTitle: v.title, priceCents: v.priceCents, buyerId: 'u1', sellerId: v.sellerId, status: 'ABERTA', mensagens: []}
-      conversas.push(t)
-    }
     const agora = new Date().toISOString()
-    const p = {id: 'p' + Date.now() + contador++, offerId: v.id, buyerId: 'u1', sellerId: v.sellerId, threadId: t.id, amountCents: b.amountCents, deliveryMode: b.deliveryMode || 'PONTO_SEGURO', safePointId: b.safePointId || null, tradeDescription: null, tradeValueCents: 0, message: b.message || null, status: 'PENDENTE', awaiting: 'VENDEDOR', counterRounds: 0, expiresAt: new Date(Date.now() + 24 * HORA).toISOString(), createdAt: agora, updatedAt: agora}
+    const p = {id: 'p' + Date.now() + contador++, offerId: v.id, buyerId: 'u1', sellerId: v.sellerId, amountCents: b.amountCents, deliveryMode: b.deliveryMode || 'PONTO_SEGURO', safePointId: b.safePointId || null, tradeDescription: null, tradeValueCents: 0, message: b.message || null, status: 'PENDENTE', awaiting: 'VENDEDOR', counterRounds: 0, expiresAt: new Date(Date.now() + 24 * HORA).toISOString(), createdAt: agora, updatedAt: agora}
     propostas.push(p)
-    t.mensagens.push({id: 'm' + Date.now() + contador++, senderId: 'u1', kind: 'PROPOSAL', content: p.message || '', proposalId: p.id, createdAt: agora, readAt: null})
     return responder(201, propostaPublica(p))
   }
 
