@@ -1,5 +1,6 @@
 """ESG (tela 050) e pedidos de ONG (tela 051). Dados fictícios."""
 
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -104,7 +105,7 @@ def test_mural_pagina_por_cursor(s):
     second = s.get(f"/ong/requests?limit=2&cursor={first['meta']['nextCursor']}").json()
     assert [r["id"] for r in second["data"]] == ["r3"] and not second["meta"]["hasMore"]
     ong = first["data"][0]["ong"]
-    assert ong["distanceKm"] == 4.2 and first["data"][0]["openUntil"] == "2027-01-15"
+    assert ong["distanceKm"] is None and first["data"][0]["openUntil"] == "2027-01-15"
 
 
 def test_detalhe_traz_so_meus_itens_compativeis(s):
@@ -134,8 +135,9 @@ def test_doacao_feliz_e_reflete_no_mural(s):
     r = donate(s, message="Boa sorte com o laboratório!")
     body = r.json()
     assert r.status_code == 201 and body["status"] == "AGUARDANDO_ENTREGA"
-    assert body["requestId"] == "r1" and body["offerId"] == OFFER and body["coinsEarned"] == 15
-    assert s.get("/ong/requests/r1").json()["received"] == 4
+    assert body["requestId"] == "r1" and body["offerId"] == OFFER and body["coinsEarned"] == 0
+    assert body["coinsOnDelivery"] == 15 and body["protocolCode"].startswith("DON-")
+    assert s.get("/ong/requests/r1").json()["received"] == 3  # só sobe na entrega
     again = donate(s)
     assert again.status_code == 409 and again.json()["code"] == "ITEM_NOT_AVAILABLE"
     assert s.get("/ong/requests/r1", SELLER).json()["compatibleItems"] == []
@@ -154,7 +156,7 @@ def test_doacao_erros(s):
     r = donate(s, message="me liga 44 99988-7766")
     assert r.status_code == 422 and r.json()["code"] == "PII_OR_CONTACT_DETECTED"
     assert s.get("/ong/requests/r1").json()["received"] == 3  # nada gravado
-    s.services.ong.requests["r1"].received = 8
+    s.services.ong.repository._requests["r1"].received = 8
     r = donate(s)
     assert r.status_code == 409 and r.json()["code"] == "REQUEST_FULFILLED"
 
@@ -167,7 +169,7 @@ def test_doacao_exige_idempotency_key_e_repete_a_resposta(s):
     first = s.post("/ong/requests/r1/donations", SELLER, {"offerId": OFFER}, key=key)
     second = s.post("/ong/requests/r1/donations", SELLER, {"offerId": OFFER}, key=key)
     assert first.status_code == second.status_code == 201 and first.json() == second.json()
-    assert s.get("/ong/requests/r1").json()["received"] == 4
+    assert s.services.ong.repository._requests["r1"].pending == 1
 
 
 def test_doacao_rejeita_campo_extra(s):
@@ -177,7 +179,83 @@ def test_doacao_rejeita_campo_extra(s):
 
 def test_ecopontos_filtra_por_cidade_e_pede_login(s):
     assert len(s.get("/ong/ecopontos").json()) == 3
+    first = s.get("/ong/ecopontos").json()[0]
+    assert first["ecopontoType"] == "ECOPONTO" and first["mailIn"] is False
+    assert first["preparation"] == []
     curitiba = s.get("/ong/ecopontos?cidade=curitiba").json()
     assert [e["id"] for e in curitiba] == ["eco-cwb-01"] and curitiba[0]["openingHours"]
     assert s.get("/ong/ecopontos?estado=SP").json() == []
     assert TestClient(s.app).get("/api/v1/ong/ecopontos").status_code == 401
+
+
+def test_entrega_confirmada_credita_as_moedas_e_conta_no_pedido(s):
+    donation = donate(s).json()
+    repo = s.services.ong.repository
+    assert asyncio.run(repo.confirm_delivery(donation["id"], BUYER, "k1")) == 15
+    assert asyncio.run(repo.confirm_delivery(donation["id"], BUYER, "k1")) == 0  # repetir não paga
+    request = s.get("/ong/requests/r1").json()
+    assert request["received"] == 4
+
+
+# ---------- quem confirma a entrega (ONG destinatária ou moderação; nunca o doador) ----------
+
+def confirm(s, donation_id, user):
+    return s.post(f"/ong/donations/{donation_id}/confirm-delivery", user)
+
+
+def test_ong_verificada_do_pedido_confirma_e_o_doador_recebe_as_moedas(s):
+    donation = donate(s).json()
+    s.services.ong.repository.verified_ongs.add("o1")  # dona do pedido r1
+
+    ok = confirm(s, donation["id"], "o1")
+
+    assert ok.status_code == 200, ok.text
+    assert ok.json() == {"donationId": donation["id"], "status": "ENTREGUE", "coinsAwarded": 15}
+    assert confirm(s, donation["id"], "o1").json()["coinsAwarded"] == 0  # repetir não paga
+    assert s.get("/ong/requests/r1").json()["received"] == 4
+
+
+def test_moderador_confirma_inclusive_pedido_sem_ong(s):
+    donation = donate(s).json()
+    s.services.ong.repository.staff.add(OTHER)
+
+    assert confirm(s, donation["id"], OTHER).json()["coinsAwarded"] == 15
+
+
+def test_doador_nunca_confirma_a_propria_entrega_nem_sendo_moderador(s):
+    donation = donate(s).json()
+    s.services.ong.repository.staff.add(SELLER)
+
+    negado = confirm(s, donation["id"], SELLER)
+
+    assert negado.status_code == 403 and negado.json()["code"] == "FORBIDDEN"
+    assert s.get("/ong/requests/r1").json()["received"] == 3
+
+
+def test_quem_nao_e_a_ong_do_pedido_nem_moderador_nao_confirma(s):
+    donation = donate(s).json()
+    repo = s.services.ong.repository
+    repo.verified_ongs.add("o2")  # ONG verificada, mas de outro pedido
+
+    assert confirm(s, donation["id"], "o2").status_code == 403
+    assert confirm(s, donation["id"], BUYER).status_code == 403
+    # A ONG certa, sem verificação, também não.
+    assert confirm(s, donation["id"], "o1").status_code == 403
+
+
+def test_confirmar_doacao_que_nao_existe_e_404_e_exige_chave(s):
+    assert confirm(s, "nao-existe", BUYER).status_code == 404
+    sem_chave = s.client.post(
+        "/api/v1/ong/donations/x/confirm-delivery",
+        headers={"Authorization": s.headers(BUYER)["Authorization"]},
+    )
+    assert sem_chave.status_code == 400 and sem_chave.json()["code"] == "IDEMPOTENCY_KEY_REQUIRED"
+
+
+def test_categorias_do_banco_sem_acento_batem_com_as_do_app():
+    from app.repositories.ong import canonical_category, normalize
+
+    assert canonical_category("Placa de video") == "Placa de vídeo"
+    assert canonical_category("Placa-mae") == "Placa-mãe"
+    assert canonical_category("Outra coisa") == "Outra coisa"
+    assert normalize("Memória RAM") == "memoria ram"
