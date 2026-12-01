@@ -100,6 +100,26 @@ it('captcha errado conta tentativa e tem verificacao convencional', async ()=>{
   expect(await screen.findByText('Lance aceito! Você está na frente.')).toBeTruthy()
 })
 
+it('fora do modo de desenvolvimento manda dar o lance pelo site em vez do captcha', async ()=>{
+  const g: any = global
+  g.__DEV__ = false
+  try{
+    mockParams = {id: 'lv4'}
+    await render(<Leilao/>)
+    await fireEvent.changeText(await screen.findByLabelText('Valor do seu lance'), '900')
+    for(let i = 0; i < 2; i++){
+      await fireEvent.press(screen.getByRole('button', {name: 'Dar lance'}))
+      await screen.findByText('O lance mínimo agora é R$ 910.')
+    }
+    await fireEvent.changeText(screen.getByLabelText('Valor do seu lance'), '950')
+    await fireEvent.press(screen.getByRole('button', {name: 'Dar lance'}))
+    expect(await screen.findByText('Depois de 3 lances seguidos precisamos confirmar que você é humano. Dê esse lance pelo site por enquanto.')).toBeTruthy()
+    expect(screen.queryByText('Confirme que você é uma pessoa')).toBeNull()
+  }finally{
+    g.__DEV__ = true
+  }
+})
+
 it('avisa quando alguem deu lance antes e atualiza o valor', async ()=>{
   mockParams = {id: 'lv4'}
   await render(<Leilao/>)
