@@ -42,11 +42,11 @@ function evento(p: any, codigo: string){
 async function buscarDisputa(pedidoId: string){
   try{
     const res = await chamar('/disputes?orderId=' + pedidoId)
-    if(!res.ok) return null
+    if(!res.ok) return {disputa: null, falhou: true}
     const dados = await lerResposta(res)
-    return (dados.data || []).find((d: any)=> ENCERRADAS.indexOf(d.status) < 0) || null
+    return {disputa: (dados.data || []).find((d: any)=> ENCERRADAS.indexOf(d.status) < 0) || null, falhou: false}
   }catch(e){
-    return null
+    return {disputa: null, falhou: true}
   }
 }
 
@@ -56,7 +56,7 @@ function etapas(p: any){
   const entregue = evento(p, 'DELIVERED')
   const liberado = evento(p, 'ESCROW_RELEASED')
   let encontro: any = {kind: 'MEETUP', done: false, at: null, place: null}
-  if(p.meetup) encontro = {kind: 'MEETUP', done: p.meetup.status == 'CONFIRMADO', at: p.meetup.scheduledAt, place: p.meetup.placeName}
+  if(p.meetup) encontro = {kind: 'MEETUP', done: p.meetup.status == 'CONFIRMADO' || p.meetup.status == 'CONCLUIDO', at: p.meetup.scheduledAt, place: p.meetup.placeName}
   else if(combinado) encontro = {kind: 'MEETUP', done: true, at: combinado.at, place: combinado.label.replace('Encontro confirmado: ', '')}
   const garantiaAte = p.escrow.custodyReleasesAt
   return [
@@ -83,6 +83,7 @@ export default function DetalhePedido(){
 
   const [pedido, setPedido] = useState<any>(null)
   const [disputa, setDisputa] = useState<any>(null)
+  const [erroDisputa, setErroDisputa] = useState(false)
   const [carregando, setCarregando] = useState(true)
   const [atualizando, setAtualizando] = useState(false)
   const [erro, setErro] = useState('')
@@ -99,7 +100,9 @@ export default function DetalhePedido(){
       const res = await chamar('/orders/' + id)
       const dados = await lerResposta(res)
       if(res.ok){
-        setDisputa(await buscarDisputa(id))
+        const d = await buscarDisputa(id)
+        setDisputa(d.disputa)
+        setErroDisputa(d.falhou)
         setPedido(dados)
       }else if(res.status == 404) setErro('Pedido não encontrado.')
       else setErro(dados.detail || 'erro ao abrir o pedido')
@@ -162,6 +165,8 @@ export default function DetalhePedido(){
     custodiaTitulo = 'Valor reservado'
     custodiaSelo = 'Reservado'
     custodiaTexto = comprador ? 'Entra em custódia na entrega, quando o vendedor ler o seu QR Code. Depois disso são 7 dias de garantia.' : 'Entra em custódia quando você ler o QR Code do comprador na entrega. Você recebe 7 dias depois, se ele não abrir uma disputa.'
+  }else if(p.escrow.status == 'RETIDO' && erroDisputa){
+    custodiaTexto = 'Não deu para conferir se há disputa.'
   }else if(p.escrow.status == 'RETIDO' && disputa){
     custodiaSelo = 'Bloqueado'
     custodiaTexto = 'A liberação está parada até a decisão da disputa.'
@@ -183,7 +188,7 @@ export default function DetalhePedido(){
   const acoes: any[] = []
   if(p.status == 'AWAITING_MEETUP' && comprador) acoes.push({texto: 'Meu QR de entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id})
   if(p.status == 'AWAITING_MEETUP' && !comprador) acoes.push({texto: 'Validar entrega', icone: 'qr-code-outline', rota: '/entrega/' + p.id})
-  if(p.status == 'IN_CUSTODY' && comprador && !disputa){
+  if(p.status == 'IN_CUSTODY' && comprador && !disputa && !erroDisputa){
     acoes.push({texto: 'Abrir disputa', rota: '/disputa/abrir/' + p.id, secundario: true})
     acoes.push({texto: 'Solicitar garantia', icone: 'shield-outline', rota: '/garantia/' + p.id})
   }

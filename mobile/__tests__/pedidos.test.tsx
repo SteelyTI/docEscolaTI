@@ -6,6 +6,7 @@ import DetalhePedido from '../app/pedidos/[id]'
 import Detalhes from '../app/detalhes/[id]'
 import { resetarMock, respostaMock, pegarVitrine, mudarConta } from '../src/mock'
 import { listarPedidos, pegarPedido } from '../src/mockPedidos'
+import { mudarStatusEncontro } from '../src/mockEncontro'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
@@ -70,6 +71,14 @@ async function pegar(caminho: string){
 
 function ultimaLista(espiao: any){
   return espiao.mock.calls.map((c: any)=> String(c[0])).filter((u: string)=> u.includes('/orders?')).pop()
+}
+
+function disputasComErro(){
+  const original = globalThis.fetch
+  return jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+    if(String(url).includes('/disputes')) return new Response(JSON.stringify({detail: 'erro'}), {status: 500, headers: {'Content-Type': 'application/json'}})
+    return original(url, opcoes)
+  })
 }
 
 function dois(n: number){
@@ -518,6 +527,19 @@ describe('meus pedidos (030)', ()=>{
     await screen.unmount()
   })
 
+  it('erro ao buscar as disputas nao vira sem disputa na lista', async ()=>{
+    pegarPedido('o2').deliveredAt = new Date(Date.now() - 3 * DIA).toISOString()
+    const espiao = disputasComErro()
+    mockParams = {}
+    await render(<Pedidos/>)
+    expect(await screen.findByText('Não deu para conferir se há disputa.', {}, longo)).toBeTruthy()
+    expect(screen.getByRole('button', {name: /Pedido STY-4711, SSD NVMe 1TB, Em custódia/})).toBeTruthy()
+    expect(screen.queryByText(/liberado em/)).toBeNull()
+    expect(screen.queryByRole('button', {name: 'Solicitar garantia'})).toBeNull()
+    espiao.mockRestore()
+    await screen.unmount()
+  })
+
   it('busca por numero do pedido nos pedidos carregados', async ()=>{
     mockParams = {}
     await render(<Pedidos/>)
@@ -680,6 +702,28 @@ describe('detalhes do pedido (031)', ()=>{
     expect(screen.queryByRole('button', {name: 'Solicitar garantia'})).toBeNull()
     await fireEvent.press(screen.getByRole('button', {name: 'Ver disputa'}))
     expect(mockPush).toHaveBeenCalledWith('/disputa/d142')
+    await screen.unmount()
+  })
+
+  it('erro 500 em /disputes esconde abrir disputa, garantia e prazo e avisa', async ()=>{
+    pegarPedido('o2').deliveredAt = new Date(Date.now() - 3 * DIA).toISOString()
+    const espiao = disputasComErro()
+    mockParams = {id: 'o2'}
+    await render(<DetalhePedido/>)
+    expect(await screen.findByText('Não deu para conferir se há disputa.', {}, longo)).toBeTruthy()
+    expect(screen.queryByRole('button', {name: 'Abrir disputa'})).toBeNull()
+    expect(screen.queryByRole('button', {name: 'Solicitar garantia'})).toBeNull()
+    expect(screen.queryByText(/Liberado ao vendedor em/)).toBeNull()
+    espiao.mockRestore()
+    await screen.unmount()
+  })
+
+  it('encontro concluido depois do QR conta como etapa feita', async ()=>{
+    mudarStatusEncontro('mt1', 'CONCLUIDO')
+    mockParams = {id: 'o5'}
+    await render(<DetalhePedido/>)
+    expect(await screen.findByText('Encontro combinado', {}, longo)).toBeTruthy()
+    expect(screen.queryByText('Encontro a combinar')).toBeNull()
     await screen.unmount()
   })
 

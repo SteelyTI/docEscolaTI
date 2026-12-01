@@ -37,21 +37,33 @@ export default function Conversa(){
   const [aviso, setAviso] = useState('')
   const [respondendo, setRespondendo] = useState(false)
   const [pedidoAceito, setPedidoAceito] = useState<any>(null)
+  const [erroMensagens, setErroMensagens] = useState(false)
   const lista = useRef<any>(null)
   const pedido = useRef(0)
   const busca = useRef(0)
+  const versao = useRef(0)
   const conversaAtual = useRef<any>(null)
+  const euAtual = useRef(eu)
+  euAtual.current = eu
 
   async function buscarMensagens(tid: string){
     const meu = ++pedido.current
     const res = await chamar('/chats/' + tid + '/messages')
     const dados = await lerResposta(res)
-    if(res.ok && meu == pedido.current) setMensagens((dados.data || []).slice().reverse())
+    if(meu != pedido.current) return
+    if(res.ok){
+      setMensagens((dados.data || []).slice().reverse())
+      setErroMensagens(false)
+    }else{
+      setErroMensagens(true)
+    }
   }
 
   async function recarregar(tid: string){
+    const minha = ++versao.current
     const res = await chamar('/chats/' + tid)
     const dados = await lerResposta(res)
+    if(minha != versao.current) return
     if(res.ok && conversaAtual.current && conversaAtual.current.id == dados.id){
       setConversa(dados)
       conversaAtual.current = dados
@@ -60,7 +72,12 @@ export default function Conversa(){
 
   async function buscarPedido(c: any){
     const minha = ++busca.current
-    const comprador = c.buyerId == eu
+    const meuId = euAtual.current
+    if(!meuId){
+      setPedidoAceito(null)
+      return
+    }
+    const comprador = c.buyerId == meuId
     try{
       const res = await chamar('/orders?limit=100&role=' + (comprador ? 'COMPRADOR' : 'VENDEDOR'))
       const dados = await lerResposta(res)
@@ -75,6 +92,10 @@ export default function Conversa(){
   useFocusEffect(useCallback(()=>{
     if(conversaAtual.current) buscarPedido(conversaAtual.current)
   }, []))
+
+  useEffect(()=>{
+    if(conversaAtual.current) buscarPedido(conversaAtual.current)
+  }, [eu])
 
   async function abrir(){
     setErro('')
@@ -99,6 +120,7 @@ export default function Conversa(){
       if(!res.ok){
         setErro(dados.detail || 'erro ao abrir a conversa')
       }else{
+        versao.current++
         setConversa(dados)
         conversaAtual.current = dados
         await buscarMensagens(dados.id)
@@ -116,14 +138,14 @@ export default function Conversa(){
 
   const idConversa = conversa ? conversa.id : null
 
-  useEffect(()=>{
+  useFocusEffect(useCallback(()=>{
     if(!idConversa) return
     const t = setInterval(()=>{
       buscarMensagens(idConversa).catch(()=>{})
       recarregar(idConversa).catch(()=>{})
     }, 5000)
     return ()=> clearInterval(t)
-  },[idConversa])
+  },[idConversa]))
 
   async function enviar(){
     const t = texto.trim()
@@ -167,7 +189,7 @@ export default function Conversa(){
       <TouchableOpacity style={styles.botaoicone} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
         <Ionicons name="chevron-back" size={18} color={cores.branco}/>
       </TouchableOpacity>
-      {conversa ? (
+      {conversa && eu ? (
         <View style={{flex:1}}>
           <Text style={styles.nome} numberOfLines={1}>{conversa.buyerId == eu ? 'Vendedor' : 'Comprador'}</Text>
           <Text style={styles.caption}>{conversa.contactsReleased ? 'Contatos liberados pela reserva' : 'Contatos bloqueados até a reserva'}</Text>
@@ -178,7 +200,7 @@ export default function Conversa(){
     </View>
   )
 
-  if(carregando){
+  if(carregando || (!erro && !eu)){
     return (
       <View style={styles.container}>
         {topo}
@@ -248,7 +270,7 @@ export default function Conversa(){
       </View>
 
       {pedidoAceito ? (
-        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetup ? '/encontro/' + pedidoAceito.meetup.id : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}>
+        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetup ? '/encontro/' + pedidoAceito.meetup.id + '?pedido=' + pedidoAceito.id : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}>
           <Ionicons name="calendar-outline" size={18} color={cores.fundo}/>
           <Text style={styles.textobotao}>{pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}</Text>
         </TouchableOpacity>
@@ -261,7 +283,7 @@ export default function Conversa(){
         keyExtractor={(item)=> item.id}
         contentContainerStyle={{padding:24, gap:10}}
         onContentSizeChange={()=> lista.current && lista.current.scrollToEnd({animated:false})}
-        ListEmptyComponent={p ? undefined : <Text style={styles.textovazio}>Mande a primeira mensagem para o {comprador ? 'vendedor' : 'comprador'}.</Text>}
+        ListEmptyComponent={erroMensagens ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Não deu para carregar as mensagens.</Text> : p ? undefined : <Text style={styles.textovazio}>Mande a primeira mensagem para o {comprador ? 'vendedor' : 'comprador'}.</Text>}
         ListFooterComponent={cartaoProposta}
         renderItem={({item})=>{
           const minha = item.senderId == eu

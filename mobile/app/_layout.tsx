@@ -1,6 +1,7 @@
 import { Stack, useRouter, useSegments } from 'expo-router'
 import { useEffect } from 'react'
 import { StatusBar } from 'expo-status-bar'
+import { View, ActivityIndicator } from 'react-native'
 import { useFonts, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk'
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-google-fonts/dm-sans'
 import { RascunhoProvider } from '../src/RascunhoContext'
@@ -32,6 +33,12 @@ function Guarda(){
   return null
 }
 
+function Telas(){
+  const {carregando} = useSessao()
+  if(carregando) return <View style={{flex:1, backgroundColor: cores.fundo, alignItems:'center', justifyContent:'center'}}><ActivityIndicator color={cores.verde} accessibilityLabel="Abrindo sua sessão"/></View>
+  return <Stack screenOptions={{headerShown:false, contentStyle:{backgroundColor: cores.fundo}}}/>
+}
+
 export default function Layout(){
   const [carregou] = useFonts({
     SpaceGrotesk_500Medium, SpaceGrotesk_700Bold,
@@ -45,7 +52,7 @@ export default function Layout(){
       <RascunhoProvider>
         <StatusBar style="light"/>
         <Guarda/>
-        <Stack screenOptions={{headerShown:false, contentStyle:{backgroundColor: cores.fundo}}}/>
+        <Telas/>
       </RascunhoProvider>
     </SessaoProvider>
   )

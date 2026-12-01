@@ -30,6 +30,10 @@ export function pegarAparelhos(){
   return aparelhos
 }
 
+export function pegarAvisos(){
+  return avisos
+}
+
 function naoLidas(){
   return avisos.filter(n => !n.readAt).length
 }

@@ -245,6 +245,17 @@ export async function rotasEncontro(caminho: string, metodo: string, body: any, 
     return responder(200, {data: lista, meta: {nextCursor: null, limit: 20, hasMore: false}})
   }
 
+  if(metodo == 'GET' && (caminho == '/orders' || caminho.startsWith('/orders?'))){
+    const res = await rotasPedidos(caminho, metodo, body, cabecalho)
+    if(!res || res.status != 200) return res
+    const dados = await res.json()
+    dados.data = (dados.data || []).map((p: any)=>{
+      const m = doPedido(p.id)
+      return {...p, meetup: m ? publico(m) : (p.meetup || null)}
+    })
+    return responder(200, dados)
+  }
+
   const detalhe = caminho.match(/^\/orders\/(\w+)$/)
   if(metodo == 'GET' && detalhe && detalhe[1] != 'checkout'){
     const res = await rotasPedidos(caminho, metodo, body, cabecalho)

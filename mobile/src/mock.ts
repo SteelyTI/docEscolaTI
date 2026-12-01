@@ -4,7 +4,7 @@ import { rotasAvisos, resetarAvisos } from './mockAvisos'
 import { rotasMapa, resetarMapa } from './mockMapa'
 import { rotasEncontro, resetarEncontro } from './mockEncontro'
 import { rotasEntrega, resetarEntrega, chavePublica, KID_MOCK } from './mockEntrega'
-import { rotasPedidos, resetarPedidos } from './mockPedidos'
+import { rotasPedidos, resetarPedidos, listarPedidos } from './mockPedidos'
 import { rotasEsg, resetarEsg } from './mockEsg'
 import { rotasDisputas, resetarDisputas } from './mockDisputas'
 
@@ -160,13 +160,20 @@ function anuncioDaConversa(t: any){
   return vitrine.find(v => v.id == t.offerId) || anuncios.find(a => a.id == t.offerId) || {id: t.offerId, title: 'Anúncio', priceCents: 0, status: 'REMOVIDA'}
 }
 
+function temPedido(t: any){
+  return listarPedidos().some((p: any)=> p.offerId == t.offerId && p.buyerId == t.buyerId)
+}
+
 function conversaSoLeitura(t: any){
-  return !['ATIVA', 'RESERVADA'].includes(anuncioDaConversa(t).status)
+  const status = anuncioDaConversa(t).status
+  if(status == 'ATIVA' || status == 'RESERVADA') return false
+  if(status == 'VENDIDA') return !temPedido(t)
+  return true
 }
 
 function contatosLiberados(t: any){
   const a = anuncioDaConversa(t)
-  return a.status == 'RESERVADA' && a.reservedFor == t.buyerId
+  return (a.status == 'RESERVADA' && a.reservedFor == t.buyerId) || temPedido(t)
 }
 
 function mensagemPublica(t: any, m: any){
@@ -536,7 +543,6 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
 
   if(metodo == 'GET' && caminho == '/chats'){
     const lista = conversas.filter(t => t.buyerId == 'u1' || t.sellerId == 'u1').map(t => resumoConversa(t, 'u1'))
-    lista.sort((a, b)=> String(b.updatedAt).localeCompare(String(a.updatedAt)))
     return responder(200, {data: lista, meta: {nextCursor: null, limit: 20, hasMore: false}})
   }
 
