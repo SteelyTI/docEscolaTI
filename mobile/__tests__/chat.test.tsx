@@ -97,12 +97,12 @@ describe('mock de /proposals (contrato da EDTS-411)', ()=>{
 
 it('lista as conversas com nao lidas e o atalho de propostas', async ()=>{
   await render(<Chat/>)
-  expect(await screen.findByRole('button', {name: 'Conversa com o vendedor sobre Placa de vídeo 8GB GDDR6, 1 não lidas'})).toBeTruthy()
-  expect(screen.getByRole('button', {name: 'Conversa com o comprador sobre Placa de vídeo genérica 8GB, 1 não lidas'})).toBeTruthy()
+  expect(await screen.findByRole('button', {name: 'Conversa com o vendedor Lucas M. sobre Placa de vídeo 8GB GDDR6, 1 não lidas'})).toBeTruthy()
+  expect(screen.getByRole('button', {name: 'Conversa com o comprador Marina C. sobre Placa de vídeo genérica 8GB, 1 não lidas'})).toBeTruthy()
   expect(screen.getAllByText('Proposta esperando sua resposta').length).toBe(2)
   expect(screen.getByText('Nunca abri, lacre intacto e laudo IA aprovado.')).toBeTruthy()
   expect(await screen.findByText('2 esperando sua resposta')).toBeTruthy()
-  await fireEvent.press(screen.getByRole('button', {name: 'Conversa com o vendedor sobre Placa de vídeo 8GB GDDR6, 1 não lidas'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Conversa com o vendedor Lucas M. sobre Placa de vídeo 8GB GDDR6, 1 não lidas'}))
   expect(mockPush).toHaveBeenCalledWith('/conversa/t1')
   await fireEvent.press(screen.getByRole('button', {name: 'Propostas recebidas, 2 pendentes'}))
   expect(mockPush).toHaveBeenCalledWith('/propostas')
@@ -112,7 +112,7 @@ it('mostra as mensagens e manda uma nova', async ()=>{
   mockParams = {id: 't1'}
   await render(<Conversa/>)
   expect(await screen.findByText('Nunca abri, lacre intacto e laudo IA aprovado.')).toBeTruthy()
-  expect(screen.getByText('Vendedor')).toBeTruthy()
+  expect(screen.getByText('Lucas M.')).toBeTruthy()
   expect(screen.getByText('Contatos liberados pela reserva')).toBeTruthy()
   await fireEvent.changeText(screen.getByLabelText('Mensagem'), 'Fechado, posso buscar sábado?')
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar mensagem'}))
@@ -140,7 +140,7 @@ it('vendedor aceita a proposta direto no chat', async ()=>{
   mockParams = {id: 't2'}
   await render(<Conversa/>)
   expect(await screen.findByText('Proposta recebida')).toBeTruthy()
-  expect(screen.getByText('Comprador')).toBeTruthy()
+  expect(screen.getByText('Marina C.')).toBeTruthy()
   expect(screen.getByText('R$ 1.550')).toBeTruthy()
   expect(screen.getByText('Consigo buscar amanhã às 18h no ponto seguro.')).toBeTruthy()
   expect(screen.queryByRole('button', {name: 'Fazer proposta'})).toBeNull()
@@ -272,7 +272,7 @@ it('chat mostra as pendentes pela rota /proposals do backend', async ()=>{
   espiao.mockRestore()
 })
 
-const CAMPOS_CHAT = ['buyerId', 'contactsReleased', 'createdAt', 'id', 'lastMessage', 'offer', 'proposal', 'readOnly', 'sellerId', 'unreadCount', 'updatedAt']
+const CAMPOS_CHAT = ['buyerId', 'contactsReleased', 'createdAt', 'id', 'lastMessage', 'offer', 'other', 'proposal', 'readOnly', 'sellerId', 'unreadCount', 'updatedAt']
 const CAMPOS_MENSAGEM = ['chatId', 'content', 'createdAt', 'id', 'readAt', 'senderId']
 
 describe('mock de /chats (ChatOut e MessageOut do backend)', ()=>{
@@ -286,6 +286,8 @@ describe('mock de /chats (ChatOut e MessageOut do backend)', ()=>{
     expect(Object.keys(t1.lastMessage).sort()).toEqual(CAMPOS_MENSAGEM)
     expect(t1.buyerId).toBe('u1')
     expect(t1.sellerId).toBe('s1')
+    expect(t1.other).toEqual({id: 's1', displayName: 'Lucas M.', avatarUrl: null})
+    expect(r.dados.data.find((c: any)=> c.id == 't2').other.displayName).toBe('Marina C.')
     expect(t1.unreadCount).toBe(1)
     expect(t1.contactsReleased).toBe(true)
     expect(t1.readOnly).toBe(false)
@@ -372,9 +374,9 @@ it('lista as conversas da mais recente para a mais antiga', async ()=>{
   await render(<Chat/>)
   const botoes = await screen.findAllByRole('button', {name: /^Conversa com/})
   expect(botoes.map((b: any)=> b.props.accessibilityLabel)).toEqual([
-    'Conversa com o comprador sobre Placa de vídeo genérica 8GB',
-    'Conversa com o vendedor sobre Placa de vídeo 8GB GDDR6, 1 não lidas',
-    'Conversa com o comprador sobre Placa de vídeo genérica 8GB, 1 não lidas',
+    'Conversa com o comprador Pedro A. sobre Placa de vídeo genérica 8GB',
+    'Conversa com o vendedor Lucas M. sobre Placa de vídeo 8GB GDDR6, 1 não lidas',
+    'Conversa com o comprador Marina C. sobre Placa de vídeo genérica 8GB, 1 não lidas',
   ])
 })
 
@@ -384,12 +386,12 @@ it('conversa espera a sessao para saber o papel', async ()=>{
   const espiao = jest.spyOn(globalThis, 'fetch')
   const tela = await render(<Conversa/>)
   await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/chats/t1/messages'))).toBe(true))
-  expect(screen.queryByText('Comprador')).toBeNull()
+  expect(screen.queryByText('Lucas M.')).toBeNull()
   expect(screen.queryByText('Vendedor')).toBeNull()
   expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/orders?'))).toBe(false)
   mockUsuario = {id: 'u1', displayName: 'Usuário Teste'}
   await tela.rerender(<Conversa/>)
-  expect(await screen.findByText('Vendedor')).toBeTruthy()
+  expect(await screen.findByText('Lucas M.')).toBeTruthy()
   expect(await screen.findByRole('button', {name: 'Agendar encontro'})).toBeTruthy()
   expect(screen.getByRole('button', {name: 'Fazer proposta'})).toBeTruthy()
   const pedidos = espiao.mock.calls.map((c: any)=> String(c[0])).filter((u: string)=> u.includes('/orders?'))
@@ -403,6 +405,22 @@ it('conversa com encontro marcado abre o encontro com o pedido', async ()=>{
   await render(<Conversa/>)
   await fireEvent.press(await screen.findByRole('button', {name: 'Ver encontro'}))
   expect(mockPush).toHaveBeenCalledWith('/encontro/mt1?pedido=o5')
+})
+
+it('sem o nome da outra pessoa mostra Comprador ou Vendedor', async ()=>{
+  const original = globalThis.fetch
+  const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+    const res = await original(url, opcoes)
+    if(!/\/chats(\?.*)?$/.test(String(url))) return res
+    const dados = await res.json()
+    dados.data.forEach((c: any)=>{ delete c.other })
+    return new Response(JSON.stringify(dados), {status: 200, headers: {'Content-Type': 'application/json'}})
+  })
+  await render(<Chat/>)
+  expect(await screen.findByRole('button', {name: 'Conversa com o vendedor sobre Placa de vídeo 8GB GDDR6, 1 não lidas'})).toBeTruthy()
+  expect(screen.getByText('Vendedor')).toBeTruthy()
+  expect(screen.getAllByText('Comprador').length).toBe(2)
+  espiao.mockRestore()
 })
 
 it('erro nas mensagens mostra aviso e nao convida a mandar a primeira', async ()=>{

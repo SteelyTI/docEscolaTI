@@ -10,7 +10,7 @@ import { enviarFila } from '../../src/sincronizar'
 import { useSessao } from '../../src/SessaoContext'
 import CampoLugar from '../../src/CampoLugar'
 import { cores, fontes } from '../../src/cores'
-import { statusEncontro, arredondar, horaCurta, diaCurto, linkMaps, tempoTexto, distanciaTexto, salvarEncontro, lerEncontro, salvarRota, lerRota, esquecerEncontro, enfileirarCheckIn, checkInPendente, novaChave, montarEncontro, MODOS, CENTRO_MARINGA, TOLERANCIA_MINUTOS, AVISOS_ENCONTRO } from '../../src/encontro'
+import { statusEncontro, arredondar, horaCurta, diaCurto, linkMaps, tempoTexto, distanciaTexto, salvarEncontro, lerEncontro, salvarRota, lerRota, esquecerEncontro, enfileirarCheckIn, checkInPendente, novaChave, montarEncontro, acharConversa, juntarConversa, MODOS, CENTRO_MARINGA, TOLERANCIA_MINUTOS, AVISOS_ENCONTRO } from '../../src/encontro'
 
 const AVISOS_GPS: any = {
   negado: 'Sem permissão de localização. Digite seu CEP, cidade ou endereço; até lá a rota sai do centro de Maringá.',
@@ -154,6 +154,18 @@ export default function Encontro(){
     return {encontro: montarEncontro(dados, pedido, usuario)}
   }
 
+  async function comConversa(m: any){
+    if(!m.offerId || (m.counterpartName && m.chatId)) return m
+    try{
+      const res = await chamar('/chats?limit=100')
+      const dados = await lerResposta(res)
+      if(!res.ok) return m
+      return juntarConversa(m, acharConversa(dados.data, m))
+    }catch(e){
+      return m
+    }
+  }
+
   async function guardar(m: any){
     if(statusEncontro(m).ativo){
       if(m.role) await salvarEncontro(m).catch(()=>{})
@@ -183,7 +195,8 @@ export default function Encontro(){
         setCarregando(false)
         return
       }
-      m = r.encontro
+      m = await comConversa(r.encontro)
+      if(!montado.current) return
       await guardar(m)
     }catch(e){
       const cache = await lerEncontro(id).catch(()=> null)

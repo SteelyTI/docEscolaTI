@@ -541,8 +541,15 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     return responder(200, a)
   }
 
-  if(metodo == 'GET' && caminho == '/chats'){
-    const lista = conversas.filter(t => t.buyerId == 'u1' || t.sellerId == 'u1').map(t => resumoConversa(t, 'u1'))
+  const COMPRADORES: any = {c1: 'Marina C.', c2: 'Pedro A.'}
+  const comOutro = (t: any)=>{
+    const id = t.buyerId == 'u1' ? t.sellerId : t.buyerId
+    const nome = VENDEDORES[id] ? VENDEDORES[id].displayName : COMPRADORES[id] || 'Usuário Steely'
+    return {...resumoConversa(t, 'u1'), other: {id: id, displayName: nome, avatarUrl: null}}
+  }
+
+  if(metodo == 'GET' && caminho.split('?')[0] == '/chats'){
+    const lista = conversas.filter(t => t.buyerId == 'u1' || t.sellerId == 'u1').map(t => comOutro(t))
     return responder(200, {data: lista, meta: {nextCursor: null, limit: 20, hasMore: false}})
   }
 
@@ -551,18 +558,18 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(!v) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
     if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu')
     let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
-    if(t) return responder(200, resumoConversa(t, 'u1'))
+    if(t) return responder(200, comOutro(t))
     if(v.status != 'ATIVA' && v.status != 'RESERVADA') return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível', 'O anúncio não está disponível.')
     t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, buyerId: 'u1', sellerId: v.sellerId, createdAt: new Date().toISOString(), mensagens: []}
     conversas.push(t)
-    return responder(201, resumoConversa(t, 'u1'))
+    return responder(201, comOutro(t))
   }
 
   const chat = caminho.match(/^\/chats\/(\w+)(\/messages)?(\?.*)?$/)
   if(chat){
     const t = conversas.find(x => x.id == chat[1])
     if(!t || (t.buyerId != 'u1' && t.sellerId != 'u1')) return erro(404, 'NOT_FOUND', 'Conversa não encontrada')
-    if(metodo == 'GET' && !chat[2]) return responder(200, resumoConversa(t, 'u1'))
+    if(metodo == 'GET' && !chat[2]) return responder(200, comOutro(t))
     if(metodo == 'GET'){
       const q = lerQuery(caminho)
       const limite = q.limit == undefined ? 50 : Number(q.limit)
