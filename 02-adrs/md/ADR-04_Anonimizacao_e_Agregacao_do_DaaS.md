@@ -1,9 +1,9 @@
-# ADR-04 — k-anonimato no DaaS (k ≥ 30)
+﻿# ADR-04 — k-anonimato no DaaS (k ≥ 30)
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Augusto Palma Guglielmi | **Sprint** | Entrega até 23/11 (Sprints 15 a 17) |
 | **Participantes** | Augusto Palma Guglielmi, Fabrício Notoya Thomas, Pietro Pasqual Silva, Rafael Tudela Rizental, Thiago Lopes Martins | | |
 | **Vínculos** | RNF-03 · R-10 (Matriz GUT) · RF-21 e RF-04 · STY053 e STY055 · PRM-61 e PRM-64 · LGPD art. 12 · ADR-05, ADR-08, ADR-16 e ADR-22 | | |

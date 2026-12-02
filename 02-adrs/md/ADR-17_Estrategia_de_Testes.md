@@ -1,4 +1,4 @@
-# ADR-17 — Estratégia de testes
+﻿# ADR-17 — Estratégia de testes
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
@@ -109,7 +109,7 @@ aviso de 7 dias antes do fim da carência de
 exclusão e desligamento do endpoint de
 demonstração após a banca
 Campo Valor
-Status ☒  Proposto ☐  Aceito ☐  Rejeitado ☐  Substituído
+Status ☐  Proposto ☒  Aceito ☐  Rejeitado ☐  Substituído
 pelo ADR-___
 Data 31/10/2026
 Responsável Thiago Lopes Martins

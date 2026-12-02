@@ -65,9 +65,9 @@ Protótipos navegáveis da Sprint 13 — [todas as telas](docs/05-design/prototi
 
 ---
 
-## 🏗️ Visão Geral da Arquitetura (Custo R$ 0)
+## 🏗️ Visão Geral e Diagrama de Implantação (Custo R$ 0)
 
-App **Expo** (Android) e SPA **React + Vite** (web) consomem uma API **FastAPI** (Python), que usa **Supabase** (PostgreSQL, Auth, Realtime, Storage) como banco e infraestrutura; o Scanner IA roda como um serviço separado com modelos **ONNX**.
+App **Android (React Native + Expo)** e SPA **React + Vite** (sem suporte a iOS nem acesso direto via PostgREST) consomem a **API FastAPI (Python)**, que centraliza toda a lógica e acessa o **Supabase PostgreSQL (6 schemas)**, **Supabase Storage**, **Gateway Sandbox (PIX/Cartão)** e o serviço de inferência **Scanner IA (ONNX no Hugging Face)**.
 
 ```mermaid
 flowchart TB
@@ -83,9 +83,10 @@ flowchart TB
     subgraph Backend["Camada de Aplicação e IA"]
         API["Backend API (Python 3.12 + FastAPI /api/v1)<br/>OpenAPI 3.1 + RFC 9457 + Pillow + Anti-Fuga (ADR-02, 09, 11, 13)"]
         ONNX["Worker Scanner IA (ONNX Runtime INT8 + FAISS)<br/>4 Estágios · Hugging Face Spaces Free 16 GB RAM (ADR-01, 12)"]
+        GW["Gateway de Pagamento Sandbox<br/>PIX e Cartão c/ Split/Custódia 7d (ADR-03)"]
     end
 
-    subgraph Dados["Camada de Dados (Supabase PostgreSQL 15)"]
+    subgraph Dados["Camada de Dados (Supabase PostgreSQL 15 — 6 Schemas)"]
         CORE[("Supabase Projeto 1 — Core<br/>Schemas: public, private, escrow, audit, esg<br/>RLS + SECURITY DEFINER + pg_cron + pg_net (ADR-03, 05..10, 14..16)")]
         DAAS[("Supabase Projeto 2 — DaaS Isolado<br/>Schema: daas (k >= 30 e >= 3 vendedores) (ADR-04, 08)")]
         RT["Supabase Realtime (WebSocket <= 100 ms)<br/>Chat e Leilões (ADR-09, 15, 18)"]
@@ -94,7 +95,8 @@ flowchart TB
 
     WEB & APP -->|HTTPS REST /api/v1| CF --> API
     WEB & APP -.->|WebSocket JWT| RT
-    API -->|X-Internal-Token| ONNX
+    API -->|X-Internal-Token /scan| ONNX
+    API -->|PIX / Cartão Sandbox| GW
     API -->|asyncpg / Service Role + JWT Context| CORE
     API -->|Sync Diário Anonimizado| DAAS
     API -->|Upload WebP s/ EXIF| STG

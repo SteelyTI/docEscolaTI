@@ -1,4 +1,4 @@
-# ADR-25 — Notificações push
+﻿# ADR-25 — Notificações push
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |

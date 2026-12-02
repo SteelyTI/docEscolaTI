@@ -1,4 +1,4 @@
-# ADR-26 — Provedor de mapas e rotas
+﻿# ADR-26 — Provedor de mapas e rotas
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |

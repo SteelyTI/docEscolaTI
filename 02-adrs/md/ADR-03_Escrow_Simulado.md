@@ -1,9 +1,9 @@
-# ADR-03 — Escrow simulado e retenção de 7 dias
+﻿# ADR-03 — Escrow simulado e retenção de 7 dias
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Augusto Palma Guglielmi | **Sprint** | Entrega até 23/11 (Sprints 15 a 17) |
 | **Participantes** | Augusto Palma Guglielmi, Fabrício Notoya Thomas, Pietro Pasqual Silva, Rafael Tudela Rizental, Thiago Lopes Martins | | |
 | **Vínculos** | R-03 (Matriz GUT) · RF-11 e RF-13 · STY028, STY031 e STY033–STY035 · RB-09 · D3 da Matriz CSD · PRM-29 · RNF-09 · ADR-05, ADR- 06, ADR-08, ADR-09, ADR-10, ADR-14 e ADR-16 | | |
@@ -122,3 +122,12 @@ Documentação do PostgreSQL: SECURITY DEFINER e restrições UNIQUE. Modelo MAD
 | --- | --- | --- | --- |
 | 1.0 | 01/11/2026 | Augusto Palma Guglielmi | Versão inicial, em status Proposto |
 | 1.1 | 01/11/2026 | Augusto Palma Guglielmi | Alinhamento final do grupo: sem taxa, hora do servidor na entrega offline, cashback no ADR-10 e<br>desligamento do modo demonstração |
+
+
+---
+
+## Adendo de Alinhamento Oficial (v1.2 — `EDTS-455` / P.O. + Orientador)
+
+- **Adoção de Gateway de Pagamento Sandbox (PIX e Cartão com Split/Custódia):** Atualizando a decisão anterior de saldo exclusivamente interno, o Steely adota um **Gateway de Pagamento em modo Sandbox/Homologação** (ex.: Asaas, Mercado Pago ou Stripe Sandbox) para processar pagamentos reais simulados em **Reais (`R$`)** via **PIX** e **Cartão**.
+- **Ciclo de Custódia (`7 dias / 168h`):** O valor em `R$` pago pelo comprador fica retido na custódia do gateway e só é liberado ao vendedor após a validação do **QR Code `Ed25519`** na entrega física e o decurso da garantia de 7 dias sem disputa aberta (`gateway_provider`, `gateway_transaction_id`, `payment_method`, `custody_release_status`).
+- **Integração com Moedas ESG (Estilo AliExpress):** As moedas ESG (`ADR-10`) atuam exclusivamente como **cupom de desconto parcial / fidelidade** aplicado no checkout sobre o valor em `R$` processado pelo gateway, preservando a `RB-09`.

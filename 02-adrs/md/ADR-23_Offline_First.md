@@ -1,4 +1,4 @@
-# ADR-23 — Offline-first
+﻿# ADR-23 — Offline-first
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |

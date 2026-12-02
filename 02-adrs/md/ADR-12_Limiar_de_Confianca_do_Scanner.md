@@ -1,9 +1,9 @@
-# ADR-12 — Limiar de confiança do Scanner
+﻿# ADR-12 — Limiar de confiança do Scanner
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8–9 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | `RNF-05` · `RNF-08 (v1)` · `RNF-09` · `D1 da Matriz CSD` · `RF-05` · `RF-19` · `RB-08` · `STY017-RN01/RN02/RN03/RN04` · `BPMN P1` · `ADR-01` · `ADR-04` · `ADR-06` · `ADR-10` · `ADR-27` | | |
@@ -97,3 +97,11 @@ Fica definida a regra de decisão do **Scanner IA** em **4 estágios determinís
 | :--- | :--- | :--- | :--- |
 | 1.0 | 31/10/2026 | Fabrício Notoya Thomas | Definição dos limiares (80%/50%), integração com a arquitetura multimodal híbrida (YOLO + L0-L4 + ArcFace/FAISS + OCR) e regras de fallback/moedas. |
 | 1.1 | 01/11/2026 | Fabrício Notoya Thomas | Alinhamento com `ADR-04` (hierarquia `L1–L5` usada no escalonamento de agregação do DaaS), `ADR-06` (laudo do Scanner como insumo objetivo na rubrica de arbitragem) e `ADR-27` (`Estágio 0` e bandas de retorno). |
+
+
+---
+
+## Adendo de Alinhamento Oficial (v1.2 — `EDTS-455` / P.O. + Orientador)
+
+- **Escopo MVP (`+20 moedas`) & `RNF-08` em Camadas:** O MVP concentra os limiares (`>= 0.80` Auto L5, `0.50–0.79` Top-3, `< 0.50` Manual) no reconhecimento de **etiquetas, `S/N` e *part numbers*** de modelos homologados, sob SLA em camadas (`<= 150 ms` Gate de Qualidade, `<= 2,0 s p95` ONNX no Hugging Face, `<= 4,0 s` fim-a-fim — `RNF-08` e critério de aceite da `EDTS-443`).
+- **Trabalhos Futuros (Pós-MVP):** Detecção visual de trincas, oxidação e defeitos físicos por imagem permanece fora do escopo da banca de `02/12`, documentada como evolução v2.0.

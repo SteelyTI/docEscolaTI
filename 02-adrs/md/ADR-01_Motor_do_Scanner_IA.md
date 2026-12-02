@@ -1,9 +1,9 @@
-# ADR-01 — Arquitetura e motor de visão computacional do Scanner IA
+﻿# ADR-01 — Arquitetura e motor de visão computacional do Scanner IA
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8–9 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | `RF-03` · `RF-04` · `RF-05` · `RF-19` · `RF-20` · `RNF-05` · `RNF-08 (v1)` · `RNF-09` · `RB-08` · `RB-11` · `STY017 (RN01–RN04)` · `STY046` · `STY047` · `STY048` · `D1 da Matriz CSD` · `BPMN P1` · `ADR-06` · `ADR-08` · `ADR-10` · `ADR-11` · `ADR-12` · `ADR-21` · `ADR-27` | | |
@@ -83,3 +83,12 @@ Fica decidida a adoção do **Pipeline Proprietário Multimodal Híbrido em 4 Es
 | Versão | Data | Autor | Alteração |
 | :--- | :--- | :--- | :--- |
 | 1.0 | 01/11/2026 | Fabrício Notoya Thomas | Definição da arquitetura híbrida em 4 estágios (YOLO + ConvNeXt/SigLIP + ArcFace/FAISS + PaddleOCR em ONNX INT8), worker isolado em HF Spaces Free e governança MLOps (`STY046–048`). |
+
+
+---
+
+## Adendo de Alinhamento Oficial (v1.2 — `EDTS-455` / P.O. + Orientador)
+
+- **Escopo oficial do MVP (Banca `02/12/2026`):** O Scanner IA no MVP cobre o reconhecimento visual de **etiquetas, números de série (`S/N`) e *part numbers*** de modelos homologados (`RF-16` / `RF-17`), com pré-preenchimento automático e bonificação de **`+20 moedas`**.
+- **Infraestrutura de Inferência:** O pipeline ONNX (`YOLOv11s` + `ConvNeXt/SigLIP L0–L4` + `ArcFace/FAISS L5` + `PaddleOCR`) roda no serviço dedicado de inferência (Hugging Face Spaces / endpoint `/scan` consumido pela FastAPI), respeitando o `RNF-08` em camadas (`<= 150 ms` quality gate, `<= 2,0 s p95` inferência ONNX, `<= 4,0 s` fim-a-fim).
+- **Capítulo Formal — Roadmap / Trabalhos Futuros (Pós-MVP):** A análise automática de trincas, pinos amassados e defeitos físicos por fotografia fica formalmente planejada para a fase **pós-banca (Release v2.0)**, conforme alinhado com o orientador e P.O.

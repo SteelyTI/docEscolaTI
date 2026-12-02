@@ -1,9 +1,9 @@
-# ADR-10 — Ledger de moedas
+﻿# ADR-10 — Ledger de moedas
 *Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar*
 
 | Campo | Valor | Campo | Valor |
 | :--- | :--- | :--- | :--- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Fabrício Notoya Thomas | **Sprint** | Sprint 8 (15–17) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | `RF-14` · `RF-15` · `RF-16` · `RNF-09` · `RB-08` · `RB-09` · `RB-10` · `STY001-RN07` · `STY028-RN04` · `STY037-RN04` · `STY042` · `STY043` · `STY044` · `ADR-03` · `ADR-05` · `ADR-07` · `ADR-08` · `ADR-09` · `ADR-14` · `ADR-15` · `ADR-16` | | |
@@ -90,3 +90,11 @@ Adota-se a arquitetura de **Ledger Imutável (*Append-Only*) combinado com Snaps
 | 1.1 | 31/10/2026 | Fabrício Notoya Thomas | Especificação das colunas de idempotência (`ADR-14`), lançamentos de reserva/liberação de lance (`BID_HOLD`/`BID_RELEASE`/`BID_CAPTURE_BURN` para `ADR-15`) e unificação da regra de expiração de 365 dias (lote FIFO + inatividade). |
 | 1.2 | 31/10/2026 | Fabrício Notoya Thomas | Isolamento das funções `SECURITY DEFINER` no schema não exposto `private` com revalidação SQL de KYC/Trust Score (`ADR-09`) e compatibilização do `STY037-RN04` (prazo de confirmação de retirada pós-arremate e repescagem do 2º colocado). |
 | 1.3 | 01/11/2026 | Fabrício Notoya Thomas | Alinhamento com `ADR-03` e `ADR-07`: fluxo de cashback bloqueado (`CASHBACK_HOLD`/`CASHBACK_RELEASE`/`CASHBACK_CANCEL` em `pending_balance` — `STY028-RN04`) integrado ao escrow e preservação por pseudônimo irreversível na exclusão de conta. |
+
+
+---
+
+## Adendo de Alinhamento Oficial (v1.4 — `EDTS-455` / P.O. + Orientador)
+
+- **Modelo de Fidelidade (AliExpress / Shopee):** Consolida-se que as **Moedas ESG (Steely Coins)** são exclusivamente bônus/gamificação de fidelidade (utilizáveis para lances em leilões, pagamento de *Boost* de anúncios e abatimento parcial no checkout via gateway), **não sendo moeda de curso forçado nem sacável em dinheiro (`RB-09`)**.
+- **Teto Oficial Harmonizado:** Fica oficializado o teto mensal de **`3.000 moedas/mês`** (em alinhamento com a planilha de regras v2.1) e validade de **365 dias** por lote ou inatividade da conta (`last_activity_at`), além da bonificação de **`+20 moedas`** para triagem homologada via Scanner IA.

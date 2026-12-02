@@ -345,3 +345,12 @@
 | STY057 | Consultar guia informativo | 3 |
 | STY058 | Sugestão de ecoponto oficial (reciclagem) | 4 |
 | Total |  | 250 |
+
+
+---
+
+## Adendo de Harmonização v2.1 (`EDTS-455`)
+
+- **Total de Regras Consolidado:** **284 regras** (incluindo as 4 regras pendentes do histórico de alterações).
+- **Moedas ESG (`ADR-10`):** Teto oficial harmonizado em **`3.000 moedas/mês`**; bonificação do Scanner IA em **`+20 moedas`**; validade de 365 dias por lote ou inatividade; uso restrito a descontos parciais no checkout, *Boost* e lances em leilão (sem saque em dinheiro).
+- **Leilões (`ADR-15`):** Incremento mínimo percentual/configurável e janela Anti-Sniping de **3 minutos** (`+180 s`).

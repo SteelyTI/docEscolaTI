@@ -1,4 +1,4 @@
-# ADR-14 — Idempotência
+﻿# ADR-14 — Idempotência
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
@@ -129,7 +129,7 @@ compare_digest e 202, Render como host e
 health nos dois projetos com monitor
 redundante
 Campo Valor
-Status ☒  Proposto ☐  Aceito ☐  Rejeitado ☐  Substituído
+Status ☐  Proposto ☒  Aceito ☐  Rejeitado ☐  Substituído
 pelo ADR-___
 Page 6 of 29
 --- Page 7 ---

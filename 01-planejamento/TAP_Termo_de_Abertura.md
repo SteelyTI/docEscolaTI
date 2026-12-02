@@ -1,5 +1,7 @@
-# Termo de Abertura do Projeto (TAP) — Steely
+# Termo de Abertura do Projeto (TAP v1.1) — Steely
 
+> **Versão:** `v1.1` (Alinhamento Pós-P.O. — Banca `02/12/2026` · `EDTS-455`)  
+> **Escopo Consolidado:** **59 Telas** (`PROTOTIPAGEM_001..059`), foco prioritário em **App Android (React Native / Expo)** + **Web SPA**, **Gateway Sandbox (PIX/Cartão com custódia 7 dias)**, **Moedas ESG (modelo fidelidade AliExpress, teto 3.000/mês)** e **Scanner IA (MVP de etiquetas/S/N/part numbers)**.  
 > **Arquivo Original:** [`originais/TAP_Steely.pdf`](originais/TAP_Steely.pdf)  
 > **Projeto:** Steely — Ecossistema Circular de Hardware com Triagem por IA  
 > **Disciplina:** Escola de TI · Engenharia de Software · UniCesumar (Turma B — Equipe 6)

@@ -1,4 +1,4 @@
-# ADR-13 — Contrato e versionamento da API
+﻿# ADR-13 — Contrato e versionamento da API
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
@@ -102,7 +102,7 @@ descreve. Definido no ADR-08 e no ADR-09 (Fabrício): backend em Python com Fast
 banco PostgreSQL no Supabase; o Supabase Realtime entrega os eventos de chat e leilão.
 O cliente não chama o Supabase Auth nem o PostgREST: login, cadastro e recuperação
 Campo Valor
-Status ☒  Proposto ☐  Aceito ☐  Rejeitado ☐  Substituído
+Status ☐  Proposto ☒  Aceito ☐  Rejeitado ☐  Substituído
 pelo ADR-___
 Data 31/10/2026
 Responsável Thiago Lopes Martins

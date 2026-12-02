@@ -1,4 +1,4 @@
-# ADR-15 — Concorrência dos lances
+﻿# ADR-15 — Concorrência dos lances
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
@@ -121,7 +121,7 @@ Escrow do ADR-03 confirmado: schema
 escrow e funções private.reter_escrow,
 release_escrow e estornar_escrow
 Campo Valor
-Status ☒  Proposto ☐  Aceito ☐  Rejeitado ☐  Substituído
+Status ☐  Proposto ☒  Aceito ☐  Rejeitado ☐  Substituído
 pelo ADR-___
 Data 31/10/2026
 Responsável Thiago Lopes Martins
@@ -305,3 +305,10 @@ Pietro e Rafael A definir
 Testes de concorrência e carga Thiago A definir
 Page 15 of 29
 --- Page 16 ---
+
+
+---
+
+## Adendo de Alinhamento Oficial (v1.0 — `EDTS-455` / P.O.)
+
+- **Harmonização com Regras v2.1:** Fica alinhado o incremento mínimo percentual/configurável em moedas/centavos conforme planilha v2.1 e mantida a janela **Anti-Sniping de 3 minutos** (`+180 s` quando o lance ocorre nos últimos `180 s` antes de `ends_at`).

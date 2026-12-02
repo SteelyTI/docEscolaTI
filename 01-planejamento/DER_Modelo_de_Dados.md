@@ -1895,3 +1895,19 @@ daas
 </details>
 
 ---
+
+
+---
+
+## Adendo de Alinhamento Oficial do DER (`EDTS-455` / `EDTS-319` — Colunas da Auditoria)
+
+Para manter 100% de paridade entre o DER (66 tabelas / 6 schemas), os ADRs aceitos (`ADR-03`, `ADR-10`) e as migrations `0003`–`0006` do Supabase:
+
+- **`escrow.orders` e `escrow.escrow_accounts` (`public.transacoes` / `escrow.escrow`):**
+  - `gateway_provider` (`TEXT`, ex.: `ASAAS_SANDBOX`, `MERCADOPAGO_SANDBOX`, `STRIPE_SANDBOX`)
+  - `gateway_transaction_id` (`TEXT`, identificador externo da transação no gateway)
+  - `payment_method` (`VARCHAR(20)` — `PIX`, `CARTAO`)
+  - `custody_release_status` (`VARCHAR(30)` — `AGUARDANDO_QR`, `EM_GARANTIA_7D`, `LIBERADO_GATEWAY`, `ESTORNADO_GATEWAY`)
+- **`public.wallets`:**
+  - `pending_balance` (`saldo_pendente` para cashback/garantia retido durante os 7 dias do escrow)
+  - `last_activity_at` (`ultima_atividade_em` para controle da expiração de 365 dias por inatividade)

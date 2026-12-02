@@ -1,4 +1,4 @@
-# ADR-27 — Captura e compressão de imagem
+﻿# ADR-27 — Captura e compressão de imagem
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |

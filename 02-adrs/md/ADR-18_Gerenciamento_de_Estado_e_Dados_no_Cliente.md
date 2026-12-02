@@ -1,9 +1,9 @@
-# ADR-18 — Estado e cache de dados no web
+﻿# ADR-18 — Estado e cache de dados no web
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 31/10/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 31/10/2026 |
 | **Responsável** | Pietro Pasqual Silva | **Sprint** | 8–9 / 15–17 (Entrega até 23/11/2026) |
 | **Participantes** | Fabrício Notoya Thomas, Augusto Palma Guglielmi, Thiago Lopes Martins, Pietro Pasqual Silva, Rafael Tudela Rizental | | |
 | **Vínculos** | EDTS-46 · EDTS-54 · RNF-04 · RNF-06 · RNF-07 · RNF-09 · ADR-08 · ADR-09 · ADR-13 · ADR-14 · ADR-15 · ADR-17 · ADR-23 · ADR-24 | | |

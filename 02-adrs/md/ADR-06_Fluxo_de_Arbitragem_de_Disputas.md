@@ -1,9 +1,9 @@
-# ADR-06 — Critérios de arbitragem
+﻿# ADR-06 — Critérios de arbitragem
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Augusto Palma Guglielmi | **Sprint** | Entrega até 23/11 (Sprints 15 a 17) |
 | **Participantes** | Augusto Palma Guglielmi, Fabrício Notoya Thomas, Pietro Pasqual Silva, Rafael Tudela Rizental, Thiago Lopes Martins | | |
 | **Vínculos** | R-04 (Matriz GUT) · RF-13 e RF-20 · STY031, STY033, STY034, STY035 e STY050 · PRM-29 a PRM-34 · RNF-09 · ADR-03, ADR-05, ADR- 09, ADR-12, ADR-16 e ADR-25 | | |

@@ -1,9 +1,9 @@
-# ADR-05 — Retenção e imutabilidade dos logs
+﻿# ADR-05 — Retenção e imutabilidade dos logs
 **Architecture Decision Record · Projeto Steely · Escola de TI · UniCesumar**
 
 | Campo | Valor | Campo | Valor |
 | --- | --- | --- | --- |
-| **Status** | ☒ Proposto ☐ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
+| **Status** | ☐ Proposto ☒ Aceito ☐ Rejeitado ☐ Substituído pelo ADR-___ | **Data** | 01/11/2026 |
 | **Responsável** | Augusto Palma Guglielmi | **Sprint** | Entrega até 23/11 (Sprints 15 a 17) |
 | **Participantes** | Augusto Palma Guglielmi, Fabrício Notoya Thomas, Pietro Pasqual Silva, Rafael Tudela Rizental, Thiago Lopes Martins | | |
 | **Vínculos** | RNF-11 · RF-22, RF-02 e RF-20 · STY056 (RN01) · PRM-62, PRM-63 e PRM-64 · Marco Civil art. 15 · LGPD · R-01 · ADR-08, ADR-09, ADR-13, ADR-16 e ADR-21 | | |
