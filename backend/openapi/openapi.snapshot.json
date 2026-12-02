@@ -5009,6 +5009,24 @@
         "title": "PaymentMethod",
         "type": "string"
       },
+      "PointOut": {
+        "properties": {
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "title": "Lng",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "title": "PointOut",
+        "type": "object"
+      },
       "Problem": {
         "description": "Corpo de erro RFC 9457, usado no contrato OpenAPI.",
         "properties": {
@@ -5529,6 +5547,96 @@
           "evidences"
         ],
         "title": "ReturnOut",
+        "type": "object"
+      },
+      "RouteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "DRIVE",
+            "enum": [
+              "DRIVE",
+              "WALK",
+              "TRANSIT"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "originLat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Originlat",
+            "type": "number"
+          },
+          "originLng": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Originlng",
+            "type": "number"
+          }
+        },
+        "required": [
+          "originLat",
+          "originLng"
+        ],
+        "title": "RouteIn",
+        "type": "object"
+      },
+      "RouteOut": {
+        "properties": {
+          "distanceMeters": {
+            "title": "Distancemeters",
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "title": "Durationseconds",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "polyline": {
+            "items": {
+              "$ref": "#/components/schemas/PointOut"
+            },
+            "title": "Polyline",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/RouteStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "distanceMeters",
+          "durationSeconds",
+          "mode",
+          "polyline",
+          "steps"
+        ],
+        "title": "RouteOut",
+        "type": "object"
+      },
+      "RouteStepOut": {
+        "properties": {
+          "distanceMeters": {
+            "title": "Distancemeters",
+            "type": "integer"
+          },
+          "instruction": {
+            "title": "Instruction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instruction",
+          "distanceMeters"
+        ],
+        "title": "RouteStepOut",
         "type": "object"
       },
       "SafePointOut": {
@@ -14635,6 +14743,131 @@
           }
         ],
         "summary": "Confirmar encontro (vendedor)",
+        "tags": [
+          "entrega"
+        ]
+      }
+    },
+    "/api/v1/meetups/{meetup_id}/route": {
+      "post": {
+        "description": "Google Routes API chamada só pelo servidor (ADR-26): a chave não vai ao app. Só com o encontro pendente ou confirmado (409 `MEETUP_NOT_ACTIVE`); só comprador e vendedor. 503 `ROUTES_UNAVAILABLE` sem chave ou com o Google fora do ar.",
+        "operationId": "meetup_route_api_v1_meetups__meetup_id__route_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meetup_id",
+            "required": true,
+            "schema": {
+              "title": "Meetup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rota até o local do encontro",
         "tags": [
           "entrega"
         ]
