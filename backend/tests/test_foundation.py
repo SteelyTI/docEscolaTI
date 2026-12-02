@@ -8,7 +8,7 @@ from app.core.errors import ProblemError
 from app.security.turnstile import CaptchaGate, InMemoryLoginAttemptStore, TurnstileVerifier
 from tests.conftest import make_token
 
-BID = "/api/v1/auctions/a1/bids"
+BID = "/api/v1/offers/a1/boost"
 
 
 def key() -> dict[str, str]:

@@ -19,6 +19,7 @@ from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.postgres_store import PostgresIdempotencyStore
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
+from app.repositories.auctions import PostgresAuctionRepository
 from app.repositories.chat import PostgresChatRepository
 from app.repositories.complaints import PostgresComplaintRepository
 from app.repositories.deletions import PostgresDeletionRepository
@@ -59,6 +60,7 @@ async def _sweep_database(services: Services, extra_jobs: tuple = ()) -> None:
             services.proposals.expire_due,
             services.sales.run_jobs,
             services.cases.sweep_revelia,
+            services.auctions.run_jobs,
             *extra_jobs,
         ):
             try:
@@ -108,6 +110,8 @@ def create_app(
         app.state.services.ong.repository = PostgresOngRepository(pool)
         app.state.services.proposals.repository = PostgresProposalRepository(pool)
         app.state.services.complaints.repository = PostgresComplaintRepository(pool)
+        app.state.services.auctions.repository = PostgresAuctionRepository(pool)
+        app.state.services.auctions.sweep_on_request = False
         app.state.services.proposals.expire_on_request = False
         services = app.state.services
         services.balances = PostgresBalances(pool, services.ctx)
