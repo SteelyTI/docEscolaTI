@@ -250,4 +250,14 @@ it('anuncio com encontro agendado nao pode virar leilao', async ()=>{
   await render(<CriarLeilao/>)
   expect(await screen.findByText('Tem encontro agendado ou já está em leilão')).toBeTruthy()
   expect(screen.getByRole('button', {name: 'Publicar leilão'})).toBeDisabled()
+  const detalhe = await (await respostaMock('/offers/a2', 'GET', null)).json()
+  expect(detalhe.hasSchedule).toBeUndefined()
+  const corpo = {offerId: 'a2', title: 'Processador com agenda', startingPriceCents: 50000, minIncrementCents: 500, startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 86400000).toISOString()}
+  expect((await (await respostaMock('/auctions', 'POST', corpo, {'Idempotency-Key': 'k11'})).json()).code).toBe('OFFER_NOT_AVAILABLE')
+})
+
+it('anuncio que nao esta em meus anuncios nao abre o criar leilao', async ()=>{
+  mockParams = {anuncio: 'zz9'}
+  await render(<CriarLeilao/>)
+  expect(await screen.findByText('Anúncio não encontrado.')).toBeTruthy()
 })

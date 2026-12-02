@@ -190,9 +190,10 @@ async function darLance(l: any, body: any, cabecalho: any){
 
 async function criar(body: any){
   if(!body || !body.offerId) return erro(422, 'VALIDATION_ERROR', 'Escolha o anúncio')
-  const res = await respostaMock('/offers/' + body.offerId, 'GET', null)
-  if(!res.ok) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
-  const a = await res.json()
+  const res = await respostaMock('/offers/me', 'GET', null)
+  const meus = (await res.json()).data || []
+  const a = meus.find((x: any)=> x.id == body.offerId)
+  if(!a) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
   if(a.status != 'ATIVA') return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível', 'Só anúncio ativo pode ir para leilão.')
   if(a.hasSchedule || a.inAuction) return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio com negociação', 'Esse anúncio tem um encontro agendado. Conclua ou cancele antes de leiloar.')
   if(leiloes.find(x => x.offerId == a.id && x.status != 'CANCELADO')) return erro(409, 'AUCTION_ALREADY_EXISTS', 'Já tem leilão', 'Esse anúncio já está em um leilão.')
