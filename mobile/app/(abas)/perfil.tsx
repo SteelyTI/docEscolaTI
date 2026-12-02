@@ -30,6 +30,12 @@ function virgula(n: number, casas = 1){
   return Number(n || 0).toFixed(casas).replace('.', ',')
 }
 
+function largura(media: any){
+  const n = Number(media)
+  if(!isFinite(n)) return '0%'
+  return Math.max(0, Math.min(100, (n / 5) * 100)) + '%'
+}
+
 function plural(n: number, um: string, varios: string){
   return n == 1 ? '1 ' + um : n + ' ' + varios
 }
@@ -125,6 +131,13 @@ export default function Perfil(){
           </TouchableOpacity>
         </View>
 
+        {erro ? (
+          <View style={styles.aviso} accessibilityRole="alert">
+            <Ionicons name="cloud-offline-outline" size={14} color={cores.cinza}/>
+            <Text style={styles.textoaviso}>Não deu pra atualizar. Mostrando os últimos dados.</Text>
+          </View>
+        ) : null}
+
         <View style={styles.cabecalho}>
           {perfil.avatarUrl
             ? <Image source={{uri: perfil.avatarUrl}} style={styles.avatar} accessibilityLabel="Sua foto"/>
@@ -163,7 +176,7 @@ export default function Perfil(){
                 <Text style={styles.criterio}>{virgula(c.average)}</Text>
               </View>
               <View style={styles.trilho}>
-                <View style={[styles.preenchido, {width: Math.min(100, (c.average / 5) * 100) + '%'}]}/>
+                <View style={[styles.preenchido, {width: largura(c.average)}]}/>
               </View>
             </View>
           ))}
@@ -185,7 +198,7 @@ export default function Perfil(){
 
         <View style={[styles.card, {paddingVertical:4, paddingHorizontal:0, marginTop:20}]}>
           {menu.map((m, i)=> (
-            <TouchableOpacity key={m.titulo} style={[styles.item, i > 0 && styles.itemborda]} onPress={m.ir} accessibilityRole="button" accessibilityLabel={m.titulo}>
+            <TouchableOpacity key={m.titulo} style={[styles.item, i > 0 && styles.itemborda]} onPress={m.ir} accessibilityRole="button" accessibilityLabel={m.titulo + ', ' + m.texto}>
               <View style={[styles.tile, m.tile]}>
                 <Ionicons name={m.icone as any} size={17} color={m.cor}/>
               </View>
@@ -258,6 +271,8 @@ const styles = StyleSheet.create({
   tituloitem:   {fontFamily:fontes.textoForte, fontSize:13, color:cores.branco},
   sair:         {flexDirection:'row', alignItems:'center', justifyContent:'center', marginTop:24, paddingVertical:12},
   textosair:    {fontFamily:fontes.textoForte, fontSize:14, color:cores.vermelho, marginLeft:8},
+  aviso:        {flexDirection:'row', alignItems:'center', marginTop:12, paddingVertical:8, paddingHorizontal:12, borderRadius:10, borderWidth:1, borderColor:cores.borda},
+  textoaviso:   {fontFamily:fontes.textoMedio, fontSize:12, color:cores.cinza, marginLeft:6, flex:1},
   textoerro:    {fontFamily:fontes.texto, fontSize:14, color:cores.cinza, textAlign:'center', marginTop:12},
   botaotentar:  {borderWidth:1, borderColor:cores.borda, borderRadius:10, paddingHorizontal:18, height:44, justifyContent:'center', marginTop:16},
   textotentar:  {fontFamily:fontes.textoMedio, fontSize:14, color:cores.branco},

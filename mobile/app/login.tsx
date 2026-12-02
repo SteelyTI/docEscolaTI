@@ -12,6 +12,11 @@ function identificadorValido(texto: string){
   return t.replace(/\D/g, '').length == 11
 }
 
+export function codigoValido(codigo: string, recuperacao: boolean){
+  if(recuperacao) return /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(codigo)
+  return /^\d{6}$/.test(codigo)
+}
+
 export default function Login(){
   const router = useRouter()
   const {entrar} = useSessao()
@@ -27,6 +32,7 @@ export default function Login(){
 
   const [desafio, setDesafio] = useState('')
   const [codigo, setCodigo] = useState('')
+  const [recuperacao, setRecuperacao] = useState(false)
   const [carencia, setCarencia] = useState('')
 
   useEffect(()=>{
@@ -34,8 +40,19 @@ export default function Login(){
   }, [])
 
   async function terminar(dados: any){
-    await entrar(dados)
+    try{
+      await entrar(dados)
+    }catch(e: any){
+      setErro('Não deu para guardar o login neste aparelho. Tente de novo.')
+      return
+    }
     router.replace('/perfil')
+  }
+
+  function pedirCodigo(dados: any){
+    setCodigo('')
+    setRecuperacao(false)
+    setDesafio(dados.challengeId)
   }
 
   async function logar(){
@@ -59,7 +76,7 @@ export default function Login(){
       const dados = await lerResposta(res)
       if(res.ok){
         if(dados.status == 'TWO_FACTOR_REQUIRED'){
-          setDesafio(dados.challengeId)
+          pedirCodigo(dados)
         }else{
           await terminar(dados)
         }
@@ -76,8 +93,10 @@ export default function Login(){
         setErro('Confirme seu e-mail antes de entrar.')
       }else if(dados.code == 'ACCOUNT_IN_GRACE_PERIOD'){
         setCarencia(dados.effectiveAt ? ' e será apagada em ' + new Date(dados.effectiveAt).toLocaleDateString('pt-BR') : ' e será apagada no fim dos 30 dias')
-      }else{
+      }else if(res.status == 401){
         setErro('E-mail, CPF ou senha incorretos.')
+      }else{
+        setErro(dados.detail || 'Não deu para entrar agora. Tente de novo em alguns minutos.')
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -97,7 +116,8 @@ export default function Login(){
       const dados = await lerResposta(res)
       if(res.ok){
         setCarencia('')
-        await terminar(dados)
+        if(dados.status == 'TWO_FACTOR_REQUIRED') pedirCodigo(dados)
+        else await terminar(dados)
       }else{
         setErro(dados.detail || 'Não deu para reativar. Tente de novo.')
       }
@@ -109,8 +129,8 @@ export default function Login(){
 
   async function confirmarCodigo(){
     setErro('')
-    if(!/^\d{6}$/.test(codigo)){
-      setErro('O código tem 6 números.')
+    if(!codigoValido(codigo, recuperacao)){
+      setErro(recuperacao ? 'O código de recuperação tem o formato XXXXX-XXXXX.' : 'O código tem 6 números.')
       return
     }
     setCarregando(true)
@@ -129,6 +149,17 @@ export default function Login(){
     setCarregando(false)
   }
 
+  function mudarCodigo(t: string){
+    if(recuperacao) setCodigo(t.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 11))
+    else setCodigo(t.replace(/\D/g, '').slice(0, 6))
+  }
+
+  function trocarTipoCodigo(){
+    setRecuperacao(!recuperacao)
+    setCodigo('')
+    setErro('')
+  }
+
   function emBreve(){
     alert('Isso ainda não está pronto no app.')
   }
@@ -136,23 +167,28 @@ export default function Login(){
   if(desafio){
     return (
       <View style={styles.tela}>
-        <TouchableOpacity style={styles.botaoicone} onPress={()=>{ setDesafio(''); setCodigo(''); setErro('') }} accessibilityRole="button" accessibilityLabel="Voltar">
+        <TouchableOpacity style={styles.botaoicone} onPress={()=>{ setDesafio(''); setCodigo(''); setErro('') }} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
           <Ionicons name="chevron-back" size={16} color={cores.branco}/>
         </TouchableOpacity>
         <Text style={[styles.titulo, {marginTop:32}]}>Verificação em duas etapas</Text>
-        <Text style={styles.subtitulo}>Digite o código de 6 números do seu aplicativo autenticador.</Text>
+        <Text style={styles.subtitulo}>{recuperacao ? 'Digite um dos seus códigos de recuperação.' : 'Digite o código de 6 números do seu aplicativo autenticador.'}</Text>
 
         <Text style={[styles.rotulo, {marginTop:28}]}>Código</Text>
         <TextInput
           style={[styles.campo, styles.campocodigo]}
           value={codigo}
-          onChangeText={t => setCodigo(t.replace(/\D/g, '').slice(0, 6))}
-          keyboardType="number-pad"
-          placeholder="000000"
+          onChangeText={mudarCodigo}
+          keyboardType={recuperacao ? 'default' : 'number-pad'}
+          autoCapitalize={recuperacao ? 'characters' : 'none'}
+          autoCorrect={false}
+          placeholder={recuperacao ? 'XXXXX-XXXXX' : '000000'}
           placeholderTextColor={cores.placeholder}
-          accessibilityLabel="Código de verificação"
+          accessibilityLabel={recuperacao ? 'Código de recuperação' : 'Código de verificação'}
           autoFocus
         />
+        <TouchableOpacity onPress={trocarTipoCodigo} style={[styles.toquelink, {alignSelf:'flex-start', marginTop:6}]} accessibilityRole="button">
+          <Text style={styles.link}>{recuperacao ? 'Usar o código do aplicativo' : 'Usar um código de recuperação'}</Text>
+        </TouchableOpacity>
         {erro ? <Text style={styles.erro} accessibilityRole="alert">{erro}</Text> : null}
 
         <TouchableOpacity style={styles.botao} onPress={confirmarCodigo} disabled={carregando} accessibilityRole="button">
@@ -200,7 +236,7 @@ export default function Login(){
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity onPress={emBreve} style={{alignSelf:'flex-end', marginTop:10}} accessibilityRole="button">
+        <TouchableOpacity onPress={emBreve} style={[styles.toquelink, {alignSelf:'flex-end', marginTop:2}]} accessibilityRole="button">
           <Text style={styles.link}>Esqueci minha senha</Text>
         </TouchableOpacity>
 
@@ -219,7 +255,7 @@ export default function Login(){
           {carregando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Entrar na plataforma</Text>}
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={emBreve} style={{alignSelf:'center', marginTop:14}} accessibilityRole="button">
+        <TouchableOpacity onPress={emBreve} style={[styles.toquelink, {alignSelf:'center', marginTop:4}]} accessibilityRole="button">
           <Text style={styles.link}>Entrar com código temporário</Text>
         </TouchableOpacity>
 
@@ -237,13 +273,13 @@ export default function Login(){
         <TouchableOpacity style={[styles.botaosecundario, styles.botaocriar]} onPress={emBreve} accessibilityRole="button">
           <Text style={[styles.textosecundario, {color:cores.verde}]}>Criar uma nova conta</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={emBreve} style={{marginTop:16, alignSelf:'center'}} accessibilityRole="button">
+        <TouchableOpacity onPress={emBreve} style={[styles.toquelink, {marginTop:6, alignSelf:'center'}]} accessibilityRole="button">
           <Text style={styles.textocinza}>Explorar sem conta</Text>
         </TouchableOpacity>
 
         <Text style={styles.termos}>
           Ao continuar, você concorda com nossos{'\n'}
-          <Text style={styles.sublinhado}>Termos de Uso</Text> e <Text style={styles.sublinhado}>Política de Privacidade</Text>
+          <Text style={styles.destaque}>Termos de Uso</Text> e <Text style={styles.destaque}>Política de Privacidade</Text>
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -274,6 +310,7 @@ const styles = StyleSheet.create({
   textoou:    {fontFamily:fontes.texto, fontSize:11, color:cores.cinza, marginHorizontal:10},
   textocinza: {fontFamily:fontes.texto, fontSize:13, color:cores.cinza},
   termos:     {fontFamily:fontes.texto, fontSize:11, color:cores.cinza, textAlign:'center', marginTop:28, lineHeight:16},
-  sublinhado: {textDecorationLine:'underline', color:cores.branco},
+  destaque:   {color:cores.branco},
+  toquelink:  {minHeight:44, justifyContent:'center', paddingHorizontal:4},
   botaoicone: {width:32, height:32, borderWidth:1, borderColor:cores.borda, borderRadius:8, alignItems:'center', justifyContent:'center'},
 })

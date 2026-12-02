@@ -159,11 +159,11 @@ describe('login por cpf e campos', ()=>{
     expect(mockReplace).not.toHaveBeenCalled()
   })
 
-  it('resposta sem corpo json cai na mensagem generica', async ()=>{
+  it('resposta sem corpo json cai na mensagem padrao', async ()=>{
     trocarFetch((url)=> url.endsWith('/auth/login') ? new Response('<html>', {status: 502}) : null)
     await abrir()
     await tentar(CONTA_TESTE.identifier, CONTA_TESTE.password)
-    expect(await screen.findByText('E-mail, CPF ou senha incorretos.')).toBeTruthy()
+    expect(await screen.findByText('Não deu para entrar agora. Tente de novo em alguns minutos.')).toBeTruthy()
   })
 })
 

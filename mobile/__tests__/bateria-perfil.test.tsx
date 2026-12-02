@@ -141,7 +141,7 @@ describe('perfil', ()=>{
 
   it('carteira e esg avisam que ainda nao estao prontos', async ()=>{
     await abrirPerfil()
-    await fireEvent.press(screen.getByRole('button', {name: 'Carteira'}))
+    await fireEvent.press(screen.getByRole('button', {name: /^Carteira, /}))
     expect(global.alert).toHaveBeenCalledWith('Isso ainda não está pronto no app.')
     expect(mockPush).not.toHaveBeenCalled()
   })

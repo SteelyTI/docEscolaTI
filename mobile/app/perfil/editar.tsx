@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import * as ImagePicker from 'expo-image-picker'
 import { chamar, lerResposta } from '../../src/api'
 import { comprimirFoto, MAX_ENTRADA } from '../../src/foto'
+import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
 export function validarPerfil(nome: string, bio: string, regiao: string){
@@ -29,6 +30,7 @@ function Dica({texto}: any){
 
 export default function EditarPerfil(){
   const router = useRouter()
+  const sessao = useSessao()
 
   const [perfil, setPerfil] = useState<any>(null)
   const [nome, setNome] = useState('')
@@ -53,7 +55,9 @@ export default function EditarPerfil(){
         setNome(dados.displayName || '')
         setBio(dados.bio || '')
         setRegiao(dados.region || '')
-      }else if(res.status != 401){
+      }else if(res.status == 401){
+        setErroGeral('Não deu pra confirmar sua sessão. Tente de novo ou entre de novo na conta.')
+      }else{
         setErroGeral(dados.detail || 'Não deu pra carregar seu perfil.')
       }
     }catch(e){
@@ -82,8 +86,10 @@ export default function EditarPerfil(){
       form.append('file', {uri: pronta.uri, name: 'avatar.webp', type: 'image/webp'} as any)
       const envio = await chamar('/me/avatar', {method: 'POST', body: form}, false)
       const dados = await lerResposta(envio)
-      if(envio.ok) setPerfil((p: any)=> ({...p, avatarUrl: dados.avatarUrl}))
-      else setErroGeral(dados.detail || 'Não deu pra trocar a foto.')
+      if(envio.ok){
+        setPerfil((p: any)=> ({...p, avatarUrl: dados.avatarUrl}))
+        if(sessao) sessao.atualizarUsuario({avatarUrl: dados.avatarUrl || null})
+      }else setErroGeral(dados.detail || 'Não deu pra trocar a foto.')
     }catch(e: any){
       setErroGeral(e.message || 'erro ao enviar a foto')
     }
@@ -103,8 +109,11 @@ export default function EditarPerfil(){
       })
       const dados = await lerResposta(res)
       if(res.ok){
+        if(sessao) sessao.atualizarUsuario({displayName: dados.displayName || nome.trim(), avatarUrl: dados.avatarUrl || (perfil && perfil.avatarUrl) || null})
         router.back()
-      }else if(res.status != 401){
+      }else if(res.status == 401){
+        setErroGeral('Não deu pra confirmar sua sessão. Tente de novo ou entre de novo na conta.')
+      }else{
         setErroGeral(dados.detail || 'Não deu pra salvar. Tente de novo.')
       }
     }catch(e){

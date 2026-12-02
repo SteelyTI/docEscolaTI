@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 export const CHAVE_ACCESS = 'STEELY_JWT_ACCESS'
 export const CHAVE_REFRESH = 'STEELY_JWT_REFRESH'
 export const CHAVE_ED25519 = 'STEELY_ED25519_PUB'
+export const CHAVE_USUARIO = 'STEELY_USUARIO'
 
 const opcoes = {keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}
 
@@ -26,6 +27,23 @@ export async function lerAccess(){
 export async function lerRefresh(){
   try{
     return await SecureStore.getItemAsync(CHAVE_REFRESH, opcoes)
+  }catch(e){
+    return null
+  }
+}
+
+export async function salvarUsuario(usuario: any){
+  if(!usuario || !usuario.id) return
+  const minimo = {id: usuario.id, displayName: usuario.displayName || '', avatarUrl: usuario.avatarUrl || null, role: usuario.role || null}
+  await SecureStore.setItemAsync(CHAVE_USUARIO, JSON.stringify(minimo), opcoes)
+}
+
+export async function lerUsuario(){
+  try{
+    const texto = await SecureStore.getItemAsync(CHAVE_USUARIO, opcoes)
+    if(!texto) return null
+    const usuario = JSON.parse(texto)
+    return usuario && usuario.id ? usuario : null
   }catch(e){
     return null
   }
@@ -71,7 +89,7 @@ export async function lerChavePublica(kid: string = 'k1'){
 }
 
 export async function apagarChaves(){
-  for(const chave of [CHAVE_ACCESS, CHAVE_REFRESH, CHAVE_ED25519]){
+  for(const chave of [CHAVE_ACCESS, CHAVE_REFRESH, CHAVE_ED25519, CHAVE_USUARIO]){
     try{
       await SecureStore.deleteItemAsync(chave, opcoes)
     }catch(e){

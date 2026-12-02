@@ -13,6 +13,7 @@ export default function ExcluirConta(){
   const {sair} = useSessao()
 
   const [senha, setSenha] = useState('')
+  const [verSenha, setVerSenha] = useState(false)
   const [confirmacao, setConfirmacao] = useState('')
   const [erro, setErro] = useState('')
   const [moedas, setMoedas] = useState<any>(null)
@@ -39,6 +40,8 @@ export default function ExcluirConta(){
           const rede = await NetInfo.fetch()
           if(rede.isConnected) await enviarFila()
         }catch(e){}
+        const data = d.effectiveAt ? new Date(d.effectiveAt) : null
+        if(data && !isNaN(data.getTime())) alert('Pedido de exclusão feito. Sua conta será apagada em ' + data.toLocaleDateString('pt-BR') + '. Até lá, é só entrar de novo pra reativar.')
         await sair()
         router.replace('/login')
         return
@@ -74,7 +77,12 @@ export default function ExcluirConta(){
         <Text style={styles.caption}>Não dá pra excluir com negociação, leilão ou reclamação em aberto. Os dados deste aparelho são apagados na hora.</Text>
 
         <Text style={styles.rotulo}>Senha atual</Text>
-        <TextInput style={styles.input} value={senha} onChangeText={setSenha} secureTextEntry autoCapitalize="none" accessibilityLabel="Senha atual"/>
+        <View style={styles.linhasenha}>
+          <TextInput style={[styles.input, {flex:1, borderWidth:0}]} value={senha} onChangeText={setSenha} secureTextEntry={!verSenha} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Senha atual"/>
+          <TouchableOpacity onPress={()=> setVerSenha(!verSenha)} style={{padding:12}} accessibilityRole="button" accessibilityLabel={verSenha ? 'Esconder senha atual' : 'Mostrar senha atual'}>
+            <Ionicons name={verSenha ? 'eye-off-outline' : 'eye-outline'} size={18} color={cores.cinza}/>
+          </TouchableOpacity>
+        </View>
 
         <Text style={styles.rotulo}>Digite EXCLUIR pra confirmar</Text>
         <TextInput style={styles.input} value={confirmacao} onChangeText={setConfirmacao} autoCapitalize="characters" autoCorrect={false} placeholder="EXCLUIR" placeholderTextColor={cores.placeholder} accessibilityLabel="Confirmação"/>
@@ -115,6 +123,7 @@ const styles = StyleSheet.create({
   caption:        {fontFamily:fontes.textoMedio, fontSize:11, lineHeight:15, color:cores.cinza},
   rotulo:         {fontFamily:fontes.texto, fontSize:13, color:cores.cinza, marginTop:6},
   input:          {minHeight:49, paddingHorizontal:16, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo, color:cores.branco, fontFamily:fontes.texto, fontSize:15, letterSpacing:0},
+  linhasenha:     {flexDirection:'row', alignItems:'center', borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo},
   erro:           {fontFamily:fontes.texto, fontSize:13, color:cores.vermelho},
   caixamoedas:    {gap:10, padding:14, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.card},
   linha:          {flexDirection:'row', alignItems:'center'},

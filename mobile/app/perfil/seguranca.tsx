@@ -67,6 +67,7 @@ export default function Seguranca(){
     pedido.current++
     setEnviando(false)
     setModal(null)
+    setCodigos([])
     setErroModal('')
   }
 
@@ -246,7 +247,7 @@ export default function Seguranca(){
         </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={!!modal} transparent animationType="slide" onRequestClose={fechar}>
+      <Modal visible={!!modal} transparent animationType="slide" onRequestClose={fechar} testID="modalseguranca">
         <View style={styles.fundomodal}>
           <View style={styles.caixamodal}>
             {modal && modal.tipo == 'mostrarcodigos' ? (

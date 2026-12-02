@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react-native'
+import { render, screen, waitFor, act } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { SessaoProvider, useSessao, comNome } from '../src/SessaoContext'
 import { chamar, TEMPO_LIMITE } from '../src/api'
 import { resetarMock } from '../src/mock'
-import { salvarTokens, lerAccess, apagarChaves } from '../src/secureStorage'
+import { salvarTokens, lerAccess, apagarChaves, salvarUsuario, lerUsuario } from '../src/secureStorage'
+import NetInfo from '@react-native-community/netinfo'
 
 const mockReplace = jest.fn()
 jest.mock('expo-router', ()=> ({
@@ -185,4 +186,80 @@ it('envio de arquivo nao desiste no tempo limite', async ()=>{
   expect(await resultado).toBe('respondeu')
   globalThis.fetch = original
   jest.useRealTimers()
+})
+
+function MostraOffline(){
+  const {usuario, carregando, semRede} = useSessao()
+  if(carregando) return <Text>carregando</Text>
+  return <Text>{usuario ? usuario.displayName + (semRede ? ' sem rede' : '') : 'deslogado'}</Text>
+}
+
+it('guarda so o usuario minimo no cofre depois de abrir a sessao', async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
+  await render(<SessaoProvider><MostraOffline/></SessaoProvider>)
+  await screen.findByText('Usuário Teste')
+  await waitFor(async ()=> expect(await lerUsuario()).toEqual({id: 'u1', displayName: 'Usuário Teste', avatarUrl: null, role: 'USER'}))
+})
+
+it('sem internet abre com o usuario guardado e tenta o /me de novo quando a rede volta', async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
+  await salvarUsuario({id: 'u1', displayName: 'Nome Antigo', email: 'teste@steely.dev'})
+  expect(await lerUsuario()).toEqual({id: 'u1', displayName: 'Nome Antigo', avatarUrl: null, role: null})
+  const original = globalThis.fetch
+  globalThis.fetch = (async ()=>{ throw new Error('sem rede') }) as any
+  await render(<SessaoProvider><MostraOffline/></SessaoProvider>)
+  expect(await screen.findByText('Nome Antigo sem rede')).toBeTruthy()
+  expect(await lerAccess()).toBe('access-mock-1')
+  expect(mockReplace).not.toHaveBeenCalled()
+  globalThis.fetch = original
+  const ouvintes = (NetInfo.addEventListener as any).mock.calls.map((c: any)=> c[0])
+  await act(async ()=>{ for(const o of ouvintes) o({isConnected: true}) })
+  expect(await screen.findByText('Usuário Teste')).toBeTruthy()
+})
+
+it('/me com 503 e usuario guardado tambem abre sem rede', async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
+  await salvarUsuario({id: 'u1', displayName: 'Nome Antigo'})
+  const original = globalThis.fetch
+  globalThis.fetch = (async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/me')) return new Response('{}', {status: 503})
+    return original(url, opcoes)
+  }) as any
+  await render(<SessaoProvider><MostraOffline/></SessaoProvider>)
+  expect(await screen.findByText('Nome Antigo sem rede')).toBeTruthy()
+  globalThis.fetch = original
+})
+
+it('so com refresh e sem internet abre com o usuario guardado', async ()=>{
+  await salvarTokens('', 'refresh-mock-1')
+  await salvarUsuario({id: 'u1', displayName: 'Nome Antigo'})
+  const original = globalThis.fetch
+  globalThis.fetch = (async ()=>{ throw new Error('sem rede') }) as any
+  await render(<SessaoProvider><MostraOffline/></SessaoProvider>)
+  expect(await screen.findByText('Nome Antigo sem rede')).toBeTruthy()
+  globalThis.fetch = original
+})
+
+it('refresh recusado na abertura nao usa o usuario guardado', async ()=>{
+  await salvarTokens('access-velho', 'refresh-velho')
+  await salvarUsuario({id: 'u1', displayName: 'Nome Antigo'})
+  await render(<SessaoProvider><MostraOffline/></SessaoProvider>)
+  expect(await screen.findByText('deslogado')).toBeTruthy()
+  expect(await lerUsuario()).toBeNull()
+})
+
+it('sair apaga o usuario guardado', async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
+  let sairFn: any = null
+  function Pega(){
+    const s = useSessao()
+    sairFn = s.sair
+    return <Text>{s.usuario ? 'logado' : 'fora'}</Text>
+  }
+  await render(<SessaoProvider><Pega/></SessaoProvider>)
+  await screen.findByText('logado')
+  await waitFor(async ()=> expect(await lerUsuario()).not.toBeNull())
+  await sairFn()
+  await waitFor(()=> expect(screen.getByText('fora')).toBeTruthy())
+  expect(await lerUsuario()).toBeNull()
 })

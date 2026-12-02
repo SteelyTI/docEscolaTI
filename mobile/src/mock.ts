@@ -222,7 +222,7 @@ let conta: any = {}
 let seguranca: any = {}
 
 export const CONTA_TESTE = {identifier: 'teste@steely.dev', password: 'Steely@2026x'}
-export const CONTA_2FA = {identifier: 'doisfatores@steely.dev', password: 'Steely@2026x', code: '123456'}
+export const CONTA_2FA = {identifier: 'doisfatores@steely.dev', password: 'Steely@2026x', code: '123456', recuperacao: 'STEEL-Y2026'}
 
 function contaInicial(){
   return {
@@ -328,12 +328,14 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(metodo == 'POST' && caminho == '/auth/reactivate'){
     const certo = body && (body.identifier == CONTA_TESTE.identifier || body.identifier == CONTA_2FA.identifier) && body.password == CONTA_TESTE.password
     if(!certo) return erro(401, 'INVALID_CREDENTIALS', 'E-mail, CPF ou senha incorretos.')
+    if(body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'r1', method: 'APP'})
     carenciaAte = null
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/login/2fa'){
-    if(!body || body.code != CONTA_2FA.code) return erro(422, 'CODE_INVALID', 'Código inválido.')
+    if(!body || (body.code != CONTA_2FA.code && body.code != CONTA_2FA.recuperacao)) return erro(422, 'CODE_INVALID', 'Código inválido.')
+    if(body.challengeId == 'r1') carenciaAte = null
     return responder(200, sessaoNova())
   }
 
