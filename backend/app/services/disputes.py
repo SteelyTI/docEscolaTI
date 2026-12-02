@@ -299,6 +299,27 @@ class DisputeService:
         dispute.timeline.append(TimelineEvent("EVIDENCE_ADDED", "Evidência enviada", report.created_at))
         return report
 
+    def responder_devolucao(self, user_id: str, return_id: str, *, message: str) -> Dispute:
+        """Recusa da devolução pelo vendedor (`POST /returns/{id}/respond`)."""
+        dispute = self.get_as(user_id, return_id, DisputeReason.DEVOLUCAO)
+        if user_id != dispute.seller_id:
+            raise ProblemError(403, "NOT_ORDER_SELLER", "Só o vendedor responde à devolução.")
+        if not is_open(dispute):
+            raise ProblemError(409, "RETURN_CLOSED", "Esta devolução já foi decidida.")
+        if dispute.seller_responded_at is not None:
+            raise ProblemError(409, "RETURN_ALREADY_ANSWERED", "Você já respondeu a esta devolução.")
+        ensure_clean(message, "body.message", user_id)
+        report = self._add_report(dispute, user_id, relato=message)
+        dispute.status = DisputeStatus.EM_ANALISE_TECNICA
+        dispute.updated_at = report.created_at
+        dispute.seller_responded_at = report.created_at  # a resposta do vendedor (PRM-30)
+        order = self.ctx.store.orders[dispute.order_id]
+        self.orders.add_event(order, "RETURN_REFUSED", "Vendedor recusou a devolução")
+        dispute.timeline.append(
+            TimelineEvent("SELLER_RESPONDED", "Vendedor respondeu à devolução", report.created_at)
+        )
+        return dispute
+
     def laudos(self, user_id: str, dispute_id: str) -> list[TechnicalReport]:
         self.get(user_id, dispute_id)  # garante participação
         return [r for r in self.ctx.store.technical_reports if r.dispute_id == dispute_id]

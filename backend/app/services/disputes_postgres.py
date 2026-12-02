@@ -474,6 +474,30 @@ class PostgresCases:
                 photos=tuple(photo_urls),
             )
 
+    async def responder_devolucao(self, user_id, return_id, *, message):
+        async with self._transaction() as conn:
+            dispute = await self._visible(
+                conn, user_id, return_id, reason=DisputeReason.DEVOLUCAO,
+                code="RETURN_NOT_FOUND", lock=True,
+            )
+            if user_id != dispute.seller_id:
+                raise ProblemError(403, "NOT_ORDER_SELLER", "Só o vendedor responde à devolução.")
+            if dispute.status in (*_RESOLVED, DisputeStatus.ENCERRADA):
+                raise ProblemError(409, "RETURN_CLOSED", "Esta devolução já foi decidida.")
+            if dispute.seller_responded_at is not None:
+                raise ProblemError(
+                    409, "RETURN_ALREADY_ANSWERED", "Você já respondeu a esta devolução."
+                )
+            ensure_clean(message, "body.message", user_id)
+            await self._attach(
+                conn, dispute, user_id, code="SELLER_RESPONDED",
+                label="Vendedor respondeu à devolução", relato=message,
+            )
+            await self._order_event(
+                conn, uuid.UUID(dispute.order_id), "RETURN_REFUSED", "Vendedor recusou a devolução"
+            )
+            return await self._load(conn, uuid.UUID(dispute.id))
+
     async def add_evidence(self, user_id, dispute_id, *, kind, tag, text, url):
         async with self._transaction() as conn:
             dispute = await self._visible(

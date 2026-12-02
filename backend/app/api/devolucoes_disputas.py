@@ -202,6 +202,23 @@ async def get_devolucao(return_id: str, user: User, services: Svc):
     dispute = await services.cases.get_as(user.id, return_id, DisputeReason.DEVOLUCAO)
     return _return_out(dispute, await services.cases.laudos(user.id, dispute.id))
 
+class ReturnResponseIn(RequestModel):
+    decision: Literal["REJECT"] = Field(
+        description="Só recusa por enquanto: aceitar a devolução depende de decisão do banco"
+    )
+    message: str = Field(min_length=10, max_length=2000)
+
+
+@router.post(
+    "/returns/{return_id}/respond", response_model=ReturnOut, dependencies=[Idempotent],
+    summary="Vendedor recusa a devolução e justifica",
+    description="Conta como a resposta do vendedor (PRM-30): para a revelia e leva o caso à "
+    "análise. 403 `NOT_ORDER_SELLER`, 409 `RETURN_ALREADY_ANSWERED` e `RETURN_CLOSED`.",
+)
+async def responder_devolucao(return_id: str, body: ReturnResponseIn, user: User, services: Svc):
+    dispute = await services.cases.responder_devolucao(user.id, return_id, message=body.message)
+    return _return_out(dispute, await services.cases.laudos(user.id, dispute.id))
+
 # ---------- disputa ----------
 
 @router.post(

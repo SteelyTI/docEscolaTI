@@ -56,6 +56,12 @@ class Cases(Protocol):
         text: str | None, url: str | None,
     ) -> TechnicalReport: ...
 
+    async def responder_devolucao(
+        self, user_id: str, return_id: str, *, message: str
+    ) -> Dispute:
+        """O vendedor recusa a devolução e justifica (PRM-30): conta como resposta e leva o caso
+        à análise, sem estorno automático."""
+
     async def laudos(self, user_id: str, dispute_id: str) -> list[TechnicalReport]: ...
 
     async def decidir(
@@ -100,6 +106,9 @@ class MemoryCases:
 
     async def add_evidence(self, user_id, dispute_id, **kwargs):
         return self.service.add_evidence(user_id, dispute_id, **kwargs)
+
+    async def responder_devolucao(self, user_id, return_id, *, message):
+        return self.service.responder_devolucao(user_id, return_id, message=message)
 
     async def laudos(self, user_id, dispute_id):
         return self.service.laudos(user_id, dispute_id)
