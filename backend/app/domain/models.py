@@ -52,7 +52,7 @@ class EntryType(StrEnum):
     BID_HOLD = "BID_HOLD"  # lances em leilão (gravados pelo banco)
     BID_RELEASE = "BID_RELEASE"
     BID_CAPTURE_BURN = "BID_CAPTURE_BURN"
-    ADMIN_ADJUSTMENT = "ADMIN_ADJUSTMENT"  # ex.: moedas devolvidas no cancelamento
+    ADMIN_ADJUSTMENT = "ADMIN_ADJUSTMENT"  # ex.: moedas devolvidas no cancelamento ou estorno
     CASHBACK_CANCEL = "CASHBACK_CANCEL"  # estorno por disputa (ADR-03, ADR-06): cashback não chega a liberar
     DEBIT_EXPIRATION = "DEBIT_EXPIRATION"
 
