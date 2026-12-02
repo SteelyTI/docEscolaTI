@@ -10,7 +10,8 @@ Não existe tabela de devolução: a devolução é uma disputa do tipo `DEVOLUC
 Os `evidenceIds` são textos opacos (ainda não há endpoint que os emita).
 """
 
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta
 from typing import Literal, Self
 
 from fastapi import APIRouter, Query
@@ -23,8 +24,10 @@ from app.domain.models import (
     Dispute,
     DisputeReason,
     DisputeStatus,
+    EscrowStatus,
     TechnicalReport,
 )
+from app.services.content_moderation import ensure_clean
 
 router = APIRouter(tags=["devolucoes-disputas"])
 
@@ -251,13 +254,93 @@ async def get_disputa(dispute_id: str, user: User, services: Svc):
     summary="Envia nova evidência (vídeo, foto, série ou relato); sem Idempotency-Key",
 )
 async def enviar_evidencia(dispute_id: str, body: EvidenceIn, user: User, services: Svc):
-    if body.kind == "VIDEO":
-        if (body.size_bytes or 0) > MAX_VIDEO_BYTES:
-            raise ProblemError(413, "EVIDENCE_TOO_LARGE", "O vídeo passa de 50 MB.")
-        if (body.duration_ms or 0) > MAX_VIDEO_MS:
-            raise ProblemError(422, "EVIDENCE_TOO_LONG", "O vídeo passa de 30 segundos.")
+    _check_media(body)
     report = await services.cases.add_evidence(
         user.id, dispute_id, kind=body.kind, tag=body.tag, text=body.text, url=body.url
     )
     return EvidenceCreated(id=report.id, kind=body.kind, created_at=report.created_at)
 
+
+def _check_media(body: EvidenceIn) -> None:
+    if body.kind == "VIDEO":
+        if (body.size_bytes or 0) > MAX_VIDEO_BYTES:
+            raise ProblemError(413, "EVIDENCE_TOO_LARGE", "O vídeo passa de 50 MB.")
+        if (body.duration_ms or 0) > MAX_VIDEO_MS:
+            raise ProblemError(422, "EVIDENCE_TOO_LONG", "O vídeo passa de 30 segundos.")
+
+
+@router.post(
+    "/orders/{order_id}/evidences", status_code=201, response_model=EvidenceCreated,
+    summary="Envia a evidência antes de pedir devolução ou disputa; devolve o id para `evidenceIds`",
+)
+async def enviar_evidencia_do_pedido(order_id: str, body: EvidenceIn, user: User, services: Svc):
+    """Não há tabela para evidência sem disputa: validamos e devolvemos um id opaco. Para
+    mídia o id é a própria `url`, que `evidenceIds` grava em `evidence_paths`; texto recebe
+    um id novo (o texto em si só entra no banco quando vai como relato ou série)."""
+    try:
+        view = await services.sales.get(user.id, order_id)
+    except ProblemError as exc:
+        if exc.code == "NOT_FOUND":
+            raise ProblemError(404, "ORDER_NOT_FOUND", "Pedido não encontrado.") from exc
+        raise
+    if view.order.buyer_id != user.id:
+        raise ProblemError(403, "NOT_ORDER_BUYER", "Só o comprador envia evidência do pedido.")
+    _check_media(body)
+    if body.kind == "TEXT" and body.tag != "SERIAL":
+        ensure_clean(body.text, "body.text", user.id)
+    evidence_id = body.url if body.kind != "TEXT" and body.url else f"text-{uuid.uuid4()}"
+    return EvidenceCreated(id=evidence_id, kind=body.kind, created_at=services.ctx.now())
+
+
+# ---------- garantia ----------
+
+class WarrantyOut(CamelModel):
+    days: int
+    ends_at: datetime | None
+    eligible: bool
+    code: str | None
+    return_id: str | None
+    return_status: ReturnStatus | None
+    dispute_id: str | None
+
+
+@router.get(
+    "/orders/{order_id}/warranty", response_model=WarrantyOut,
+    summary="Garantia do pedido: prazo, se dá para pedir agora e a devolução ou disputa atual",
+)
+async def garantia_do_pedido(order_id: str, user: User, services: Svc):
+    try:
+        view = await services.sales.get(user.id, order_id)
+    except ProblemError as exc:
+        if exc.code == "NOT_FOUND":
+            raise ProblemError(404, "ORDER_NOT_FOUND", "Pedido não encontrado.") from exc
+        raise
+    order = view.order
+    if order.buyer_id != user.id:
+        raise ProblemError(403, "NOT_ORDER_BUYER", "Só o comprador consulta a garantia.")
+    days = services.ctx.settings.custody_days
+    found = await services.cases.list_for(user.id, None, order_id=order.id)
+    found.sort(key=lambda d: d.created_at, reverse=True)
+    returns = next((d for d in found if d.reason is DisputeReason.DEVOLUCAO), None)
+    claim = next((d for d in found if d.reason is DisputeReason.RECLAMACAO), None)
+    ends_at = order.delivered_at + timedelta(days=days) if order.delivered_at else None
+    open_ones = [d for d in found if d.status not in (
+        DisputeStatus.RESOLVIDA_COMPRADOR, DisputeStatus.RESOLVIDA_VENDEDOR, DisputeStatus.ENCERRADA
+    )]
+    code = None
+    if ends_at is None:
+        code = "ORDER_NOT_DELIVERED"
+    elif services.ctx.now() > ends_at:
+        code = "WARRANTY_EXPIRED"
+    elif any(d.reason is DisputeReason.RECLAMACAO for d in open_ones):
+        code = "DISPUTE_ALREADY_OPEN"
+    elif open_ones:
+        code = "RETURN_ALREADY_OPEN"
+    elif view.escrow.status is not EscrowStatus.RETIDO:
+        code = "ORDER_NOT_IN_CUSTODY"
+    return WarrantyOut(
+        days=days, ends_at=ends_at, eligible=code is None, code=code,
+        return_id=returns.id if returns else None,
+        return_status=return_status(returns) if returns else None,
+        dispute_id=claim.id if claim else None,
+    )

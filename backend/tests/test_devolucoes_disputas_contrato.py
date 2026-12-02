@@ -171,3 +171,41 @@ def test_disputa_idempotency_key_obrigatoria(s):
     order = delivered_order(s)
     r = s.client.post(API + f"/orders/{order['id']}/disputes", json=DISPUTE, headers=s.headers(BUYER))
     assert r.status_code == 400 and r.json()["code"] == "IDEMPOTENCY_KEY_REQUIRED"
+
+
+def test_garantia_do_pedido(s):
+    pedido, _ = s.order_ready_to_scan()
+    w = s.get(f"/orders/{pedido['id']}/warranty").json()
+    assert w["eligible"] is False and w["code"] == "ORDER_NOT_DELIVERED" and w["endsAt"] is None
+    s2 = Scenario()
+    order = delivered_order(s2)
+    w = s2.get(f"/orders/{order['id']}/warranty").json()
+    assert w["eligible"] is True and w["code"] is None and w["days"] == 7
+    assert w["returnId"] is None and w["disputeId"] is None
+    created = devolucao(s2, order).json()
+    w = s2.get(f"/orders/{order['id']}/warranty").json()
+    assert w["eligible"] is False and w["code"] == "RETURN_ALREADY_OPEN"
+    assert w["returnId"] == created["id"] and w["returnStatus"] == "AGUARDANDO_VENDEDOR"
+    assert s2.get(f"/orders/{order['id']}/warranty", SELLER).json()["code"] == "NOT_ORDER_BUYER"
+    assert s2.get(f"/orders/{order['id']}/warranty", OTHER).json()["code"] == "ORDER_NOT_FOUND"
+    s2.clock.advance(days=3, seconds=1)  # revelia estorna; a devolução aparece como deferida
+    assert s2.get(f"/orders/{order['id']}/warranty").json()["returnStatus"] == "DEFERIDA_REVELIA"
+
+
+def test_evidencia_do_pedido(s):
+    order = delivered_order(s)
+    video = {"kind": "VIDEO", "mediaId": "m1", "url": "https://x.supabase.co/v.mp4",
+             "sizeBytes": 1000, "durationMs": 12000}
+    r = s.post(f"/orders/{order['id']}/evidences", BUYER, video)
+    assert r.status_code == 201 and r.json()["id"] == video["url"]
+    txt = s.post(f"/orders/{order['id']}/evidences", BUYER, {"kind": "TEXT", "tag": "SERIAL", "text": "SN-1"})
+    assert txt.status_code == 201 and txt.json()["id"].startswith("text-")
+    assert s.post(f"/orders/{order['id']}/evidences", SELLER, video).json()["code"] == "NOT_ORDER_BUYER"
+    assert s.post(f"/orders/{order['id']}/evidences", OTHER, video).json()["code"] == "ORDER_NOT_FOUND"
+    big = s.post(f"/orders/{order['id']}/evidences", BUYER, {**video, "sizeBytes": 60 * 1024 * 1024})
+    assert big.status_code == 413
+    pii = s.post(f"/orders/{order['id']}/evidences", BUYER,
+                 {"kind": "TEXT", "tag": "RELATO", "text": "Escreva para fulano@exemplo.com"})
+    assert pii.json()["code"] == "PII_OR_CONTACT_DETECTED"
+    # o id devolvido serve em evidenceIds
+    assert devolucao(s, order, evidenceIds=[r.json()["id"]]).status_code == 201
