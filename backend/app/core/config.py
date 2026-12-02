@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     coin_daily_cap: int = Field(default=200, ge=0)  # ADR-10, PRM-38
     coin_monthly_cap: int = Field(default=3000, ge=0)  # ADR-10, adendo EDTS-455
     coin_lot_days: int = Field(default=365, ge=1)  # ADR-10
+    scanner_reward_coins: int = Field(default=20, ge=0)  # `app_config.scanner_reward_coins` (0006)
 
     # Boost (STY018): plano em horas -> preço em moedas. O servidor define o preço; os valores
     # são os que a tela do web oferece (não há tabela nos documentos).

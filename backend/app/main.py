@@ -47,7 +47,7 @@ from app.services.routes import RoutesClient
 from app.services.sales_postgres import PostgresSales
 from app.services.storage import SupabaseStorage
 from app.services.supabase_auth import SupabaseAuth
-from app.services.wallet_postgres import PostgresBalances
+from app.services.wallet_postgres import PostgresBalances, PostgresRewards
 
 logger = logging.getLogger("steely")
 
@@ -116,6 +116,7 @@ def create_app(
         app.state.services.proposals.expire_on_request = False
         services = app.state.services
         services.balances = PostgresBalances(pool, services.ctx)
+        services.rewards = PostgresRewards(pool, services.ctx)
         services.profiles = PostgresProfileDirectory(pool)
         services.deletions = PostgresDeletionRepository(pool)
         services.sales = PostgresSales(

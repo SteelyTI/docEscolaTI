@@ -3791,6 +3791,12 @@
             "title": "Pricecents",
             "type": "integer"
           },
+          "rewardCoins": {
+            "default": 0,
+            "description": "Moedas do Scanner IA creditadas por este anúncio (`usedScanner`)",
+            "title": "Rewardcoins",
+            "type": "integer"
+          },
           "sellerId": {
             "title": "Sellerid",
             "type": "string"

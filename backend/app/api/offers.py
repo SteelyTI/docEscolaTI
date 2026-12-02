@@ -6,6 +6,7 @@ nomes que o app usa (`mobile/DECISOES-EDTS-415.md`, `DECISOES-EDTS-381.md`). Nad
 direto: as mudanças passam pelo repositório.
 """
 
+import logging
 import unicodedata
 import uuid
 from datetime import datetime
@@ -33,6 +34,7 @@ from app.services.content_moderation import ensure_clean
 from app.services.media_sanitizer import MAX_PHOTOS_PER_LISTING, sanitize_to_webp_no_exif
 from app.services.storage import OFFERS_BUCKET
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["anuncios-app"])
 
 # Categorias: o banco guarda o código (`gpu`), o app mostra e manda o nome.
@@ -121,6 +123,9 @@ class MyOfferOut(OfferCardOut):
     version: int = Field(description="Muda a cada edição (milissegundos de `updatedAt`)")
     created_at: datetime
     updated_at: datetime
+    reward_coins: int = Field(
+        0, description="Moedas do Scanner IA creditadas por este anúncio (`usedScanner`)"
+    )
 
 
 class OfferDetailOut(OfferCardOut):
@@ -474,7 +479,7 @@ def _field_errors(errors: list[dict[str, str]]) -> ProblemError:
     "do corpo (RB-06). As fotos entram antes por `POST /media`. As checagens automáticas "
     "(dado pessoal, risco químico) rodam na hora e o anúncio já sai ativo.",
 )
-async def create_offer(body: OfferIn, request: Request, user: User):
+async def create_offer(body: OfferIn, request: Request, user: User, services: Svc):
     repo = _repository(request)
     if not body.seller_declaration_accepted:
         raise _field_errors(
@@ -520,7 +525,14 @@ async def create_offer(body: OfferIn, request: Request, user: User):
         field_origin=body.field_origin or {}, used_scanner=body.used_scanner,
     )
     item = await repo.publish(user.id, user.email, draft, address)
-    return _mine(item, None)
+    out = _mine(item, None)
+    if body.used_scanner:
+        # O anúncio já está publicado: falha na carteira não pode desfazê-lo nem travar a resposta.
+        try:
+            out.reward_coins = await services.rewards.scanner_reward(user.id, user.email, item.id)
+        except Exception:
+            logger.exception("Falha ao creditar a recompensa do Scanner (anúncio %s)", item.id)
+    return out
 
 
 @router.patch(
