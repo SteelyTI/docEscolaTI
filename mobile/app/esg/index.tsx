@@ -28,6 +28,11 @@ function nomeMes(mes: string){
   return MESES[Number(partes[1]) - 1] || ''
 }
 
+function versao(v: any){
+  const texto = String(v || '')
+  return /^v/i.test(texto) ? texto : 'v' + texto
+}
+
 function anoMes(mes: string){
   return String(mes || '').split('-')[0]
 }
@@ -112,7 +117,7 @@ export default function DashboardEsg(){
     travado.current = true
     setCompartilhando(true)
     const p = PERIODOS.find(x => x.chave == dados.period) || PERIODOS[2]
-    const texto = 'Certificado de impacto Steely: ' + p.texto + ' evitei ' + virgula(dados.totalKg) + ' kg de resíduo eletrônico, ' + peso(dados.co2Kg) + ' kg de CO₂ e reaproveitei ' + dados.items + (dados.items == 1 ? ' item' : ' itens') + '. Metodologia v' + dados.methodologyVersion + '.'
+    const texto = 'Certificado de impacto Steely: ' + p.texto + ' evitei ' + virgula(dados.totalKg) + ' kg de resíduo eletrônico, ' + peso(dados.co2Kg) + ' kg de CO₂ e reaproveitei ' + dados.items + (dados.items == 1 ? ' item' : ' itens') + '. Metodologia ' + versao(dados.methodologyVersion) + '.'
     try{
       await Share.share({message: texto, title: 'Meu impacto ESG'})
     }catch(e){
@@ -255,7 +260,7 @@ export default function DashboardEsg(){
             <View style={styles.nota}>
               <Ionicons name="information-circle-outline" size={14} color={cores.cinza}/>
               <Text style={[styles.cinza, {flex:1, marginLeft:6, marginTop:0, lineHeight:16}]}>
-                * Estimativa pela média da categoria. Metodologia v{dados.methodologyVersion} · <Text style={styles.link} onPress={verCalculo} accessibilityRole="link">ver cálculo</Text>
+                * Estimativa pela média da categoria. Metodologia {versao(dados.methodologyVersion)} · <Text style={styles.link} onPress={verCalculo} accessibilityRole="link">ver cálculo</Text>
               </Text>
             </View>
 
@@ -289,7 +294,7 @@ export default function DashboardEsg(){
             {metodo ? (
               <View>
                 <Text style={[styles.cinza, {fontSize:13, lineHeight:18, marginTop:8}]}>{metodo.summary}</Text>
-                <Text style={[styles.rotuloesg, {marginTop:14}]}>FATORES POR PEÇA · V{metodo.version}</Text>
+                <Text style={[styles.rotuloesg, {marginTop:14}]}>FATORES POR PEÇA · {versao(metodo.version).toUpperCase()}</Text>
                 {(metodo.factors || []).map((f: any)=> (
                   <View key={f.category} style={[styles.linhaentre, {marginTop:8}]}>
                     <Text style={styles.cinzaforte}>{f.category}</Text>
