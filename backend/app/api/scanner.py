@@ -1,5 +1,7 @@
 """Rota adaptadora do Scanner IA (`POST /scanner/analyze`, ADR-01, ADR-12)."""
 
+from typing import Any
+
 from fastapi import APIRouter, Request
 from pydantic import Field
 
@@ -35,10 +37,13 @@ class ScannerAnalyzeOut(CamelModel):
     candidates: list[ScannerCandidateOut] = Field(default_factory=list)
     categoria: str | None = None
     categoria_confianca: float | None = None
+    marca: str | None = None
+    marca_confianca: float | None = None
     orientacao: str | None = None
     debug_reason: str | None = None
     upstream_status: int | None = None
     elapsed_ms: int | None = None
+    debug_details: dict[str, Any] | None = None
 
 
 def _client(request: Request) -> ScannerClient:
@@ -73,10 +78,13 @@ def _out(result: ScannerResult) -> ScannerAnalyzeOut:
         ],
         categoria=result.categoria,
         categoria_confianca=result.categoria_confianca,
+        marca=result.marca,
+        marca_confianca=result.marca_confianca,
         orientacao=result.orientacao,
         debug_reason=result.debug_reason,
         upstream_status=result.upstream_status,
         elapsed_ms=result.elapsed_ms,
+        debug_details=result.debug_details,
     )
 
 

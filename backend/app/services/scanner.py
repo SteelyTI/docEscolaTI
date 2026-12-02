@@ -58,10 +58,13 @@ class ScannerResult:
     candidates: list[ScannerCandidate] = field(default_factory=list)
     categoria: str | None = None
     categoria_confianca: float | None = None
+    marca: str | None = None
+    marca_confianca: float | None = None
     orientacao: str | None = None
     debug_reason: str | None = None
     upstream_status: int | None = None
     elapsed_ms: int | None = None
+    debug_details: dict[str, Any] | None = None
 
 
 class ScannerCircuitBreaker:
@@ -110,6 +113,180 @@ def _extract_specs(item: dict[str, Any]) -> list[str]:
     return []
 
 
+def _safe_conf(val: Any) -> float:
+    try:
+        return max(0.0, min(1.0, float(val or 0.0)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _clean_brand(raw: Any) -> str | None:
+    if not raw:
+        return None
+    val = str(raw).strip()
+    if val.lower() in {"unknown", "genérico", "generico", "none", "n/a", ""}:
+        return None
+    return val
+
+
+def _translate_classified_components(
+    data: dict[str, Any], components: list[Any]
+) -> ScannerResult:
+    valid_components = [c for c in components if isinstance(c, dict)]
+    if not valid_components:
+        return ScannerResult(decision_band="MANUAL_CURATION", confidence=0.0)
+
+    cat_priority = {
+        "gpu": 1,
+        "cpu": 2,
+        "motherboard": 3,
+        "ram": 4,
+        "psu": 5,
+        "cpu_cooler": 6,
+        "case_chassis": 7,
+        "case_fan": 8,
+    }
+    primary = min(
+        valid_components,
+        key=lambda c: (
+            cat_priority.get(str(c.get("detected_class") or "").lower(), 99),
+            -_safe_conf(c.get("detector_confidence")),
+        ),
+    )
+
+    hp = primary.get("hierarchy_prediction") if isinstance(primary.get("hierarchy_prediction"), dict) else {}
+    l1 = hp.get("L1_category") if isinstance(hp.get("L1_category"), dict) else {}
+    l2 = hp.get("L2_brand") if isinstance(hp.get("L2_brand"), dict) else {}
+    l3 = hp.get("L3_generation") if isinstance(hp.get("L3_generation"), dict) else {}
+    l4 = hp.get("L4_tier") if isinstance(hp.get("L4_tier"), dict) else {}
+
+    l1_pred = l1.get("prediction") or primary.get("detected_class")
+    l1_conf = _safe_conf(l1.get("confidence") or primary.get("detector_confidence"))
+    categoria = map_category(str(l1_pred) if l1_pred else None)
+
+    l2_pred = _clean_brand(l2.get("prediction"))
+    l2_conf = _safe_conf(l2.get("confidence"))
+    l3_pred = _clean_brand(l3.get("prediction"))
+    l3_conf = _safe_conf(l3.get("confidence"))
+    l4_pred = _clean_brand(l4.get("prediction"))
+    l4_conf = _safe_conf(l4.get("confidence"))
+
+    raw_hyps = hp.get("L5_top3_hypotheses") if isinstance(hp.get("L5_top3_hypotheses"), list) else []
+    top_hyps = [h for h in raw_hyps if isinstance(h, dict)]
+    top_sku = str(
+        (top_hyps[0].get("sku") or top_hyps[0].get("model_name") or top_hyps[0].get("titulo") or "")
+        if top_hyps
+        else ""
+    ).strip()
+
+    ocr_info = hp.get("ocr_verification") if isinstance(hp.get("ocr_verification"), dict) else {}
+    compat = hp.get("compatibility_info") if isinstance(hp.get("compatibility_info"), dict) else {}
+    draft_listing = data.get("draft_listing") if isinstance(data.get("draft_listing"), dict) else {}
+
+    detector_conf = _safe_conf(primary.get("detector_confidence"))
+    top_hyp_conf = _safe_conf(
+        top_hyps[0].get("confidence") or top_hyps[0].get("score") or top_hyps[0].get("similarity")
+    ) if top_hyps else 0.0
+    confidence = top_hyp_conf if top_hyp_conf > 0.0 else (l1_conf or detector_conf)
+
+    specs: list[str] = []
+    if l2_pred:
+        specs.append(f"Marca: {l2_pred}")
+    if l3_pred:
+        specs.append(f"Geração: {l3_pred}")
+    if l4_pred:
+        specs.append(f"Modelo/Tier: {l4_pred}")
+    if top_sku:
+        specs.append(f"SKU provável: {top_sku}")
+    if compat.get("compatible_sockets"):
+        specs.append(f"Soquetes: {', '.join(map(str, compat['compatible_sockets']))}")
+
+    title_parts = [p for p in [l2_pred, top_sku or l4_pred or l3_pred] if p]
+    titulo = str(
+        draft_listing.get("titulo")
+        or (" ".join(title_parts) if title_parts else categoria)
+    ).strip()
+
+    candidates: list[ScannerCandidate] = []
+    for h in top_hyps[:3]:
+        h_title = str(h.get("sku") or h.get("model_name") or h.get("titulo") or h.get("name") or categoria).strip()
+        h_brand = _clean_brand(h.get("brand") or l2_pred)
+        if h_brand and h_brand.lower() not in h_title.lower():
+            h_title = f"{h_brand} {h_title}"
+        h_score = _safe_conf(h.get("confidence") or h.get("score") or h.get("similarity") or confidence)
+        candidates.append(
+            ScannerCandidate(
+                titulo=h_title,
+                categoria=categoria,
+                score=round(h_score, 4),
+                especificacoes=_extract_specs(h) or specs,
+            )
+        )
+
+    debug_details: dict[str, Any] = {
+        "hierarchy": {
+            "L1_category": {"prediction": l1_pred, "confidence": round(l1_conf, 4)},
+            "L2_brand": {"prediction": l2_pred, "confidence": round(l2_conf, 4)},
+            "L3_generation": {"prediction": l3_pred, "confidence": round(l3_conf, 4)},
+            "L4_tier": {"prediction": l4_pred, "confidence": round(l4_conf, 4)},
+        },
+        "topHypotheses": [
+            {
+                "sku": h.get("sku") or h.get("model_name") or h.get("titulo"),
+                "brand": h.get("brand") or l2_pred,
+                "confidence": round(
+                    _safe_conf(h.get("confidence") or h.get("score") or h.get("similarity")), 4
+                ),
+            }
+            for h in top_hyps[:5]
+        ],
+        "ocr": ocr_info,
+        "detectorConfidence": round(detector_conf, 4),
+        "componentsCount": len(valid_components),
+        "pricing": data.get("pricing_intelligence") if isinstance(data.get("pricing_intelligence"), dict) else None,
+    }
+
+    usable_brand = l2_pred if (l2_pred and (l2_conf >= 0.50 or confidence >= 0.80)) else None
+    cat_conf_out = round(l1_conf, 4) if l1_pred else None
+    brand_conf_out = round(l2_conf, 4) if l2_pred else None
+
+    if confidence >= 0.80:
+        return ScannerResult(
+            decision_band="AUTO_L5",
+            confidence=round(confidence, 4),
+            sugestao=ScannerSuggestion(titulo=titulo, categoria=categoria, especificacoes=specs),
+            candidates=candidates,
+            categoria=categoria if l1_pred else None,
+            categoria_confianca=cat_conf_out,
+            marca=usable_brand or l2_pred,
+            marca_confianca=brand_conf_out,
+            debug_details=debug_details,
+        )
+
+    if confidence >= 0.50 and candidates:
+        return ScannerResult(
+            decision_band="TOP3_HYPOTHESES",
+            confidence=round(confidence, 4),
+            candidates=candidates[:3],
+            categoria=categoria if l1_pred else None,
+            categoria_confianca=cat_conf_out,
+            marca=usable_brand,
+            marca_confianca=brand_conf_out,
+            debug_details=debug_details,
+        )
+
+    return ScannerResult(
+        decision_band="MANUAL_CURATION",
+        confidence=round(confidence, 4),
+        candidates=candidates[:3],
+        categoria=categoria if l1_pred else None,
+        categoria_confianca=cat_conf_out,
+        marca=usable_brand,
+        marca_confianca=brand_conf_out,
+        debug_details=debug_details,
+    )
+
+
 def _translate_payload(data: dict[str, Any]) -> ScannerResult:
     if data.get("low_quality"):
         return ScannerResult(
@@ -123,6 +300,10 @@ def _translate_payload(data: dict[str, Any]) -> ScannerResult:
         )
 
     vision = data.get("vision_scan") if isinstance(data.get("vision_scan"), dict) else data
+    classified = vision.get("classified_components")
+    if isinstance(classified, list) and classified:
+        return _translate_classified_components(data, classified)
+
     detections = vision.get("detections") if isinstance(vision.get("detections"), list) else []
     drafts = data.get("individual_drafts") if isinstance(data.get("individual_drafts"), list) else []
     main_draft = data.get("listing_draft") if isinstance(data.get("listing_draft"), dict) else None

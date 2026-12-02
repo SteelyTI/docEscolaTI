@@ -83,10 +83,22 @@ type RespostaScannerApi = {
   confidence: number
   sugestao?: { titulo: string; categoria: string; especificacoes?: string[] } | null
   candidates?: CandidatoScanner[]
+  categoria?: string | null
+  categoriaConfianca?: number | null
+  marca?: string | null
+  marcaConfianca?: number | null
   orientacao?: string | null
   debugReason?: string | null
   upstreamStatus?: number | null
   elapsedMs?: number | null
+  debugDetails?: {
+    hierarchy?: Record<string, unknown>
+    topHypotheses?: Array<Record<string, unknown>>
+    ocr?: Record<string, unknown>
+    detectorConfidence?: number | null
+    componentsCount?: number
+    pricing?: Record<string, unknown> | null
+  } | null
 }
 
 type Spec = { chave: string; valor: string }
@@ -269,7 +281,7 @@ export default function AnunciarPage() {
     )
   }
 
-  function aplicarSugestaoScanner(sugestao: { titulo: string; categoria: string; especificacoes?: string[] }) {
+  function aplicarSugestaoScanner(sugestao: { titulo: string; categoria: string; especificacoes?: string[]; marca?: string | null }) {
     const specsParsed: Spec[] = (sugestao.especificacoes ?? []).slice(0, 6).map((item, idx) => {
       const sep = item.indexOf(':')
       if (sep > 0) return { chave: item.slice(0, sep).trim(), valor: item.slice(sep + 1).trim() }
@@ -279,6 +291,7 @@ export default function AnunciarPage() {
       ...a,
       titulo: sugestao.titulo || a.titulo,
       categoria: categoriaDeScanner(sugestao.categoria) || a.categoria,
+      marca: sugestao.marca || a.marca,
       specs: specsParsed.length > 0 ? specsParsed : a.specs,
     }))
     setCandidatosScanner([])
@@ -330,6 +343,10 @@ export default function AnunciarPage() {
       console.info('Resumo:', {
         decisionBand: res.decisionBand,
         confidence: res.confidence,
+        categoria: res.categoria ?? null,
+        categoriaConfianca: res.categoriaConfianca ?? null,
+        marca: res.marca ?? null,
+        marcaConfianca: res.marcaConfianca ?? null,
         debugReason: res.debugReason ?? null,
         upstreamStatus: res.upstreamStatus ?? null,
         backendElapsedMs: res.elapsedMs ?? null,
@@ -337,6 +354,22 @@ export default function AnunciarPage() {
         mediaId: media.mediaId,
         mediaUrl: media.url,
       })
+      if (res.debugDetails?.hierarchy) {
+        console.info('Hierarquia (L1–L4):', res.debugDetails.hierarchy)
+      }
+      const maisProvaveis = res.debugDetails?.topHypotheses?.length
+        ? res.debugDetails.topHypotheses
+        : res.candidates ?? []
+      if (maisProvaveis.length > 0) {
+        console.info('Mais prováveis (L5):')
+        console.table(maisProvaveis)
+      }
+      if (res.debugDetails?.ocr) {
+        console.info('Resultado do OCR:', res.debugDetails.ocr)
+      }
+      if (res.debugDetails?.pricing) {
+        console.info('Cotação estimada DaaS:', res.debugDetails.pricing)
+      }
       console.info('Payload completo:', res)
       if (res.decisionBand === 'CIRCUIT_OPEN_FALLBACK') {
         const motivoExplicado: Record<string, string> = {
@@ -357,15 +390,33 @@ export default function AnunciarPage() {
       }
       console.groupEnd()
       if (res.decisionBand === 'AUTO_L5' && res.sugestao) {
-        aplicarSugestaoScanner(res.sugestao)
+        aplicarSugestaoScanner({ ...res.sugestao, marca: res.marca })
         setAvisoScanner(`Peça identificada (${Math.round(res.confidence * 100)}% de confiança). Detalhes preenchidos na próxima etapa!`)
       } else if (res.decisionBand === 'TOP3_HYPOTHESES' && res.candidates?.length) {
+        if (res.marca && (res.marcaConfianca ?? 0) >= 0.5) {
+          setR((a) => ({ ...a, marca: res.marca || a.marca }))
+        }
         setCandidatosScanner(res.candidates.slice(0, 3))
         setAvisoScanner('Encontramos algumas opções parecidas. Escolha uma abaixo ou preencha manualmente:')
       } else if (res.decisionBand === 'LOW_QUALITY_RECAPTURE') {
         setAvisoScanner(res.orientacao || 'A foto não ficou nítida para o Scanner. Tente outra foto ou preencha manualmente.')
       } else if (res.decisionBand === 'MANUAL_CURATION') {
-        setAvisoScanner('Não identificamos o modelo exato. Continue para preencher os detalhes manualmente.')
+        const catSlug = res.categoria && (res.categoriaConfianca ?? 0) >= 0.45 ? categoriaDeScanner(res.categoria) : ''
+        const marcaConfiavel = res.marca && (res.marcaConfianca ?? 0) >= 0.5 ? res.marca : ''
+        if (catSlug || marcaConfiavel) {
+          setR((a) => ({
+            ...a,
+            categoria: catSlug || a.categoria,
+            marca: marcaConfiavel || a.marca,
+          }))
+          const partes = [
+            catSlug && res.categoria ? `Categoria (${res.categoria})` : '',
+            marcaConfiavel ? `Marca (${marcaConfiavel})` : '',
+          ].filter(Boolean)
+          setAvisoScanner(`Modelo exato incerto, mas pré-preenchemos ${partes.join(' e ')}. Confira na próxima etapa.`)
+        } else {
+          setAvisoScanner('Não identificamos o modelo exato. Continue para preencher os detalhes manualmente.')
+        }
       } else if (res.debugReason?.startsWith('auth_rejected_')) {
         setAvisoScanner('Scanner recusou autenticação (HTTP 401/403). Preencha os detalhes manualmente.')
       } else if (res.debugReason?.startsWith('timeout_after_')) {

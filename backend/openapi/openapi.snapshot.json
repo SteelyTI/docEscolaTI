@@ -6590,6 +6590,18 @@
             "title": "Confidence",
             "type": "number"
           },
+          "debugDetails": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debugdetails"
+          },
           "debugReason": {
             "anyOf": [
               {
@@ -6615,6 +6627,28 @@
               }
             ],
             "title": "Elapsedms"
+          },
+          "marca": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marca"
+          },
+          "marcaConfianca": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marcaconfianca"
           },
           "orientacao": {
             "anyOf": [
