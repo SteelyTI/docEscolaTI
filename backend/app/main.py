@@ -43,6 +43,7 @@ from app.services.base import Clock, utc_now
 from app.services.chat import ListingOfferLookup
 from app.services.disputes_postgres import PostgresCases
 from app.services.orphan_media import OrphanMediaCleaner
+from app.services.routes import RoutesClient
 from app.services.sales_postgres import PostgresSales
 from app.services.storage import SupabaseStorage
 from app.services.supabase_auth import SupabaseAuth
@@ -189,6 +190,7 @@ def create_app(
         )
 
     app.state.services = Services(settings, clock=clock)
+    app.state.routes = RoutesClient(settings, http_client)
     if settings.demo_seed and settings.environment == "local":
         demo_seed.seed(app.state.services.offers)
 

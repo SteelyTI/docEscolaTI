@@ -1,14 +1,17 @@
 """Agendamento, QR Code assinado (Ed25519) e leitura na entrega (telas 020, 025 e 026)."""
 
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, Field, model_validator
 
 from app.api.deps import Idempotent, Svc, User
+from app.core.errors import ProblemError
 from app.core.schemas import CamelModel, RequestModel
 from app.domain.models import MeetupStatus, OrderStatus
 from app.domain.safe_points import SAFE_POINTS
+from app.services.delivery_rules import ACTIVE_MEETUP
 
 router = APIRouter(tags=["entrega"])
 
@@ -56,6 +59,30 @@ class MeetupOut(CamelModel):
     status: MeetupStatus
     confirm_by: datetime
     notes: str | None = None
+
+
+class RouteIn(RequestModel):
+    origin_lat: float = Field(ge=-90, le=90)
+    origin_lng: float = Field(ge=-180, le=180)
+    mode: Literal["DRIVE", "WALK", "TRANSIT"] = "DRIVE"
+
+
+class PointOut(CamelModel):
+    lat: float
+    lng: float
+
+
+class RouteStepOut(CamelModel):
+    instruction: str
+    distance_meters: int
+
+
+class RouteOut(CamelModel):
+    distance_meters: int
+    duration_seconds: int
+    mode: str
+    polyline: list[PointOut]
+    steps: list[RouteStepOut]
 
 
 class QrCodeOut(CamelModel):
@@ -144,6 +171,30 @@ async def confirm_meetup(
 )
 async def cancel_meetup(meetup_id: str, user: User, services: Svc):
     return MeetupOut.model_validate(await services.sales.cancel_meetup(user.id, meetup_id))
+
+
+@router.post(
+    "/meetups/{meetup_id}/route", response_model=RouteOut,
+    summary="Rota até o local do encontro",
+    description="Google Routes API chamada só pelo servidor (ADR-26): a chave não vai ao app. "
+    "Só com o encontro pendente ou confirmado (409 `MEETUP_NOT_ACTIVE`); só comprador e "
+    "vendedor. 503 `ROUTES_UNAVAILABLE` sem chave ou com o Google fora do ar.",
+)
+async def meetup_route(meetup_id: str, body: RouteIn, request: Request, user: User, services: Svc):
+    meetup = await services.sales.get_meetup(user.id, meetup_id)
+    if meetup.status not in ACTIVE_MEETUP:
+        raise ProblemError(409, "MEETUP_NOT_ACTIVE", "O encontro não está mais ativo.")
+    point = next((p for p in SAFE_POINTS if p.id == meetup.safe_point_id), None)
+    destination = (point.route_destination if point else "") or meetup.place_address
+    route = await request.app.state.routes.compute(
+        body.origin_lat, body.origin_lng, destination, body.mode
+    )
+    return RouteOut(
+        distance_meters=route.distance_meters, duration_seconds=route.duration_seconds,
+        mode=route.mode, polyline=[PointOut(**p) for p in route.polyline],
+        steps=[RouteStepOut(instruction=s.instruction, distance_meters=s.distance_meters)
+               for s in route.steps],
+    )
 
 
 @router.post(

@@ -85,6 +85,11 @@ class Settings(BaseSettings):
     arbitration_dual_approval_threshold_cents: int = Field(default=50_000, ge=0)  # R$ 500,00
     temp_suspension_default_days: int = Field(default=30, ge=1)  # STY050
 
+    # Rotas até o encontro (ADR-26): Google Routes API, chamada só pelo servidor.
+    google_routes_api_key: str = Field(default="", repr=False)
+    google_routes_url: str = "https://routes.googleapis.com/directions/v2:computeRoutes"
+    google_routes_timeout_seconds: float = Field(default=8.0, gt=0)
+
     # Anúncios fictícios para testar localmente (ignorado fora de `local`)
     demo_seed: bool = False
 

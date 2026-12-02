@@ -13,10 +13,12 @@ SAFE_POINTS = (
     SafePoint(
         "catuai-maringa", "Ponto Seguro · Shopping Catuaí Maringá",
         "Piso L2 · Bancada monitorada com tomada 110V/220V",
+        route_destination="Shopping Catuaí Maringá, Maringá - PR",
     ),
     SafePoint(
         "ecoponto-unicesumar", "Ecoponto Homologado · UniCesumar",
         "Av. Guedner, 1610 · Bloco 7 · Vistoria técnica assistida",
+        route_destination="Av. Guedner, 1610, Maringá - PR",
     ),
 )
 

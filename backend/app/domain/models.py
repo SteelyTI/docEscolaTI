@@ -323,6 +323,7 @@ class SafePoint:
     id: str
     name: str
     address: str
+    route_destination: str = ""  # texto que a Routes API entende (ADR-26)
 
 
 @dataclass
