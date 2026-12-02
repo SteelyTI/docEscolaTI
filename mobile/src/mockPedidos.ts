@@ -146,9 +146,11 @@ async function cotar(offerId: string){
 
 async function previa(caminho: string){
   const q = lerQuery(caminho)
-  if(!q.offer_id) return erro(422, 'VALIDATION_ERROR', 'Falta o offer_id')
-  const cotacao: any = await cotar(q.offer_id)
+  const oferta = q.offerId || q.offer_id
+  if(!oferta) return erro(422, 'VALIDATION_ERROR', 'Falta o offerId')
+  const cotacao: any = await cotar(oferta)
   if(cotacao.erro) return cotacao.erro
+  if(q.proposalId) return erro(409, 'PROPOSAL_NOT_ACCEPTED', 'Proposta não vale mais', 'Essa proposta não vale mais para este anúncio.')
   const a = cotacao.anuncio
   const moedas = await lerMoedas()
   return responder(200, {
