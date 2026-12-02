@@ -8,7 +8,6 @@ import Ecopontos from '../app/mapa/ecopontos'
 import Ecoponto from '../app/mapa/ecoponto/[id]'
 import Buscar from '../app/(abas)/buscar'
 import { resetarMock, respostaMock } from '../src/mock'
-import { pegarDescartes } from '../src/mockMapa'
 import { arredondar, limparCacheMapa, pegarLocalizacao, lerCache, salvarCache, buscarPontos, contextoCache, linkRota, procurarLugar, esquecerLugar, lugarDaSessao, localSemPedir, pontosNoMapa, posicaoDoLugar } from '../src/mapa'
 import { abrirBanco, tirarVencidos } from '../src/banco'
 
@@ -47,31 +46,20 @@ function semRede(){
 }
 
 describe('rotas do mock', ()=>{
-  it('lista ecopontos por distancia com envio pelos correios no fim, paginacao e sem endereco exato', async ()=>{
-    const r = await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=10')
+  it('ecopontos vem do GET /ong/ecopontos em lista simples, como no backend da PR 66', async ()=>{
+    const r = await pedir('/ong/ecopontos')
     expect(r.status).toBe(200)
-    expect(r.dados.data.map((e: any)=> e.id)).toEqual(['e1', 'e4', 'e5', 'e3', 'e6', 'e2'])
-    expect(r.dados.meta).toEqual({nextCursor: null, limit: 20, hasMore: false})
-    expect(r.dados.data[5]).toEqual(expect.objectContaining({name: 'Coleta do fabricante', type: 'PARCEIRO', distanceKm: 0.5, mailIn: true, acceptedItems: expect.any(Array), openingHours: expect.any(String), isOpenNow: expect.any(Boolean)}))
-    expect(r.dados.data[5].preparation).toBeUndefined()
+    expect(Array.isArray(r.dados)).toBe(true)
+    expect(r.dados.map((e: any)=> e.id)).toEqual(['e2', 'e5', 'e3', 'e1', 'e4', 'e6'])
+    expect(Object.keys(r.dados[0]).sort()).toEqual(['acceptedMaterials', 'address', 'city', 'contactInfo', 'ecopontoType', 'id', 'latitude', 'longitude', 'mailIn', 'name', 'openingHours', 'preparation', 'responsibleEntity', 'state'])
+    expect(r.dados[0]).toEqual(expect.objectContaining({name: 'Coleta do fabricante', ecopontoType: 'PARCEIRO', mailIn: true}))
   })
 
-  it('filtra por raio, tipo e item aceito', async ()=>{
-    expect((await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=5')).dados.data.length).toBe(5)
-    const ongs = await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=10&type=ONG')
-    expect(ongs.dados.data.map((e: any)=> e.name)).toEqual(['ONG Reuso Digital'])
-    const pagina = await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=10&limit=2')
-    expect(pagina.dados.meta).toEqual({nextCursor: '2', limit: 2, hasMore: true})
-  })
-
-  it('valida lat, lng, raio, tipo e precisao da coordenada', async ()=>{
-    const semLat = await pedir('/ecopoints?lng=-51.933&radiusKm=10')
-    expect(semLat.status).toBe(422)
-    expect(semLat.dados.code).toBe('VALIDATION_ERROR')
-    expect((await pedir('/ecopoints?lat=-123&lng=-51.933&radiusKm=10')).status).toBe(422)
-    expect((await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=0')).dados.title).toBe('Raio inválido')
-    expect((await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=10&type=LIXAO')).dados.title).toBe('Tipo inválido')
-    expect((await pedir('/ecopoints?lat=-23.4205&lng=-51.9333&radiusKm=10')).dados.title).toBe('Localização precisa demais')
+  it('filtra por cidade e estado sem raio nem distancia', async ()=>{
+    expect((await pedir('/ong/ecopontos?cidade=sarandi')).dados.map((e: any)=> e.id)).toEqual(['e6'])
+    expect((await pedir('/ong/ecopontos?estado=pr')).dados.length).toBe(6)
+    expect((await pedir('/ong/ecopontos?estado=SP')).dados).toEqual([])
+    expect((await pedir('/ecopoints?lat=-23.42&lng=-51.933&radiusKm=10')).status).not.toBe(200)
   })
 
   it('pontos seguros vem do GET /safe-points do backend e a posicao sai do app', async ()=>{
@@ -97,27 +85,6 @@ describe('rotas do mock', ()=>{
     expect(r.dados.meta.byNeighborhood[0]).toEqual(expect.objectContaining({neighborhood: expect.any(String), count: 2}))
     const cat = await pedir('/offers/map?lat=-23.42&lng=-51.933&radiusKm=10&category=Placa-m%C3%A3e')
     expect(cat.dados.data.map((o: any)=> o.id)).toEqual(['v12', 'v5'])
-  })
-
-  it('detalhe do ecoponto e 404', async ()=>{
-    const r = await pedir('/ecopoints/e1')
-    expect(r.dados.name).toBe('Ecoponto Zona 7')
-    expect(r.dados.preparation.length).toBeGreaterThan(0)
-    expect((await pedir('/ecopoints/zz')).status).toBe(404)
-  })
-
-  it('registra descarte com idempotencia e valida itens e peso', async ()=>{
-    expect((await pedir('/ecopoints/e1/disposals', 'POST', {items: ['Placas'], estimatedKg: 2})).status).toBe(400)
-    const ok = await pedir('/ecopoints/e1/disposals', 'POST', {items: ['Placas'], estimatedKg: 2}, {'Idempotency-Key': 'k1'})
-    expect(ok.status).toBe(201)
-    expect(ok.dados).toEqual(expect.objectContaining({id: 'd1', coinsEarned: 20}))
-    const repetido = await pedir('/ecopoints/e1/disposals', 'POST', {items: ['Placas'], estimatedKg: 2}, {'Idempotency-Key': 'k1'})
-    expect(repetido.res.headers.get('Idempotent-Replayed')).toBe('true')
-    expect(pegarDescartes().length).toBe(1)
-    expect((await pedir('/ecopoints/e1/disposals', 'POST', {items: ['Placas'], estimatedKg: 3}, {'Idempotency-Key': 'k1'})).dados.code).toBe('IDEMPOTENCY_KEY_REUSED')
-    expect((await pedir('/ecopoints/e1/disposals', 'POST', {items: [], estimatedKg: 1}, {'Idempotency-Key': 'k2'})).status).toBe(422)
-    expect((await pedir('/ecopoints/e1/disposals', 'POST', {items: ['Gabinetes'], estimatedKg: 1}, {'Idempotency-Key': 'k3'})).dados.detail).toBe('Esse ponto não recebe: Gabinetes.')
-    expect((await pedir('/ecopoints/e1/disposals', 'POST', {items: ['Placas'], estimatedKg: 80}, {'Idempotency-Key': 'k4'})).dados.title).toBe('Peso inválido')
   })
 })
 
@@ -185,18 +152,21 @@ describe('tela 049 ecopontos', ()=>{
     expect(screen.queryByLabelText('Cooperativa Recicla Norte')).toBeNull()
     expect(screen.getByRole('button', {name: /^Ecoponto Zona 7, 1,3 km/})).toBeTruthy()
     expect(screen.getByText('Envio gratuito pelos Correios')).toBeTruthy()
-    expect(screen.getByText('Antes de levar, retire pilhas e baterias. Confirme o descarte em até 30 dias para contar no seu impacto ESG.')).toBeTruthy()
+    expect(screen.getByText('Antes de levar, retire pilhas e baterias. O descarte em ecoponto ainda não é registrado no app e não conta no seu impacto ESG.')).toBeTruthy()
     expect(loc.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1)
     await tela.unmount()
   })
 
-  it('troca o raio e busca de novo', async ()=>{
+  it('troca o raio e filtra no app sem buscar de novo', async ()=>{
+    const espiao = jest.spyOn(globalThis, 'fetch')
     await render(<Ecopontos/>)
     expect(await screen.findByText('6 pontos no raio')).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', {name: 'Raio 5 km'}))
     expect(await screen.findByText('5 pontos no raio')).toBeTruthy()
     expect(screen.getByText('raio de 5 km')).toBeTruthy()
     expect(screen.queryByLabelText('Ecoponto Sarandi')).toBeNull()
+    expect(espiao.mock.calls.filter((c: any)=> String(c[0]).includes('/ong/ecopontos')).length).toBe(1)
+    espiao.mockRestore()
   })
 
   it('filtra por tipo e o botao de doar mostra as ONGs', async ()=>{
@@ -233,7 +203,9 @@ describe('tela 049 ecopontos', ()=>{
     await fireEvent.press(screen.getByRole('button', {name: 'Usar este lugar'}))
     expect(await screen.findByText('Sem GPS. Usando Sarandi.')).toBeTruthy()
     expect(screen.getByLabelText('Sarandi')).toBeTruthy()
-    await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/ecopoints?lat=-23.444&lng=-51.874'))).toBe(true))
+    expect(await screen.findByRole('button', {name: /^Ecoponto Sarandi, 0,1 km/})).toBeTruthy()
+    expect(screen.getByRole('button', {name: 'Ver rota até Ecoponto Sarandi'})).toBeTruthy()
+    expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('lat='))).toBe(false)
     espiao.mockRestore()
   })
 
@@ -265,7 +237,7 @@ describe('tela 049 ecopontos', ()=>{
   it('ponto sem acceptedItems nao quebra a tela', async ()=>{
     const original = globalThis.fetch
     const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation((async (url: any, op: any)=>{
-      if(String(url).includes('/ecopoints')) return new Response(JSON.stringify({data: [{id: 'x1', name: 'Ponto novo', type: 'ECOPONTO', lat: -23.41, lng: -51.93, distanceKm: 1}], meta: {}}), {status: 200})
+      if(String(url).includes('/ong/ecopontos')) return new Response(JSON.stringify([{id: 'x1', name: 'Ponto novo', latitude: -23.41, longitude: -51.93}]), {status: 200})
       return original(url, op)
     }) as any)
     await render(<Ecopontos/>)
@@ -274,7 +246,7 @@ describe('tela 049 ecopontos', ()=>{
     espiao.mockRestore()
   })
 
-  it('cache com filtro nao apaga o cache sem filtro', async ()=>{
+  it('o cache guarda a lista toda e o filtro continua no app', async ()=>{
     const primeira = await render(<Ecopontos/>)
     await screen.findByText('6 pontos no raio')
     await fireEvent.press(screen.getByRole('button', {name: 'Tipo ONGs'}))
@@ -331,26 +303,34 @@ describe('tela 049 ecopontos', ()=>{
     expect(await screen.findByText('6 pontos no raio')).toBeTruthy()
   })
 
-  it('erro 422 do servidor aparece na tela', async ()=>{
+  it('erro 4xx do servidor aparece na tela', async ()=>{
     const original = globalThis.fetch
     const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation((async (url: any, op: any)=>{
-      if(String(url).includes('/ecopoints')) return new Response(JSON.stringify({title: 'Raio inválido', detail: 'O raio vai de 1 a 100 km.', status: 422, code: 'VALIDATION_ERROR'}), {status: 422})
+      if(String(url).includes('/ong/ecopontos')) return new Response(JSON.stringify({title: 'Sessão expirada', detail: 'Entre de novo.', status: 403, code: 'FORBIDDEN'}), {status: 403})
       return original(url, op)
     }) as any)
     await render(<Ecopontos/>)
-    expect(await screen.findByText('O raio vai de 1 a 100 km.')).toBeTruthy()
+    expect(await screen.findByText('Entre de novo.')).toBeTruthy()
     expect(screen.getByRole('button', {name: 'Tentar de novo'})).toBeTruthy()
     espiao.mockRestore()
   })
 
-  it('manda a coordenada arredondada para o backend', async ()=>{
+  it('calcula a distancia no app e chama a rota sem a posicao', async ()=>{
     loc.getCurrentPositionAsync.mockResolvedValueOnce({coords: {latitude: -23.408123, longitude: -51.930987}})
     const espiao = jest.spyOn(globalThis, 'fetch')
     await render(<Ecopontos/>)
     await screen.findByText(/pontos no raio/)
-    const url = String(espiao.mock.calls.find((c: any)=> String(c[0]).includes('/ecopoints'))![0])
-    expect(url).toContain('lat=-23.408&lng=-51.931&radiusKm=10')
+    const url = String(espiao.mock.calls.find((c: any)=> String(c[0]).includes('/ong/ecopontos'))![0])
+    expect(url).toMatch(/\/ong\/ecopontos$/)
+    expect(screen.getByRole('button', {name: /^Ecoponto Zona 7, 0,3 km/})).toBeTruthy()
     espiao.mockRestore()
+  })
+
+  it('material sem acento do banco casa com o item do app', async ()=>{
+    mockParams = {category: 'Memória RAM'}
+    await render(<Ecopontos/>)
+    expect(await screen.findByText('1 ponto aceita memórias')).toBeTruthy()
+    expect(screen.getByLabelText('ONG Reuso Digital')).toBeTruthy()
   })
 
   it('vazio sugere aumentar o raio', async ()=>{
@@ -363,48 +343,44 @@ describe('tela 049 ecopontos', ()=>{
   })
 })
 
-describe('detalhe do ecoponto e descarte', ()=>{
-  it('mostra o detalhe, copia o endereco e confirma o descarte', async ()=>{
+describe('detalhe do ecoponto', ()=>{
+  it('mostra o detalhe da lista do /ong/ecopontos e copia o endereco', async ()=>{
     mockParams = {id: 'e1'}
+    const espiao = jest.spyOn(globalThis, 'fetch')
     await render(<Ecoponto/>)
     expect(await screen.findByText('Ecoponto Zona 7')).toBeTruthy()
-    expect(screen.getByText('Rua das Acácias, Zona 7')).toBeTruthy()
+    expect(screen.getByText('Ecoponto oficial · Prefeitura de Maringa — SEMA')).toBeTruthy()
+    expect(screen.getByText('Rua das Acacias, Zona 7 · Maringa/PR')).toBeTruthy()
+    expect(screen.getByText('Seg a sab, 8h as 18h')).toBeTruthy()
     expect(screen.getByText('Retire pilhas e baterias')).toBeTruthy()
+    expect(screen.getByText('Perifericos')).toBeTruthy()
+    expect(screen.queryByRole('button', {name: 'Confirmar descarte'})).toBeNull()
+    expect(screen.getByText(/ainda não registra o descarte em ecoponto/)).toBeTruthy()
+    expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/ecopoints'))).toBe(false)
     await fireEvent.press(screen.getByRole('button', {name: 'Copiar endereço'}))
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith('Rua das Acácias, Zona 7')
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith('Rua das Acacias, Zona 7')
     expect(await screen.findByText('Endereço copiado')).toBeTruthy()
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar descarte'}))
-    expect(await screen.findByText('Marque pelo menos um item.')).toBeTruthy()
-    await fireEvent.press(screen.getByRole('button', {name: 'Item Placas'}))
-    await fireEvent.changeText(screen.getByLabelText('Peso estimado em kg'), '1,5')
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar descarte'}))
-    expect(await screen.findByText('Descarte confirmado! Você ganhou 15 moedas.')).toBeTruthy()
-    expect(pegarDescartes()[0]).toEqual(expect.objectContaining({ecopointId: 'e1', items: ['Placas'], estimatedKg: 1.5}))
+    espiao.mockRestore()
   })
 
-  it('peso invalido mostra o erro do servidor', async ()=>{
+  it('abre a rota com as coordenadas do banco', async ()=>{
     mockParams = {id: 'e1'}
+    const abrir = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as any)
     await render(<Ecoponto/>)
-    await fireEvent.press(await screen.findByRole('button', {name: 'Item Cabos'}))
-    await fireEvent.changeText(screen.getByLabelText('Peso estimado em kg'), '90')
-    await fireEvent.press(screen.getByRole('button', {name: 'Confirmar descarte'}))
-    expect(await screen.findByText('O peso estimado vai de 0,1 a 50 kg.')).toBeTruthy()
+    await fireEvent.press(await screen.findByRole('button', {name: 'Ver rota até Ecoponto Zona 7'}))
+    expect(abrir).toHaveBeenCalledWith('https://www.google.com/maps/dir/?api=1&destination=-23.40790,-51.93380')
+    abrir.mockRestore()
   })
 
-  it('confirmar fica desligado sem item ou com peso fora de 0 a 50', async ()=>{
-    mockParams = {id: 'e1'}
+  it('sem internet usa a lista salva', async ()=>{
+    const primeira = await render(<Ecopontos/>)
+    await screen.findByText('6 pontos no raio')
+    await primeira.unmount()
+    mockParams = {id: 'e4'}
+    const espiao = semRede()
     await render(<Ecoponto/>)
-    const botao = await screen.findByRole('button', {name: 'Confirmar descarte'})
-    expect(botao).toBeDisabled()
-    expect(screen.getByText('Marque pelo menos um item.')).toBeTruthy()
-    await fireEvent.press(screen.getByRole('button', {name: 'Item Placas'}))
-    expect(screen.getByText('Informe o peso estimado em kg.')).toBeTruthy()
-    await fireEvent.changeText(screen.getByLabelText('Peso estimado em kg'), '0')
-    expect(screen.getByText('O peso estimado vai de 0,1 a 50 kg.')).toBeTruthy()
-    expect(screen.getByRole('button', {name: 'Confirmar descarte'})).toBeDisabled()
-    await fireEvent.changeText(screen.getByLabelText('Peso estimado em kg'), '50')
-    expect(screen.getByRole('button', {name: 'Confirmar descarte'})).not.toBeDisabled()
-    expect(pegarDescartes().length).toBe(0)
+    expect(await screen.findByText('ONG Reuso Digital')).toBeTruthy()
+    espiao.mockRestore()
   })
 
   it('erro ao copiar o endereco avisa', async ()=>{
@@ -421,7 +397,7 @@ describe('detalhe do ecoponto e descarte', ()=>{
     const espiao = jest.spyOn(globalThis, 'fetch')
     await render(<Ecoponto/>)
     expect(await screen.findByText('Ponto de coleta não encontrado.')).toBeTruthy()
-    expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/ecopoints'))).toBe(false)
+    expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('ecopontos'))).toBe(false)
     espiao.mockRestore()
   })
 

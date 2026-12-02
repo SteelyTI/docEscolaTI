@@ -1,9 +1,11 @@
 import { StyleSheet, Text, View, TouchableOpacity, FlatList, ActivityIndicator, ScrollView, Linking } from 'react-native'
 import { useState, useEffect, useRef } from 'react'
+import NetInfo from '@react-native-community/netinfo'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import MapView, { Marker, Circle } from 'react-native-maps'
-import { pegarLocalizacao, buscarPontos, contextoCache, dataCache, km, regiaoMapa, linkRota, nomeDoLocal, RAIOS } from '../../src/mapa'
+import { pegarLocalizacao, salvarCache, lerCache, distanciaKm, dataCache, km, regiaoMapa, linkRota, nomeDoLocal, RAIOS } from '../../src/mapa'
+import { chamar, lerResposta } from '../../src/api'
 import CampoLugar from '../../src/CampoLugar'
 import { cores, fontes } from '../../src/cores'
 
@@ -24,10 +26,62 @@ const ITENS: any = {
   'Armazenamento': {tag: 'HDs e SSDs', nome: 'HDs e SSDs'},
 }
 
+function semAcento(texto: string){
+  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+}
+
 function situacao(p: any){
   if(p.mailIn) return 'Envio gratuito pelos Correios'
-  if(p.isOpenNow) return p.closesAt ? 'Aberto até ' + p.closesAt : 'Aberto agora'
-  return 'Fechado agora'
+  return p.openingHours || 'Horário não informado'
+}
+
+export function paraPonto(e: any){
+  return {
+    id: String(e.id),
+    name: e.name,
+    type: e.ecopontoType || 'ECOPONTO',
+    responsibleEntity: e.responsibleEntity || '',
+    address: e.address || '',
+    city: e.city || '',
+    state: e.state || '',
+    lat: Number(e.latitude),
+    lng: Number(e.longitude),
+    openingHours: e.openingHours || '',
+    contactInfo: e.contactInfo || '',
+    mailIn: !!e.mailIn,
+    acceptedItems: Array.isArray(e.acceptedMaterials) ? e.acceptedMaterials : [],
+    preparation: Array.isArray(e.preparation) ? e.preparation : [],
+  }
+}
+
+export async function buscarEcopontos(): Promise<any>{
+  let semRede = false
+  try{
+    const rede = await NetInfo.fetch()
+    semRede = rede.isConnected == false || rede.isInternetReachable == false
+  }catch(e){
+    semRede = false
+  }
+  let erro = 'Sem conexão e nada salvo no aparelho. Confira a internet.'
+  if(!semRede){
+    try{
+      const res = await chamar('/ong/ecopontos')
+      const dados = await lerResposta(res)
+      if(res.ok && Array.isArray(dados)){
+        const lista = dados.map(paraPonto)
+        await salvarCache('ecopontos', lista).catch(()=> null)
+        return {lista: lista, offline: false}
+      }
+      if(res.ok) erro = 'O servidor mandou uma resposta inesperada. Tente de novo.'
+      else if(res.status < 500) return {erro: dados.detail || 'erro ao carregar os pontos', status: res.status}
+      else erro = dados.detail || 'erro ao carregar os pontos'
+    }catch(e){
+      erro = 'Sem conexão e nada salvo no aparelho. Confira a internet.'
+    }
+  }
+  const salvo = await lerCache('ecopontos').catch(()=> null)
+  if(salvo) return {lista: salvo.lista, offline: true, salvoEm: salvo.salvoEm}
+  return {erro: erro}
 }
 
 export default function Ecopontos(){
@@ -40,7 +94,7 @@ export default function Ecopontos(){
   const [local, setLocal] = useState<any>(null)
   const [raio, setRaio] = useState(10)
   const [tipo, setTipo] = useState('')
-  const [lista, setLista] = useState<any[]>([])
+  const [todos, setTodos] = useState<any[]>([])
   const [selecionado, setSelecionado] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
@@ -61,36 +115,39 @@ export default function Ecopontos(){
       setCarregando(true)
       setErro('')
       try{
-        let caminho = '/ecopoints?lat=' + local.lat + '&lng=' + local.lng + '&radiusKm=' + raio
-        if(tipo) caminho += '&type=' + tipo
-        if(item) caminho += '&accepts=' + encodeURIComponent(item.tag)
-        const r = await buscarPontos(caminho, 'ecopontos', contextoCache(local.lat, local.lng, raio, tipo + '|' + (item ? item.tag : '')))
+        const r = await buscarEcopontos()
         if(!ativo) return
         if(r.erro){
           setErro(r.erro)
-          setLista([])
+          setTodos([])
         }else{
-          let pontos = r.lista
-          if(r.offline){
-            pontos = pontos.filter((p: any) => p.distanceKm <= raio && (!tipo || p.type == tipo) && (!item || (p.acceptedItems || []).includes(item.tag)))
-          }
-          setLista(pontos)
+          setTodos(r.lista)
           setSalvoEm(r.offline ? r.salvoEm : null)
-          setSelecionado(s => pontos.find((p: any) => p.id == s) ? s : (pontos[0] ? pontos[0].id : ''))
         }
       }catch(e){
         if(ativo){
           setErro('Não deu para carregar os pontos. Tente de novo.')
-          setLista([])
+          setTodos([])
         }
       }finally{
         if(ativo) setCarregando(false)
       }
     }
     carregar()
-    if(mapa.current) mapa.current.animateToRegion(regiaoMapa(local.lat, local.lng, raio), 400)
     return ()=>{ ativo = false }
-  }, [local, raio, tipo, tentativa])
+  }, [local != null, tentativa])
+
+  useEffect(()=>{
+    if(local && mapa.current) mapa.current.animateToRegion(regiaoMapa(local.lat, local.lng, raio), 400)
+  }, [local, raio])
+
+  const lista = local ? todos
+    .map(p => ({...p, distanceKm: distanciaKm(local.lat, local.lng, p.lat, p.lng)}))
+    .filter(p => Number.isFinite(p.distanceKm) && p.distanceKm <= raio && (!tipo || p.type == tipo) && (!item || (p.acceptedItems || []).some((a: string)=> semAcento(a) == semAcento(item.tag))))
+    .sort((a, b)=> (a.mailIn ? 1 : 0) - (b.mailIn ? 1 : 0) || a.distanceKm - b.distanceKm) : []
+
+  const escolhido = lista.find(x => x.id == selecionado) || lista[0]
+  const marcado = escolhido ? escolhido.id : ''
 
   function escolher(p: any){
     setSelecionado(p.id)
@@ -107,7 +164,7 @@ export default function Ecopontos(){
   }
 
   function abrirRota(){
-    const p = lista.find(x => x.id == selecionado)
+    const p = escolhido
     if(!p) return
     setAviso('')
     const url = linkRota(p)
@@ -119,7 +176,6 @@ export default function Ecopontos(){
   }
 
   const proximoRaio = RAIOS.find(r => r > raio)
-  const escolhido = lista.find(x => x.id == selecionado)
   let resumo = lista.length + (lista.length == 1 ? ' ponto no raio' : ' pontos no raio')
   if(item) resumo = lista.length + (lista.length == 1 ? ' ponto aceita ' : ' pontos aceitam ') + item.nome
 
@@ -160,9 +216,9 @@ export default function Ecopontos(){
             <Circle center={{latitude: local.lat, longitude: local.lng}} radius={raio * 1000} strokeColor="rgba(29,219,106,0.45)" fillColor="rgba(29,219,106,0.04)"/>
             <Marker coordinate={{latitude: local.lat, longitude: local.lng}} title={nomeDoLocal(local)} pinColor={cores.verde}/>
             {lista.map((p, i)=> (
-              <Marker key={p.id + (p.id == selecionado ? '-sel' : '')} coordinate={{latitude: p.lat, longitude: p.lng}} title={p.name} description={km(p.distanceKm)} onPress={()=> escolher(p)} tracksViewChanges={false}>
-                <View style={[styles.pino, p.id == selecionado && styles.pinosel]}>
-                  <Text style={[styles.numeropino, p.id == selecionado && {color:cores.fundo}]}>{i + 1}</Text>
+              <Marker key={p.id + (p.id == marcado ? '-sel' : '')} coordinate={{latitude: p.lat, longitude: p.lng}} title={p.name} description={km(p.distanceKm)} onPress={()=> escolher(p)} tracksViewChanges={false}>
+                <View style={[styles.pino, p.id == marcado && styles.pinosel]}>
+                  <Text style={[styles.numeropino, p.id == marcado && {color:cores.fundo}]}>{i + 1}</Text>
                 </View>
               </Marker>
             ))}
@@ -213,10 +269,10 @@ export default function Ecopontos(){
         contentContainerStyle={{paddingHorizontal:24, paddingBottom:24, gap:10}}
         ListHeaderComponent={cabecalho}
         renderItem={({item: p, index})=> (
-          <View style={[styles.opt, p.id == selecionado && styles.optsel]}>
-            <TouchableOpacity style={styles.optconteudo} onPress={()=> escolher(p)} accessibilityRole="button" accessibilityLabel={p.name + ', ' + km(p.distanceKm) + ', ' + situacao(p).toLowerCase()} accessibilityState={{selected: p.id == selecionado}}>
-              <View style={[styles.pino, p.id == selecionado && styles.pinosel, {width:26, height:26}]}>
-                <Text style={[styles.numeropino, p.id == selecionado && {color:cores.fundo}]}>{index + 1}</Text>
+          <View style={[styles.opt, p.id == marcado && styles.optsel]}>
+            <TouchableOpacity style={styles.optconteudo} onPress={()=> escolher(p)} accessibilityRole="button" accessibilityLabel={p.name + ', ' + km(p.distanceKm) + ', ' + situacao(p).toLowerCase()} accessibilityState={{selected: p.id == marcado}}>
+              <View style={[styles.pino, p.id == marcado && styles.pinosel, {width:26, height:26}]}>
+                <Text style={[styles.numeropino, p.id == marcado && {color:cores.fundo}]}>{index + 1}</Text>
               </View>
               <View style={{flex:1, gap:4}}>
                 <Text style={styles.rotulo}>{p.name}</Text>
@@ -225,7 +281,7 @@ export default function Ecopontos(){
                   {p.mailIn ? (
                     <Text style={styles.caption}>Envio gratuito pelos Correios</Text>
                   ) : (
-                    <Text style={styles.caption}>{km(p.distanceKm)} · <Text style={{color: p.isOpenNow ? cores.verde : cores.cinza}}>{situacao(p)}</Text></Text>
+                    <Text style={styles.caption}>{km(p.distanceKm)} · {situacao(p)}</Text>
                   )}
                 </View>
                 <View style={[styles.linha, {gap:6, flexWrap:'wrap'}]}>
@@ -267,7 +323,7 @@ export default function Ecopontos(){
         ListFooterComponent={
           <View style={styles.info}>
             <Ionicons name="leaf-outline" size={16} color={cores.verdeEsg}/>
-            <Text style={styles.small}>Antes de levar, retire pilhas e baterias. Confirme o descarte em até 30 dias para contar no seu impacto ESG.</Text>
+            <Text style={styles.small}>Antes de levar, retire pilhas e baterias. O descarte em ecoponto ainda não é registrado no app e não conta no seu impacto ESG.</Text>
           </View>
         }
       />
