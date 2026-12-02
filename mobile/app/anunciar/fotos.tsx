@@ -7,7 +7,7 @@ import Topo from '../../src/Topo'
 import Recaptura from '../../src/Recaptura'
 import { useRascunho } from '../../src/RascunhoContext'
 import { prepararFotos, MAX_FOTOS } from '../../src/foto'
-import { URL_API, cabecalhos, lerResposta } from '../../src/api'
+import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 export default function Fotos(){
@@ -101,7 +101,7 @@ export default function Fotos(){
         }
         const form = new FormData()
         form.append('file', {uri: f.uri, name: f.id + '.webp', type: 'image/webp'} as any)
-        const res = await fetch(URL_API + '/media', {method: 'POST', headers: await cabecalhos(false), body: form})
+        const res = await chamar('/media', {method: 'POST', body: form}, false)
         const dados = await lerResposta(res)
         if(!res.ok) throw new Error(dados.detail)
         ids.push(dados.mediaId)
@@ -111,7 +111,7 @@ export default function Fotos(){
 
       let relogio: any
       const tempo = new Promise(r => { relogio = setTimeout(()=> r({decisionBand: 'CIRCUIT_OPEN_FALLBACK'}), 3500) })
-      const chamada = fetch(URL_API + '/scanner/analyze', {method: 'POST', headers: await cabecalhos(), body: JSON.stringify({mediaIds: ids})})
+      const chamada = chamar('/scanner/analyze', {method: 'POST', body: JSON.stringify({mediaIds: ids})})
         .then(lerResposta)
         .catch(()=> ({decisionBand: 'CIRCUIT_OPEN_FALLBACK'}))
       const r: any = await Promise.race([chamada, tempo])

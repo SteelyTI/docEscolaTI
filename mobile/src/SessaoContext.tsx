@@ -9,6 +9,12 @@ import { esquecerTempoReal } from './tempoReal'
 
 const SessaoContext = createContext<any>(null)
 
+export function comNome(usuario: any){
+  if(!usuario || usuario.displayName) return usuario
+  const email = usuario.email || ''
+  return {...usuario, displayName: email.split('@')[0]}
+}
+
 export function SessaoProvider({children}: any){
   const [usuario, setUsuario] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
@@ -56,7 +62,7 @@ export function SessaoProvider({children}: any){
         }
       }
       const res = await chamar('/me')
-      if(res.ok) setUsuario(await lerResposta(res))
+      if(res.ok) setUsuario(comNome(await lerResposta(res)))
     }catch(e){
       alert('erro ao abrir sua sessão, entre de novo')
     }
@@ -73,7 +79,7 @@ export function SessaoProvider({children}: any){
       }
     }
     atualizarChave()
-    setUsuario(dados.user)
+    setUsuario(comNome(dados.user))
   }
 
   async function sair(){

@@ -3,7 +3,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import MapView, { Marker, Circle } from 'react-native-maps'
-import { pegarLocalizacao, buscarPontos, contextoCache, dataCache, km, regiaoMapa, RAIOS } from '../../src/mapa'
+import { pegarLocalizacao, buscarPontos, contextoCache, dataCache, km, regiaoMapa, pontosNoMapa, nomeDoLocal, RAIOS } from '../../src/mapa'
+import CampoLugar from '../../src/CampoLugar'
 import { reais } from '../../src/RascunhoContext'
 import { cores, fontes } from '../../src/cores'
 
@@ -75,14 +76,15 @@ export default function MapaLocalizacao(){
     if(!local || !mostrarPontos) return
     let ativo = true
     setErroPontos('')
-    buscarPontos('/safe-points?lat=' + local.lat + '&lng=' + local.lng + '&radiusKm=' + raio, 'pontos', contextoCache(local.lat, local.lng, raio)).then(r => {
+    buscarPontos('/safe-points', 'pontos').then(async r => {
       if(!ativo) return
       if(r.erro){
         setPontos([])
         setErroPontos('Não deu para carregar os pontos seguros agora.')
-      }else{
-        setPontos(r.offline ? r.lista.filter((p: any) => p.distanceKm <= raio) : r.lista)
+        return
       }
+      const lista = await pontosNoMapa(r.lista, local)
+      if(ativo) setPontos(lista.filter((p: any) => p.distanceKm <= raio))
     }).catch(()=>{
       if(!ativo) return
       setPontos([])
@@ -99,7 +101,7 @@ export default function MapaLocalizacao(){
 
   const bairros = porBairro(ofertas)
   const proximoRaio = RAIOS.find(r => r > raio)
-  const textoRegiao = local ? (local.aproximada ? 'Centro de Maringá – PR' : 'Perto de você · Maringá – PR') : 'Procurando sua localização...'
+  const textoRegiao = local ? (local.manual ? local.nome : local.aproximada ? 'Centro de Maringá – PR' : 'Perto de você · Maringá – PR') : 'Procurando sua localização...'
 
   return (
     <View style={styles.container}>
@@ -113,7 +115,7 @@ export default function MapaLocalizacao(){
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={{paddingHorizontal:24, paddingBottom:24, gap:12}}>
+      <ScrollView contentContainerStyle={{paddingHorizontal:24, paddingBottom:24, gap:12}} keyboardShouldPersistTaps="handled">
         <View style={styles.busca}>
           <Ionicons name="location-outline" size={18} color={cores.verde}/>
           <Text style={styles.textobusca}>{textoRegiao}</Text>
@@ -122,7 +124,9 @@ export default function MapaLocalizacao(){
           </TouchableOpacity>
         </View>
 
-        {local && local.aproximada ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Usando o centro de Maringá</Text> : null}
+        {local && local.aproximada ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Sem localização. Usando o centro de Maringá até você digitar um lugar.</Text> : null}
+        {local && local.manual ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Sem GPS. Usando {local.nome}.</Text> : null}
+        {local && local.motivo ? <CampoLugar aoAchar={setLocal}/> : null}
         {salvoEm ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Mostrando dados salvos de {dataCache(salvoEm)}</Text> : null}
 
         {verLista ? (
@@ -147,7 +151,7 @@ export default function MapaLocalizacao(){
             {local ? (
               <MapView ref={mapa} testID="mapa" style={{flex:1}} initialRegion={regiaoMapa(local.lat, local.lng, raio)} showsPointsOfInterests={false} toolbarEnabled={false}>
                 <Circle center={{latitude: local.lat, longitude: local.lng}} radius={raio * 1000} strokeColor={cores.verde} fillColor="rgba(29,219,106,0.08)"/>
-                <Marker coordinate={{latitude: local.lat, longitude: local.lng}} title={local.aproximada ? 'Centro de Maringá' : 'Você'} pinColor={cores.verde}/>
+                <Marker coordinate={{latitude: local.lat, longitude: local.lng}} title={nomeDoLocal(local)} pinColor={cores.verde}/>
                 {bairros.map((b: any, i: number)=> (
                   <Marker key={b.neighborhood} coordinate={{latitude: b.lat, longitude: b.lng}} title={b.neighborhood + ' · ' + b.count} tracksViewChanges={false}>
                     {i < 3 ? (

@@ -4,6 +4,7 @@ import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
+import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
 function quando(data: string){
@@ -14,15 +15,25 @@ function quando(data: string){
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0')
 }
 
-function previa(c: any){
+function outraParte(c: any, eu: string){
+  return c.buyerId == eu ? 'Vendedor' : 'Comprador'
+}
+
+function previa(c: any, eu: string){
   const m = c.lastMessage
+  const p = c.proposal
+  if(p && (!m || new Date(p.updatedAt).getTime() > new Date(m.createdAt).getTime())){
+    const minhaVez = p.status == 'PENDENTE' && p.awaiting == (c.buyerId == eu ? 'COMPRADOR' : 'VENDEDOR')
+    return minhaVez ? 'Proposta esperando sua resposta' : 'Proposta de R$ ' + reais(p.amountCents)
+  }
   if(!m) return 'Nenhuma mensagem ainda'
-  if(m.kind == 'PROPOSAL') return m.senderId == c.other.id ? 'Mandou uma proposta' : 'Você mandou uma proposta'
-  return m.content
+  return m.senderId == eu ? 'Você: ' + m.content : m.content
 }
 
 export default function Chat(){
   const router = useRouter()
+  const sessao = useSessao()
+  const eu = sessao && sessao.usuario ? sessao.usuario.id : ''
 
   const [conversas, setConversas] = useState<any[]>([])
   const [pendentes, setPendentes] = useState(0)
@@ -38,10 +49,10 @@ export default function Chat(){
       if(!res.ok){
         setErro(dados.detail || 'erro ao carregar as conversas')
       }else{
-        setConversas(dados.data || [])
-        const res2 = await chamar('/proposals/received?status=PENDENTE')
+        setConversas((dados.data || []).slice().sort((a: any, b: any)=> String(b.updatedAt).localeCompare(String(a.updatedAt))))
+        const res2 = await chamar('/proposals?role=VENDEDOR&status=PENDENTE&limit=100')
         const dados2 = await lerResposta(res2)
-        if(res2.ok) setPendentes(dados2.meta ? dados2.meta.pending : 0)
+        if(res2.ok) setPendentes((dados2.data || []).filter((p: any)=> p.awaiting == 'VENDEDOR').length)
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -87,19 +98,19 @@ export default function Chat(){
           contentContainerStyle={{paddingHorizontal:24, paddingBottom:120, gap:10}}
           refreshControl={<RefreshControl refreshing={atualizando} onRefresh={()=>{ setAtualizando(true); carregar() }} tintColor={cores.verde}/>}
           renderItem={({item})=>(
-            <TouchableOpacity style={styles.item} onPress={()=> router.push('/conversa/' + item.id)} accessibilityRole="button" accessibilityLabel={'Conversa com ' + item.other.displayName + ' sobre ' + item.offer.title + (item.unread > 0 ? ', ' + item.unread + ' não lidas' : '')}>
+            <TouchableOpacity style={styles.item} onPress={()=> router.push('/conversa/' + item.id)} accessibilityRole="button" accessibilityLabel={'Conversa com o ' + outraParte(item, eu).toLowerCase() + ' sobre ' + item.offer.title + (item.unreadCount > 0 ? ', ' + item.unreadCount + ' não lidas' : '')}>
               <View style={styles.avatar}>
                 <Ionicons name="person-outline" size={20} color={cores.branco}/>
               </View>
               <View style={{flex:1, gap:2}}>
                 <View style={styles.linha}>
-                  <Text style={[styles.nome, {flex:1}]} numberOfLines={1}>{item.other.displayName}</Text>
+                  <Text style={[styles.nome, {flex:1}]} numberOfLines={1}>{outraParte(item, eu)}</Text>
                   <Text style={styles.caption}>{quando(item.updatedAt)}</Text>
                 </View>
-                <Text style={styles.anuncio} numberOfLines={1}>{item.offer.title} · R$ {reais(item.offer.priceCents)}</Text>
+                <Text style={styles.anuncio} numberOfLines={1}>{item.offer.title} · R$ {reais(item.offer.priceCents)}{item.readOnly ? ' · Encerrada' : ''}</Text>
                 <View style={styles.linha}>
-                  <Text style={[styles.caption, {flex:1}, item.unread > 0 && {color:cores.branco}]} numberOfLines={1}>{previa(item)}</Text>
-                  {item.unread > 0 ? <View style={styles.bolinha}><Text style={styles.numero}>{item.unread}</Text></View> : null}
+                  <Text style={[styles.caption, {flex:1}, item.unreadCount > 0 && {color:cores.branco}]} numberOfLines={1}>{previa(item, eu)}</Text>
+                  {item.unreadCount > 0 ? <View style={styles.bolinha}><Text style={styles.numero}>{item.unreadCount}</Text></View> : null}
                 </View>
               </View>
             </TouchableOpacity>

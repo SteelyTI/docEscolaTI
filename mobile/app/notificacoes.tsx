@@ -3,24 +3,22 @@ import { useState, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { chamar, lerResposta } from '../src/api'
-import { rotaValida } from '../src/notificacoes'
+import { rotaDoAviso } from '../src/notificacoes'
 import { cores, fontes } from '../src/cores'
 
 const FILTROS = [
   {nome: 'Todas', categoria: ''},
-  {nome: 'Negociações', categoria: 'NEGOTIATION'},
-  {nome: 'Anúncios', categoria: 'LISTING'},
-  {nome: 'Conta', categoria: 'ACCOUNT'},
+  {nome: 'Negociações', categoria: 'NEGOCIACOES'},
+  {nome: 'Anúncios', categoria: 'ANUNCIOS'},
+  {nome: 'Conta', categoria: 'CONTA'},
 ]
 
 const ICONES: any = {
   PROPOSAL: 'pricetag-outline',
-  MESSAGE:  'chatbubble-outline',
-  AUCTION:  'hammer-outline',
-  MEETING:  'calendar-outline',
-  LISTING:  'checkmark-circle-outline',
-  PRICE:    'trending-down-outline',
-  SECURITY: 'shield-outline',
+  CHAT:     'chatbubble-outline',
+  MEETUP:   'calendar-outline',
+  ORDER:    'cube-outline',
+  OFFER:    'checkmark-circle-outline',
 }
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -82,14 +80,18 @@ export default function Notificacoes(){
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const jaCarregou = useRef(false)
+  const filtroAtual = useRef(0)
+  const pedido = useRef(0)
 
-  async function carregar(f = filtro, proximo: any = null){
+  async function carregar(f = filtroAtual.current, proximo: any = null){
+    const meu = ++pedido.current
     let caminho = '/notifications?limit=10'
     if(FILTROS[f].categoria) caminho += '&category=' + FILTROS[f].categoria
     if(proximo) caminho += '&cursor=' + proximo
     try{
       const res = await chamar(caminho)
       const dados = await lerResposta(res)
+      if(meu != pedido.current) return
       if(!res.ok){
         if(!proximo) setErro(dados.detail || 'erro ao carregar as notificações')
         return
@@ -98,7 +100,7 @@ export default function Notificacoes(){
       if(proximo) setLista(l => [...l, ...(dados.data || [])])
       else setLista(dados.data || [])
       setCursor(dados.meta && dados.meta.hasMore ? dados.meta.nextCursor : null)
-      if(dados.meta && dados.meta.unreadCount != undefined) setNaoLidas(dados.meta.unreadCount)
+      if(dados.unreadCount != undefined) setNaoLidas(dados.unreadCount)
       jaCarregou.current = true
     }catch(e){
       if(!jaCarregou.current) setErro('Sem conexão. Confira a internet.')
@@ -112,6 +114,7 @@ export default function Notificacoes(){
 
   async function trocarFiltro(i: number){
     if(i == filtro) return
+    filtroAtual.current = i
     setFiltro(i)
     setAviso('')
     setCarregando(true)
@@ -139,7 +142,7 @@ export default function Notificacoes(){
       setNaoLidas(q => Math.max(0, q - 1))
       chamar('/notifications/' + n.id + '/read', {method: 'POST'}).catch(()=>{})
     }
-    const rota = rotaValida(n.route)
+    const rota = rotaDoAviso(n)
     if(rota) router.push(rota as any)
   }
 
@@ -164,13 +167,14 @@ export default function Notificacoes(){
 
   function Item({n}: {n: any}){
     const lida = !!n.readAt
-    const seguranca = n.type == 'SECURITY'
-    const fundoIcone = seguranca ? cores.vermelhoFraco : n.category == 'LISTING' ? 'rgba(168,239,196,0.12)' : cores.verdeForte
-    const corIcone = seguranca ? cores.vermelho : n.category == 'LISTING' ? cores.verdeEsg : cores.verde
+    const conta = n.category == 'CONTA'
+    const fundoIcone = conta ? cores.vermelhoFraco : n.category == 'ANUNCIOS' ? 'rgba(168,239,196,0.12)' : cores.verdeForte
+    const corIcone = conta ? cores.vermelho : n.category == 'ANUNCIOS' ? cores.verdeEsg : cores.verde
+    const icone = conta ? 'shield-outline' : ICONES[n.referenceType] || 'notifications-outline'
     return (
       <TouchableOpacity style={[styles.card, !lida && styles.naolida]} onPress={()=> abrir(n)} accessibilityRole="button" accessibilityLabel={(lida ? '' : 'Não lida. ') + n.title + '. ' + n.body}>
         <View style={[styles.icone, {backgroundColor: fundoIcone}]}>
-          <Ionicons name={ICONES[n.type] || 'notifications-outline'} size={18} color={corIcone}/>
+          <Ionicons name={icone} size={18} color={corIcone}/>
         </View>
         <View style={{flex:1, gap:4}}>
           <View style={styles.linha}>

@@ -20,6 +20,8 @@ const ROTAS = [
 ]
 
 let tokenAtual = ''
+let tokenDoAparelho = ''
+let abriuUltima = false
 let motivoSemPush = ''
 
 export function semPushPorque(){
@@ -46,6 +48,19 @@ export function rotaValida(url: any){
   for(const r of ROTAS){
     if(r.test(rota)) return rota
   }
+  return null
+}
+
+export function rotaDoAviso(aviso: any){
+  if(!aviso) return null
+  const tipo = aviso.referenceType
+  const id = aviso.referenceId
+  if(tipo == 'PROPOSAL') return '/propostas'
+  if(typeof id != 'string' || !/^[\w-]+$/.test(id)) return null
+  if(tipo == 'ORDER') return '/pedidos/' + id
+  if(tipo == 'MEETUP') return '/encontro/' + id
+  if(tipo == 'CHAT') return '/conversa/' + id
+  if(tipo == 'OFFER') return '/detalhes/' + id
   return null
 }
 
@@ -130,10 +145,16 @@ export function ligarAvisos(){
       handleNotification: async ()=> ({shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false})
     })
     assinatura = Notifications.addNotificationResponseReceivedListener(abrirAviso)
-    trocaDeToken = Notifications.addPushTokenListener(()=>{
+    trocaDeToken = Notifications.addPushTokenListener((novo: any)=>{
+      const dado = novo && novo.data ? String(novo.data) : ''
+      if(!dado || dado == tokenDoAparelho) return
+      tokenDoAparelho = dado
       registrarAparelho()
     })
-    Notifications.getLastNotificationResponseAsync().then(r => { if(r) abrirAviso(r) }).catch(()=>{})
+    if(!abriuUltima){
+      abriuUltima = true
+      Notifications.getLastNotificationResponseAsync().then(r => { if(r) abrirAviso(r) }).catch(()=>{})
+    }
   }catch(e){
   }
   registrarAparelho()

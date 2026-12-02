@@ -27,6 +27,7 @@ export default function Login(){
 
   const [desafio, setDesafio] = useState('')
   const [codigo, setCodigo] = useState('')
+  const [carencia, setCarencia] = useState('')
 
   useEffect(()=>{
     return ()=> clearTimeout(relogio.current)
@@ -39,6 +40,7 @@ export default function Login(){
 
   async function logar(){
     setErro('')
+    setCarencia('')
     if(!identificadorValido(identificador)){
       setErro('Informe um e-mail ou CPF válido.')
       return
@@ -73,9 +75,31 @@ export default function Login(){
       }else if(dados.code == 'ACCOUNT_NOT_VERIFIED'){
         setErro('Confirme seu e-mail antes de entrar.')
       }else if(dados.code == 'ACCOUNT_IN_GRACE_PERIOD'){
-        setErro('Sua conta está em exclusão. Fale com o suporte pra cancelar.')
+        setCarencia(dados.effectiveAt ? ' e será apagada em ' + new Date(dados.effectiveAt).toLocaleDateString('pt-BR') : ' e será apagada no fim dos 30 dias')
       }else{
         setErro('E-mail, CPF ou senha incorretos.')
+      }
+    }catch(e){
+      setErro('Sem conexão. Confira a internet.')
+    }
+    setCarregando(false)
+  }
+
+  async function reativar(){
+    setErro('')
+    setCarregando(true)
+    try{
+      const res = await fetch(URL_API + '/auth/reactivate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({identifier: identificador.trim(), password: senha})
+      })
+      const dados = await lerResposta(res)
+      if(res.ok){
+        setCarencia('')
+        await terminar(dados)
+      }else{
+        setErro(dados.detail || 'Não deu para reativar. Tente de novo.')
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -182,6 +206,15 @@ export default function Login(){
 
         {erro ? <Text style={styles.erro} accessibilityRole="alert">{erro}</Text> : null}
 
+        {carencia ? (
+          <View style={styles.carencia} accessibilityLiveRegion="polite">
+            <Text style={styles.textocarencia}>Sua conta está em exclusão{carencia}. Se reativar agora, a exclusão é cancelada.</Text>
+            <TouchableOpacity style={styles.botao} onPress={reativar} disabled={carregando} accessibilityRole="button">
+              <Text style={styles.textobotao}>Reativar minha conta</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         <TouchableOpacity style={[styles.botao, bloqueado && {opacity:0.5}]} onPress={logar} disabled={carregando || bloqueado} accessibilityRole="button">
           {carregando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Entrar na plataforma</Text>}
         </TouchableOpacity>
@@ -228,6 +261,8 @@ const styles = StyleSheet.create({
   linhasenha: {flexDirection:'row', alignItems:'center', backgroundColor:cores.borda, borderRadius:12},
   link:       {fontFamily:fontes.textoMedio, fontSize:13, color:cores.verde},
   erro:       {fontFamily:fontes.texto, fontSize:13, color:cores.vermelho, marginTop:14},
+  carencia:   {marginTop:14, padding:14, borderRadius:12, borderWidth:1, borderColor:cores.vermelho},
+  textocarencia: {fontFamily:fontes.texto, fontSize:13, color:cores.branco, lineHeight:19},
   botao:      {backgroundColor:cores.verde, height:48, borderRadius:12, alignItems:'center', justifyContent:'center', marginTop:20},
   textobotao: {fontFamily:fontes.textoForte, fontSize:15, color:cores.fundo},
   botaosecundario: {flexDirection:'row', height:48, borderRadius:12, borderWidth:1, borderColor:cores.borda, alignItems:'center', justifyContent:'center', marginTop:12},

@@ -13,7 +13,7 @@ import { zerarBanco, contar, salvarInfo } from '../src/banco'
 import { usePreventScreenCapture } from 'expo-screen-capture'
 import { useKeepAwake } from 'expo-keep-awake'
 import { salvarTokens, salvarChavePublica } from '../src/secureStorage'
-import { caminhoEntrega, guardarLido, pegarLido, esquecerLido } from '../src/entrega'
+import { caminhoEntrega, guardarLido, pegarLido, esquecerLido, confirmarComPin } from '../src/entrega'
 import { MENSAGENS } from '../src/qr'
 import { URL_API } from '../src/config'
 
@@ -528,5 +528,28 @@ describe('revisao EDTS-445 nas telas de entrega', ()=>{
     expect(aviso.props.accessibilityLiveRegion).toBe('polite')
     expect(screen.getByRole('image', {name: 'QR Code de entrega expirado'})).toBeTruthy()
     await tela.unmount()
+  })
+})
+
+describe('token presencial ja usado le o pedido no formato do backend', ()=>{
+  const usado = ()=> new Response(JSON.stringify({code: 'QR_ALREADY_USED', detail: 'Já usado'}), {status: 409})
+
+  it('pega custodyReleasesAt de dentro do escrow', async ()=>{
+    respostaFalsa = usado
+    const r: any = await confirmarComPin('o2', '849210', {serial: true, testado: true})
+    expect(r.estado).toBe('CONFIRMADO')
+    expect(r.resposta.custodyReleasesAt).toBeTruthy()
+    expect(r.resposta.custodyReleasesAt).toBe(pegarPedido('o2').custodyReleasesAt)
+  })
+
+  it('ainda aceita custodyReleasesAt na raiz do pedido', async ()=>{
+    respostaFalsa = usado
+    const antes = globalThis.fetch
+    globalThis.fetch = (async (url: any, opcoes: any = {})=>{
+      if(String(url).endsWith('/orders/o2')) return new Response(JSON.stringify({id: 'o2', status: 'IN_CUSTODY', deliveredAt: '2026-11-28T10:00:00.000Z', custodyReleasesAt: '2026-12-05T10:00:00.000Z'}), {status: 200})
+      return antes(url, opcoes)
+    }) as any
+    const r: any = await confirmarComPin('o2', '849211', {serial: true, testado: true})
+    expect(r.resposta.custodyReleasesAt).toBe('2026-12-05T10:00:00.000Z')
   })
 })

@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais, paraCentavos, ESTADOS } from '../../src/RascunhoContext'
-import { URL_API, cabecalhos, lerResposta } from '../../src/api'
+import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 export default function EditarAnuncio(){
@@ -36,7 +36,7 @@ export default function EditarAnuncio(){
     setCarregando(true)
     setErroCarregar('')
     try{
-      const res = await fetch(URL_API + '/offers/' + id, {headers: await cabecalhos()})
+      const res = await chamar('/offers/' + id)
       const a = await lerResposta(res)
       if(!res.ok){
         setErroCarregar(a.detail || 'erro ao carregar o anuncio')
@@ -73,9 +73,8 @@ export default function EditarAnuncio(){
 
     setSalvando(true)
     try{
-      const res = await fetch(URL_API + '/offers/' + id, {
+      const res = await chamar('/offers/' + id, {
         method: 'PATCH',
-        headers: await cabecalhos(),
         body: JSON.stringify({
           title: titulo.trim(),
           description: descricao.trim(),

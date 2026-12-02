@@ -13,11 +13,17 @@ import { URL_API, conferirUrl } from '../src/config'
 
 const original = globalThis.fetch
 let semRede = false
+let lento = false
 
 function ligarRede(){
   globalThis.fetch = (async (url: any, opcoes: any = {})=>{
     const texto = String(url)
     if(semRede && texto.startsWith(URL_API)) throw new TypeError('Network request failed')
+    if(lento && texto.startsWith(URL_API)){
+      const erro = new Error('Aborted')
+      erro.name = 'AbortError'
+      throw erro
+    }
     if(texto.includes('/delivery-confirmation')){
       const body = typeof opcoes.body == 'string' ? JSON.parse(opcoes.body) : opcoes.body
       return rotasEntrega(texto.replace(URL_API, ''), opcoes.method || 'GET', body, opcoes.headers || {})
@@ -338,6 +344,20 @@ describe('mock do servidor de entrega', ()=>{
     const offline = await buscarMeuQr('o1')
     expect(offline.offline).toBe(true)
     expect(offline.token).toBe(online.token)
+  })
+
+  it('rede lenta que passa do tempo limite usa o QR guardado e o PIN avisa que precisa de internet', async ()=>{
+    const online = await buscarMeuQr('o1')
+    lento = true
+    try{
+      const guardado = await buscarMeuQr('o1')
+      expect(guardado.offline).toBe(true)
+      expect(guardado.token).toBe(online.token)
+      emitirToken('o5')
+      expect(await codigo(confirmarComPin('o5', '849210', CHECK))).toBe('PIN_OFFLINE')
+    }finally{
+      lento = false
+    }
   })
 })
 

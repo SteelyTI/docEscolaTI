@@ -17,7 +17,6 @@ const BAIRROS: any = {
 }
 
 let ecopontos: any[] = []
-let pontosSeguros: any[] = []
 let descartes: any[] = []
 let chaves: any = {}
 
@@ -32,19 +31,8 @@ function ecopontosIniciais(){
   ]
 }
 
-function pontosIniciais(){
-  return [
-    {id: 'p1', name: 'Shopping Catuaí', kind: 'SHOPPING', address: 'Praça de alimentação, Zona 2', lat: -23.4310, lng: -51.9470, openingHours: 'Todo dia, 10h às 22h', opensAt: 10, closesAt: 22, hasCamera: true, verified: true},
-    {id: 'p2', name: 'Delegacia Centro', kind: 'DELEGACIA', address: 'Estacionamento da frente, Centro', lat: -23.4262, lng: -51.9368, openingHours: 'Todo dia, 24h', opensAt: 0, closesAt: 24, hasCamera: true, verified: true},
-    {id: 'p3', name: 'Praça da Catedral', kind: 'PRACA', address: 'Lado da fonte, Zona 1', lat: -23.4228, lng: -51.9326, openingHours: 'Todo dia, 8h às 20h', opensAt: 8, closesAt: 20, hasCamera: true, verified: true},
-    {id: 'p4', name: 'Terminal Urbano', kind: 'ESTACAO', address: 'Plataforma central, Centro', lat: -23.4244, lng: -51.9408, openingHours: 'Todo dia, 5h às 23h', opensAt: 5, closesAt: 23, hasCamera: true, verified: true},
-    {id: 'p5', name: 'Posto policial Sarandi', kind: 'DELEGACIA', address: 'Av. Principal, Sarandi', lat: -23.4432, lng: -51.8760, openingHours: 'Todo dia, 24h', opensAt: 0, closesAt: 24, hasCamera: true, verified: true},
-  ]
-}
-
 export function resetarMapa(){
   ecopontos = ecopontosIniciais()
-  pontosSeguros = pontosIniciais()
   descartes = []
   chaves = {}
 }
@@ -119,17 +107,6 @@ export async function rotasMapa(caminho: string, metodo: string, body: any, cabe
     if(q.type) lista = lista.filter(e => e.type == q.type)
     if(q.accepts) lista = lista.filter(e => e.acceptedItems.includes(q.accepts))
     lista.sort((a, b)=> (a.mailIn ? 1 : 0) - (b.mailIn ? 1 : 0) || a.distanceKm - b.distanceKm)
-    return paginar(lista, q)
-  }
-
-  if(metodo == 'GET' && limpo == '/safe-points'){
-    const q = lerQuery(caminho)
-    const invalido = validar(q)
-    if(invalido) return invalido
-    const lat = Number(q.lat)
-    const lng = Number(q.lng)
-    const lista = pontosSeguros.map(p => publico(p, lat, lng)).filter(p => p.distanceKm <= Number(q.radiusKm))
-    lista.sort((a, b)=> a.distanceKm - b.distanceKm)
     return paginar(lista, q)
   }
 

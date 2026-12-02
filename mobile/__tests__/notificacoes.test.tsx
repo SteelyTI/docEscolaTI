@@ -3,10 +3,10 @@ import * as Notifications from 'expo-notifications'
 import Notificacoes from '../app/notificacoes'
 import Inicio from '../app/(abas)/inicio'
 import { resetarMock } from '../src/mock'
-import { pegarAparelhos } from '../src/mockAvisos'
+import { pegarAparelhos, pegarAvisos } from '../src/mockAvisos'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
-import { rotaValida, abrirAviso, registrarAparelho, esquecerAparelho, ligarAvisos, semPushPorque } from '../src/notificacoes'
+import { rotaValida, rotaDoAviso, abrirAviso, registrarAparelho, esquecerAparelho, ligarAvisos, semPushPorque } from '../src/notificacoes'
 import { URL_API } from '../src/config'
 
 const mockPush = jest.fn()
@@ -48,9 +48,9 @@ beforeEach(()=>{
 })
 
 async function contar(){
-  const res = await fetch(URL_API + '/notifications/unread-count')
+  const res = await fetch(URL_API + '/notifications?limit=1')
   const dados = await res.json()
-  return dados.count
+  return dados.unreadCount
 }
 
 it('lista as notificacoes agrupadas e destaca as nao lidas', async ()=>{
@@ -77,12 +77,59 @@ it('tocar marca como lida e abre a proposta', async ()=>{
   await waitFor(async ()=> expect(await contar()).toBe(2))
 })
 
-it('abre o leilao e a conversa pelo destino da notificacao', async ()=>{
+it('abre o encontro e a conversa pela referencia da notificacao', async ()=>{
   await render(<Notificacoes/>)
-  await fireEvent.press(await screen.findByRole('button', {name: /Seu lance foi superado/}))
-  expect(mockPush).toHaveBeenCalledWith('/leilao/lv4')
+  await fireEvent.press(await screen.findByRole('button', {name: /Confirme o encontro/}))
+  expect(mockPush).toHaveBeenCalledWith('/encontro/mt1')
   await fireEvent.press(screen.getByRole('button', {name: /Nova mensagem/}))
   expect(mockPush).toHaveBeenCalledWith('/conversa/t1')
+})
+
+it('abre o pedido e o anuncio pela referencia da notificacao', async ()=>{
+  await render(<Notificacoes/>)
+  await fireEvent.press(await screen.findByRole('button', {name: /^Entrega confirmada/}))
+  expect(mockPush).toHaveBeenCalledWith('/pedidos/o2')
+  await fireEvent.press(screen.getByRole('button', {name: /^Anúncio publicado/}))
+  expect(mockPush).toHaveBeenCalledWith('/detalhes/a1')
+})
+
+it('notificacao sem referencia marca como lida e nao sai da tela', async ()=>{
+  pegarAvisos().find((n: any)=> n.id == 'n6').readAt = null
+  const espiao = jest.spyOn(globalThis, 'fetch')
+  await render(<Notificacoes/>)
+  await screen.findByText('Nova proposta recebida')
+  await fireEvent.press(screen.getByRole('tab', {name: 'Conta'}))
+  await fireEvent.press(await screen.findByRole('button', {name: /^Não lida\. Novo acesso à sua conta/}))
+  expect(screen.getByRole('button', {name: /^Novo acesso à sua conta/})).toBeTruthy()
+  expect(mockPush).not.toHaveBeenCalled()
+  await waitFor(()=> expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/notifications/n6/read') && c[1] && c[1].method == 'POST')).toBe(true))
+  await waitFor(()=> expect(pegarAvisos().find((n: any)=> n.id == 'n6').readAt).toBeTruthy())
+  espiao.mockRestore()
+})
+
+it('calcula a tela pelo referenceType e pelo referenceId do backend', ()=>{
+  expect(rotaDoAviso({referenceType: 'PROPOSAL', referenceId: 'p1'})).toBe('/propostas')
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: 'o1'})).toBe('/pedidos/o1')
+  expect(rotaDoAviso({referenceType: 'MEETUP', referenceId: 'mt1'})).toBe('/encontro/mt1')
+  expect(rotaDoAviso({referenceType: 'CHAT', referenceId: 't1'})).toBe('/conversa/t1')
+  expect(rotaDoAviso({referenceType: 'OFFER', referenceId: 'v1'})).toBe('/detalhes/v1')
+  expect(rotaDoAviso({referenceType: 'AUCTION', referenceId: 'lv4'})).toBeNull()
+  expect(rotaDoAviso({referenceType: null, referenceId: null})).toBeNull()
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: null})).toBeNull()
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: '../perfil'})).toBeNull()
+  expect(rotaDoAviso({route: '/conversa/t1'})).toBeNull()
+  expect(rotaDoAviso(null)).toBeNull()
+})
+
+it('o mock devolve os campos do NotificationOut e as categorias do backend', async ()=>{
+  const res = await fetch(URL_API + '/notifications?limit=50')
+  const dados = await res.json()
+  expect(Object.keys(dados.data[0]).sort()).toEqual(['body', 'category', 'createdAt', 'id', 'readAt', 'referenceId', 'referenceType', 'title', 'type'])
+  dados.data.forEach((n: any)=> expect(['NEGOCIACOES', 'ANUNCIOS', 'CONTA']).toContain(n.category))
+  const anuncios = await (await fetch(URL_API + '/notifications?category=ANUNCIOS')).json()
+  expect(anuncios.data.map((n: any)=> n.id)).toEqual(['n4', 'n7'])
+  const velha = await fetch(URL_API + '/notifications?category=ACCOUNT')
+  expect(velha.status).toBe(422)
 })
 
 it('marca todas como lidas', async ()=>{
@@ -96,11 +143,14 @@ it('marca todas como lidas', async ()=>{
 })
 
 it('filtra por conta', async ()=>{
+  const espiao = jest.spyOn(globalThis, 'fetch')
   await render(<Notificacoes/>)
   await screen.findByText('Nova proposta recebida')
   await fireEvent.press(screen.getByRole('tab', {name: 'Conta'}))
   expect(await screen.findByText('Novo acesso à sua conta')).toBeTruthy()
   expect(screen.queryByText('Nova proposta recebida')).toBeNull()
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('category=CONTA'))).toBe(true)
+  espiao.mockRestore()
 })
 
 it('mostra erro sem internet e tenta de novo', async ()=>{
@@ -113,21 +163,29 @@ it('mostra erro sem internet e tenta de novo', async ()=>{
   expect(await screen.findByText('Nova proposta recebida')).toBeTruthy()
 })
 
-it('pagina a lista com cursor e filtra nao lidas', async ()=>{
+it('pagina a lista com cursor e manda unreadCount fora do meta, como a NotificationPage', async ()=>{
   const res = await fetch(URL_API + '/notifications?limit=3')
   const dados = await res.json()
   expect(dados.data.length).toBe(3)
   expect(dados.meta.hasMore).toBe(true)
+  expect(Object.keys(dados.meta).sort()).toEqual(['hasMore', 'limit', 'nextCursor'])
+  expect(dados.unreadCount).toBe(3)
   const res2 = await fetch(URL_API + '/notifications?limit=3&cursor=' + dados.meta.nextCursor)
   const dados2 = await res2.json()
   expect(dados2.data[0].id).not.toBe(dados.data[0].id)
-  const res3 = await fetch(URL_API + '/notifications?unread=true')
-  expect((await res3.json()).data.length).toBe(3)
+  const velha = await fetch(URL_API + '/notifications/unread-count')
+  expect(velha.status).not.toBe(200)
+  const todas = await fetch(URL_API + '/notifications/read-all', {method: 'POST'})
+  expect(await todas.json()).toEqual({updated: 3})
 })
 
-it('sino do feed mostra quantas nao lidas tem', async ()=>{
+it('sino do feed mostra quantas nao lidas tem pelo unreadCount da lista', async ()=>{
+  const espiao = jest.spyOn(globalThis, 'fetch')
   await render(<Inicio/>)
   expect(await screen.findByRole('button', {name: 'Notificações, 3 não lidas'})).toBeTruthy()
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/notifications?limit=1'))).toBe(true)
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('unread-count'))).toBe(false)
+  espiao.mockRestore()
 })
 
 it('so aceita rotas internas conhecidas no push', ()=>{
@@ -212,5 +270,21 @@ describe('push no development build', ()=>{
     await waitFor(()=> expect(pegarAparelhos().map((a: any)=> a.token)).toContain('ExponentPushToken[novo456]'))
     desligar()
     expect(avisos.addPushTokenListener.mock.results[0].value.remove).toHaveBeenCalled()
+  })
+
+  it('o evento do token que o proprio pedido de token dispara nao vira loop', async ()=>{
+    let vezes = 0
+    avisos.getExpoPushTokenAsync.mockImplementation(async ()=>{
+      vezes++
+      const ouvinte = avisos.addPushTokenListener.mock.calls[0][0]
+      if(vezes < 50) ouvinte({type: 'ios', data: 'token-apns-fixo'})
+      throw new Error('No "projectId" found')
+    })
+    const aviso = jest.spyOn(console, 'warn').mockImplementation(()=>{})
+    const desligar = ligarAvisos()
+    await new Promise(r => setTimeout(r, 50))
+    expect(vezes).toBeLessThanOrEqual(2)
+    desligar()
+    aviso.mockRestore()
   })
 })

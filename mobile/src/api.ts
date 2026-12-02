@@ -34,7 +34,7 @@ async function pedirRefresh(){
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({refreshToken: refresh})
     })
-    if(res.status == 400 || res.status == 401 || res.status == 403) return 'invalido'
+    if(res.status == 400 || res.status == 401 || res.status == 403 || res.status == 404) return 'invalido'
     if(!res.ok) return 'erro'
     const dados = await lerResposta(res)
     await salvarTokens(dados.accessToken, dados.refreshToken)
@@ -60,6 +60,9 @@ export async function sessaoExpirou(){
 export const TEMPO_LIMITE = 15000
 
 async function buscarComLimite(caminho: string, opcoes: any, json: boolean){
+  if(typeof FormData != 'undefined' && opcoes.body instanceof FormData){
+    return await fetch(URL_API + caminho, {...opcoes, headers: {...await cabecalhos(json), ...opcoes.headers}})
+  }
   const controle = new AbortController()
   const relogio = setTimeout(()=> controle.abort(), TEMPO_LIMITE)
   try{

@@ -268,8 +268,10 @@ it('abre disputa no pedido em custodia e marca o pedido', async ()=>{
   await fireEvent.press(screen.getByRole('button', {name: 'Abrir disputa'}))
   await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/disputa/d143'), {timeout: 3000})
   const pedido = pegarPedido('o2')
-  expect(pedido.status).toBe('DISPUTED')
-  expect(pedido.disputeId).toBe('d143')
+  expect(pedido.status).toBe('IN_CUSTODY')
+  expect(pedido.disputeId).toBeUndefined()
+  const doPedido = await chamarMock('/disputes?orderId=o2', 'GET', null)
+  expect(doPedido.dados.data.map((x: any)=> x.id)).toEqual(['d143'])
   const d = await chamarMock('/disputes/d143', 'GET', null)
   expect(d.dados.number).toBe('0143')
   expect(d.dados.desiredSolution).toBe('TROCA')
@@ -295,6 +297,16 @@ it('nao abre disputa duplicada no mesmo pedido', async ()=>{
   expect(await screen.findByText('Este pedido já tem uma disputa aberta.')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', {name: 'Ver disputa'}))
   expect(mockPush).toHaveBeenCalledWith('/disputa/d142')
+})
+
+it('lista as disputas e filtra pelo pedido', async ()=>{
+  const todas = await chamarMock('/disputes', 'GET', null)
+  expect(todas.status).toBe(200)
+  expect(todas.dados.data).toEqual([expect.objectContaining({id: 'd142', number: '0142', orderId: 'o4', status: 'EM_MEDIACAO'})])
+  expect((await chamarMock('/disputes?orderId=o4', 'GET', null)).dados.data.length).toBe(1)
+  expect((await chamarMock('/disputes?orderId=o2', 'GET', null)).dados.data.length).toBe(0)
+  const garantia = await chamarMock('/orders/o4/warranty', 'GET', null)
+  expect(garantia.dados.disputeId).toBe('d142')
 })
 
 it('mostra o detalhe da disputa 0142', async ()=>{

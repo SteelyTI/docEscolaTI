@@ -173,7 +173,7 @@ export default function ConfirmarEntrega(){
           </View>
           <View style={{flex:1, gap:2}}>
             <Text style={styles.rotulo}>{pedido ? pedido.offerTitle : 'Pedido ' + id}</Text>
-            {pedido ? <Text style={styles.caption}>#{pedido.code} · <Text style={{color:cores.verde}}>R$ {reais(pedido.amountCents)}</Text></Text> : null}
+            {pedido ? <Text style={styles.caption}>#{pedido.number} · <Text style={{color:cores.verde}}>R$ {reais(pedido.amountCents)}</Text></Text> : null}
           </View>
           <View style={styles.selo}>
             <Ionicons name="lock-closed-outline" size={12} color={cores.verde}/>
@@ -279,7 +279,7 @@ export default function ConfirmarEntrega(){
           <Text style={styles.textobranco}>Abrir disputa</Text>
         </TouchableOpacity>
         {fechado ? (
-          <TouchableOpacity style={[styles.botao, {flex:1}]} onPress={()=> router.back()} accessibilityRole="button">
+          <TouchableOpacity style={[styles.botao, {flex:1}]} onPress={()=> router.dismissTo('/pedidos/' + id)} accessibilityRole="button">
             <Text style={styles.textobotao}>Voltar ao pedido</Text>
           </TouchableOpacity>
         ) : (

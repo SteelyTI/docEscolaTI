@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, TextInput, ScrollView, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais, paraCentavos } from '../../src/RascunhoContext'
@@ -23,6 +23,7 @@ export default function Proposta(){
   const [mensagem, setMensagem] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [enviando, setEnviando] = useState(false)
+  const travado = useRef(false)
   const [erro, setErro] = useState('')
   const [erroValor, setErroValor] = useState('')
   const [erroEnvio, setErroEnvio] = useState('')
@@ -60,14 +61,18 @@ export default function Proposta(){
       setErroValor('A proposta não pode passar do preço anunciado.')
       return
     }
+    if(travado.current) return
+    travado.current = true
     setEnviando(true)
     try{
-      const res = await chamar('/offers/' + anuncio.id + '/proposals', {method: 'POST', body: JSON.stringify({amountCents: centavos, delivery: 'PONTO_SEGURO', message: mensagem.trim()})})
+      const corpo: any = {amountCents: centavos, deliveryMode: 'PONTO_SEGURO'}
+      if(mensagem.trim()) corpo.message = mensagem.trim()
+      const res = await chamar('/offers/' + anuncio.id + '/proposals', {method: 'POST', body: JSON.stringify(corpo)})
       const dados = await lerResposta(res)
       if(res.ok){
-        router.replace('/conversa/' + dados.threadId)
+        router.replace('/conversa/nova?anuncio=' + dados.offerId)
         return
-      }else if(dados.code == 'PROPOSAL_ABOVE_PRICE' || dados.code == 'VALIDATION_ERROR'){
+      }else if(dados.code == 'PROPOSAL_BELOW_MINIMUM' || dados.code == 'VALIDATION_ERROR'){
         setErroValor(dados.detail)
       }else{
         setErroEnvio(dados.detail || 'Não deu para enviar a proposta.')
@@ -75,6 +80,7 @@ export default function Proposta(){
     }catch(e){
       setErroEnvio('Sem conexão. A proposta não foi enviada.')
     }
+    travado.current = false
     setEnviando(false)
   }
 

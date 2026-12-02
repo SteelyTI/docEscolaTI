@@ -4,13 +4,15 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { reais } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
+import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
 const STATUS: any = {
   PENDENTE: 'Esperando resposta',
   ACEITA: 'Aceita',
   RECUSADA: 'Recusada',
-  CONTRAPROPOSTA: 'Contraproposta enviada',
+  CANCELADA: 'Cancelada',
+  EXPIRADA: 'Expirada',
 }
 
 function hora(data: string){
@@ -20,6 +22,8 @@ function hora(data: string){
 
 export default function Conversa(){
   const router = useRouter()
+  const sessao = useSessao()
+  const eu = sessao && sessao.usuario ? sessao.usuario.id : ''
   const params = useLocalSearchParams()
   const id = Array.isArray(params.id) ? params.id[0] : params.id
   const anuncio = Array.isArray(params.anuncio) ? params.anuncio[0] : params.anuncio
@@ -33,25 +37,52 @@ export default function Conversa(){
   const [aviso, setAviso] = useState('')
   const [respondendo, setRespondendo] = useState(false)
   const [pedidoAceito, setPedidoAceito] = useState<any>(null)
+  const [erroMensagens, setErroMensagens] = useState(false)
   const lista = useRef<any>(null)
   const pedido = useRef(0)
   const busca = useRef(0)
-  const idConversa = useRef('')
+  const versao = useRef(0)
+  const conversaAtual = useRef<any>(null)
+  const euAtual = useRef(eu)
+  euAtual.current = eu
 
   async function buscarMensagens(tid: string){
     const meu = ++pedido.current
     const res = await chamar('/chats/' + tid + '/messages')
     const dados = await lerResposta(res)
-    if(res.ok && meu == pedido.current) setMensagens(dados.data || [])
+    if(meu != pedido.current) return
+    if(res.ok){
+      setMensagens((dados.data || []).slice().reverse())
+      setErroMensagens(false)
+    }else{
+      setErroMensagens(true)
+    }
   }
 
-  async function buscarPedido(tid: string){
+  async function recarregar(tid: string){
+    const minha = ++versao.current
+    const res = await chamar('/chats/' + tid)
+    const dados = await lerResposta(res)
+    if(minha != versao.current) return
+    if(res.ok && conversaAtual.current && conversaAtual.current.id == dados.id){
+      setConversa(dados)
+      conversaAtual.current = dados
+    }
+  }
+
+  async function buscarPedido(c: any){
     const minha = ++busca.current
+    const meuId = euAtual.current
+    if(!meuId){
+      setPedidoAceito(null)
+      return
+    }
+    const comprador = c.buyerId == meuId
     try{
-      const res = await chamar('/orders?chatId=' + tid)
+      const res = await chamar('/orders?limit=100&role=' + (comprador ? 'COMPRADOR' : 'VENDEDOR'))
       const dados = await lerResposta(res)
       if(!res.ok || minha != busca.current) return
-      const p = (dados.data || []).find((x: any)=> x.proposal && x.proposal.status == 'ACEITA')
+      const p = (dados.data || []).find((x: any)=> x.offerId == c.offer.id && x.status == 'AWAITING_MEETUP' && x.buyerId == c.buyerId)
       setPedidoAceito(p || null)
     }catch(e){
       return
@@ -59,8 +90,12 @@ export default function Conversa(){
   }
 
   useFocusEffect(useCallback(()=>{
-    if(idConversa.current) buscarPedido(idConversa.current)
+    if(conversaAtual.current) buscarPedido(conversaAtual.current)
   }, []))
+
+  useEffect(()=>{
+    if(conversaAtual.current) buscarPedido(conversaAtual.current)
+  }, [eu])
 
   async function abrir(){
     setErro('')
@@ -85,10 +120,11 @@ export default function Conversa(){
       if(!res.ok){
         setErro(dados.detail || 'erro ao abrir a conversa')
       }else{
+        versao.current++
         setConversa(dados)
-        idConversa.current = dados.id
+        conversaAtual.current = dados
         await buscarMensagens(dados.id)
-        buscarPedido(dados.id)
+        buscarPedido(dados)
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -100,13 +136,16 @@ export default function Conversa(){
     abrir()
   },[id, anuncio])
 
-  useEffect(()=>{
-    if(!conversa) return
+  const idConversa = conversa ? conversa.id : null
+
+  useFocusEffect(useCallback(()=>{
+    if(!idConversa) return
     const t = setInterval(()=>{
-      buscarMensagens(conversa.id).catch(()=>{})
+      buscarMensagens(idConversa).catch(()=>{})
+      recarregar(idConversa).catch(()=>{})
     }, 5000)
     return ()=> clearInterval(t)
-  },[conversa])
+  },[idConversa]))
 
   async function enviar(){
     const t = texto.trim()
@@ -137,8 +176,8 @@ export default function Conversa(){
       const res = await chamar('/proposals/' + proposta.id + '/' + acao, {method: 'POST'})
       const dados = await lerResposta(res)
       if(!res.ok) setAviso(dados.detail || 'Não deu para responder a proposta.')
-      await buscarMensagens(conversa.id)
-      if(res.ok && acao == 'accept') buscarPedido(conversa.id)
+      await recarregar(conversa.id)
+      if(res.ok && acao == 'accept') buscarPedido(conversa)
     }catch(e){
       setAviso('Sem conexão. Tente de novo.')
     }
@@ -150,10 +189,10 @@ export default function Conversa(){
       <TouchableOpacity style={styles.botaoicone} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
         <Ionicons name="chevron-back" size={18} color={cores.branco}/>
       </TouchableOpacity>
-      {conversa ? (
+      {conversa && eu ? (
         <View style={{flex:1}}>
-          <Text style={styles.nome} numberOfLines={1}>{conversa.other.displayName}</Text>
-          <Text style={styles.caption}>Trust Score {conversa.other.trustScore}%</Text>
+          <Text style={styles.nome} numberOfLines={1}>{conversa.buyerId == eu ? 'Vendedor' : 'Comprador'}</Text>
+          <Text style={styles.caption}>{conversa.contactsReleased ? 'Contatos liberados pela reserva' : 'Contatos bloqueados até a reserva'}</Text>
         </View>
       ) : (
         <Text style={[styles.nome, {flex:1}]}>Conversa</Text>
@@ -161,7 +200,7 @@ export default function Conversa(){
     </View>
   )
 
-  if(carregando){
+  if(carregando || (!erro && !eu)){
     return (
       <View style={styles.container}>
         {topo}
@@ -184,7 +223,27 @@ export default function Conversa(){
     )
   }
 
-  const comprador = conversa.role == 'BUYER'
+  const comprador = conversa.buyerId == eu
+  const p = conversa.proposal
+  const minhaVez = !!p && p.status == 'PENDENTE' && p.awaiting == (comprador ? 'COMPRADOR' : 'VENDEDOR')
+  const cartaoProposta = p ? (
+    <View style={[styles.proposta, comprador ? {alignSelf:'flex-end'} : {alignSelf:'flex-start'}]}>
+      <Text style={styles.caption}>{comprador ? 'Proposta enviada' : 'Proposta recebida'}</Text>
+      <Text style={styles.valor}>R$ {reais(p.amountCents)}</Text>
+      {p.message ? <Text style={styles.texto}>{p.message}</Text> : null}
+      <Text style={[styles.caption, p.status == 'ACEITA' && {color:cores.verde}]}>{minhaVez ? 'Esperando sua resposta' : (STATUS[p.status] || p.status)}{p.counterRounds > 0 ? ' · contraproposta' : ''}</Text>
+      {minhaVez ? (
+        <View style={styles.linha}>
+          <TouchableOpacity style={[styles.botaopequeno, {flex:1, backgroundColor:cores.verde}]} onPress={()=> responder(p, 'accept')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Aceitar proposta">
+            <Text style={[styles.textopequeno, {color:cores.fundo}]}>Aceitar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.botaopequeno, {flex:1}]} onPress={()=> responder(p, 'reject')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Recusar proposta">
+            <Text style={styles.textopequeno}>Recusar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
+  ) : undefined
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS == 'ios' ? 'padding' : undefined}>
@@ -198,7 +257,7 @@ export default function Conversa(){
           <Text style={styles.tituloanuncio} numberOfLines={1}>{conversa.offer.title}</Text>
           <Text style={styles.preco}>R$ {reais(conversa.offer.priceCents)}</Text>
         </View>
-        {comprador ? (
+        {comprador && !conversa.readOnly ? (
           <TouchableOpacity style={styles.botaopequeno} onPress={()=> router.push('/proposta/' + conversa.offer.id)} accessibilityRole="button" accessibilityLabel="Fazer proposta">
             <Text style={styles.textopequeno}>Proposta</Text>
           </TouchableOpacity>
@@ -211,9 +270,9 @@ export default function Conversa(){
       </View>
 
       {pedidoAceito ? (
-        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetupId ? '/encontro/' + pedidoAceito.meetupId : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetupId ? 'Ver encontro' : 'Agendar encontro'}>
+        <TouchableOpacity style={styles.agendar} onPress={()=> router.push(pedidoAceito.meetup ? '/encontro/' + pedidoAceito.meetup.id + '?pedido=' + pedidoAceito.id : '/encontro/agendar/' + pedidoAceito.id)} accessibilityRole="button" accessibilityLabel={pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}>
           <Ionicons name="calendar-outline" size={18} color={cores.fundo}/>
-          <Text style={styles.textobotao}>{pedidoAceito.meetupId ? 'Ver encontro' : 'Agendar encontro'}</Text>
+          <Text style={styles.textobotao}>{pedidoAceito.meetup ? 'Ver encontro' : 'Agendar encontro'}</Text>
         </TouchableOpacity>
       ) : null}
 
@@ -224,30 +283,10 @@ export default function Conversa(){
         keyExtractor={(item)=> item.id}
         contentContainerStyle={{padding:24, gap:10}}
         onContentSizeChange={()=> lista.current && lista.current.scrollToEnd({animated:false})}
-        ListEmptyComponent={<Text style={styles.textovazio}>Mande a primeira mensagem para {conversa.other.displayName}.</Text>}
+        ListEmptyComponent={erroMensagens ? <Text style={styles.aviso} accessibilityLiveRegion="polite">Não deu para carregar as mensagens.</Text> : p ? undefined : <Text style={styles.textovazio}>Mande a primeira mensagem para o {comprador ? 'vendedor' : 'comprador'}.</Text>}
+        ListFooterComponent={cartaoProposta}
         renderItem={({item})=>{
-          const minha = item.senderId != conversa.other.id
-          if(item.kind == 'PROPOSAL' && item.proposal){
-            const p = item.proposal
-            return (
-              <View style={[styles.proposta, minha ? {alignSelf:'flex-end'} : {alignSelf:'flex-start'}]}>
-                <Text style={styles.caption}>{minha ? 'Proposta enviada' : 'Proposta recebida'}</Text>
-                <Text style={styles.valor}>R$ {reais(p.amountCents)}</Text>
-                {item.content ? <Text style={styles.texto}>{item.content}</Text> : null}
-                <Text style={[styles.caption, p.status == 'ACEITA' && {color:cores.verde}]}>{STATUS[p.status] || p.status}{p.counterCents ? ' · R$ ' + reais(p.counterCents) : ''}</Text>
-                {!comprador && !minha && p.status == 'PENDENTE' ? (
-                  <View style={styles.linha}>
-                    <TouchableOpacity style={[styles.botaopequeno, {flex:1, backgroundColor:cores.verde}]} onPress={()=> responder(p, 'accept')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Aceitar proposta">
-                      <Text style={[styles.textopequeno, {color:cores.fundo}]}>Aceitar</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.botaopequeno, {flex:1}]} onPress={()=> responder(p, 'reject')} disabled={respondendo} accessibilityRole="button" accessibilityLabel="Recusar proposta">
-                      <Text style={styles.textopequeno}>Recusar</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
-              </View>
-            )
-          }
+          const minha = item.senderId == eu
           return (
             <View style={[styles.balao, minha ? styles.minha : styles.dele]}>
               <Text style={[styles.texto, minha && {color:cores.fundo}]}>{item.content}</Text>
@@ -259,6 +298,11 @@ export default function Conversa(){
 
       {aviso ? <Text style={styles.aviso} accessibilityLiveRegion="polite">{aviso}</Text> : null}
 
+      {conversa.readOnly ? (
+        <View style={styles.rodape}>
+          <Text style={[styles.caption, {flex:1, textAlign:'center'}]}>Anúncio encerrado: a conversa é só para leitura.</Text>
+        </View>
+      ) : (
       <View style={styles.rodape}>
         <TextInput
           style={styles.input}
@@ -266,7 +310,7 @@ export default function Conversa(){
           onChangeText={setTexto}
           placeholder="Mensagem segura..."
           placeholderTextColor={cores.placeholder}
-          maxLength={1000}
+          maxLength={2000}
           multiline
           accessibilityLabel="Mensagem"
         />
@@ -274,6 +318,7 @@ export default function Conversa(){
           <Ionicons name="send" size={18} color={cores.fundo}/>
         </TouchableOpacity>
       </View>
+      )}
     </KeyboardAvoidingView>
   )
 }

@@ -7,6 +7,15 @@ let sincronizando = false
 let ligado = false
 let timer: any = null
 let filaRodando: any = Promise.resolve()
+let sessao = 0
+let falhasRede = 0
+
+export function encerrarSessao(){
+  sessao++
+  falhasRede = 0
+  if(timer) clearTimeout(timer)
+  timer = null
+}
 
 export const LIMITE_FILA = 72 * 60 * 60 * 1000
 export const ESPERA_MAXIMA = 5 * 60 * 1000
@@ -33,8 +42,10 @@ async function desistir(m: any, dados: any, agora: number){
 
 async function enviarItens(agora: number, forcar: boolean){
   const resultado: any = {enviados: 0, semRede: false, sessao: false}
+  const minha = sessao
   const fila: any[] = await listar('pending_mutations')
   for(const m of fila){
+    if(sessao != minha) return resultado
     if(!forcar && m.proxima_tentativa_em && m.proxima_tentativa_em > agora) continue
     if(m.lido_em && agora - m.lido_em > LIMITE_FILA){
       await desistir(m, {code: 'QUEUE_EXPIRED', detail: 'Ficou mais de 72 h sem internet. Confirme a entrega de novo com o comprador.'}, agora)
@@ -47,11 +58,13 @@ async function enviarItens(agora: number, forcar: boolean){
       resultado.semRede = true
       return resultado
     }
+    if(sessao != minha) return resultado
     if(res.status == 401){
       resultado.sessao = true
       return resultado
     }
     const dados = await lerResposta(res)
+    if(sessao != minha) return resultado
     if(res.ok){
       await salvarInfo('ok:' + m.caminho, JSON.stringify({...dados, replayed: res.headers.get('Idempotent-Replayed') == 'true'}))
       await salvarInfo('erro:' + m.caminho, '')
@@ -100,7 +113,13 @@ export function enviarFila(opcoes: any = {}){
   const rodar = filaRodando.then(async ()=>{
     const resultado = await enviarItens(agora, forcar)
     const proxima = await proximaTentativa(agora)
-    agendar(proxima.menor, agora)
+    if(resultado.semRede && proxima.pendentes > 0){
+      falhasRede++
+      agendar(agora + espera(falhasRede), agora)
+    }else{
+      falhasRede = 0
+      agendar(proxima.menor, agora)
+    }
     return {...resultado, pendentes: proxima.pendentes, proximaTentativaEm: proxima.menor}
   })
   filaRodando = rodar.catch(()=> null)
@@ -108,9 +127,11 @@ export function enviarFila(opcoes: any = {}){
 }
 
 export async function baixarMudancas(){
+  const minha = sessao
   const ultima = await lerInfo('ultimo_pull')
   const res = await chamar('/sync/pull?lastPulledAt=' + (ultima || 0))
   const dados = await lerResposta(res)
+  if(sessao != minha) return
   if(!res.ok) throw new Error(dados.detail || 'erro ao baixar os dados')
 
   const mudancas = dados.changes || {}
@@ -119,12 +140,14 @@ export async function baixarMudancas(){
     if(!m) continue
     const novos = [...(m.created || []), ...(m.updated || [])]
     for(const r of novos){
+      if(sessao != minha) return
       await mesclar(tabela, {...r, expira_em: r.expira_em || Date.now() + VALIDADE[tabela]})
     }
     for(const id of m.deleted || []){
       await apagar(tabela, id)
     }
   }
+  if(sessao != minha) return
   await salvarInfo('ultimo_pull', String(dados.timestamp || Date.now()))
 }
 
