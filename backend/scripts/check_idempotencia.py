@@ -98,6 +98,14 @@ async def main() -> None:
         check((await store.begin(scope3, h1)).outcome is Outcome.NEW,
               "requisição abandonada é reassumida")
 
+        # rota longa real (confirm-delivery / withdrawals) nao pode estourar scope (EDTS-374)
+        long_scope = f"{user}:/api/v1/orders/{uuid.uuid4()}/confirm-delivery:{uuid.uuid4()}"
+        check((await store.begin(long_scope, h1)).outcome is Outcome.NEW,
+              "rota longa real entra como NEW")
+        await store.complete(long_scope, stored)
+        check((await store.begin(long_scope, h1)).outcome is Outcome.REPLAY,
+              "rota longa real faz REPLAY sem truncamento")
+
         # usuário que existe de verdade fica ligado à chave (e some junto com a conta)
         real = await conn.fetchval("SELECT id FROM public.users LIMIT 1")
         if real is not None:
