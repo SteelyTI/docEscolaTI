@@ -4956,6 +4956,24 @@
         "title": "PaymentMethod",
         "type": "string"
       },
+      "PriceReferenceOut": {
+        "properties": {
+          "maxCents": {
+            "title": "Maxcents",
+            "type": "integer"
+          },
+          "minCents": {
+            "title": "Mincents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minCents",
+          "maxCents"
+        ],
+        "title": "PriceReferenceOut",
+        "type": "object"
+      },
       "Problem": {
         "description": "Corpo de erro RFC 9457, usado no contrato OpenAPI.",
         "properties": {
@@ -15188,6 +15206,134 @@
           }
         ],
         "summary": "Meus anúncios",
+        "tags": [
+          "anuncios-app"
+        ]
+      }
+    },
+    "/api/v1/offers/price-reference": {
+      "get": {
+        "description": "Menor e maior preço dos anúncios ativos da mesma categoria com o mesmo nome (ou, se faltar amostra, com alguma das palavras do nome). 404 `PRICE_REFERENCE_NOT_FOUND` sem amostra suficiente.",
+        "operationId": "price_reference_api_v1_offers_price_reference_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "minLength": 1,
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "minLength": 2,
+              "title": "Title",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReferenceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Faixa de preço sugerida",
         "tags": [
           "anuncios-app"
         ]
