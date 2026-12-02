@@ -19,6 +19,7 @@ from app.api import (
     offers,
     orders,
     proposals,
+    scanner,
     wallet,
 )
 from app.api.deps import Svc
@@ -32,7 +33,7 @@ router = APIRouter(responses=PROBLEM_RESPONSES)
 
 for module in (
     wallet, orders, proposals, chat, meetups, notifications,
-    disputes, devolucoes_disputas, arbitragem, complaints, anuncios, auth, offers, address, lgpd, esg, ong, auctions,
+    disputes, devolucoes_disputas, arbitragem, complaints, anuncios, auth, offers, address, lgpd, esg, ong, auctions, scanner,
 ):
     router.include_router(module.router)
 

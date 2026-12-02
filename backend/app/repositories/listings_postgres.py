@@ -698,6 +698,21 @@ class PostgresListingRepository:
             raise
         return self._with_urls([item])[0]
 
+    async def media_urls_for(self, user_id: str, media_ids: list[str]) -> list[str]:
+        user = _uuid_or_none(user_id)
+        parsed = [(mid, _uuid_or_none(mid)) for mid in media_ids]
+        valid_uuids = [u for _, u in parsed if u is not None]
+        if user is None or not valid_uuids:
+            return []
+        rows = await self.pool.fetch(
+            "SELECT id, storage_path FROM public.offer_media"
+            " WHERE id = ANY($1::uuid[]) AND uploaded_by = $2",
+            valid_uuids,
+            user,
+        )
+        by_id = {str(r["id"]): public_url(self.supabase_url, r["storage_path"]) for r in rows}
+        return [by_id[mid] for mid in media_ids if mid in by_id]
+
     async def favorites_of(self, user_id: str) -> list[Listing]:
         user = _uuid_or_none(user_id)
         if user is None:
