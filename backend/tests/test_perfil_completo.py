@@ -34,7 +34,7 @@ def test_meu_perfil_traz_reputacao_e_contagem_de_anuncios():
     body = r.json()
     assert body["displayName"] == "Lucas M." and body["bio"] == "Monto PCs."
     assert body["trustScore"] == 98 and body["verified"] is True
-    assert body["reputation"] == {"average": 4.9, "reviews": 41, "deals": 57}
+    assert body["reputation"] == {"average": 4.9, "reviews": 41, "deals": 57, "criteria": []}
     assert body["listings"] == {"active": 2, "paused": 0} and body["activeOffers"] == 2
     assert body["memberSince"].startswith("2025-08-10")
 

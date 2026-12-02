@@ -128,7 +128,9 @@ def create_app(
         services = app.state.services
         services.balances = PostgresBalances(pool, services.ctx)
         services.rewards = PostgresRewards(pool, services.ctx)
-        services.profiles = PostgresProfileDirectory(pool)
+        services.profiles = PostgresProfileDirectory(
+            pool, storage, supabase_url=settings.supabase_url
+        )
         services.deletions = PostgresDeletionRepository(pool)
         services.sales = PostgresSales(
             pool,
