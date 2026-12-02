@@ -209,3 +209,24 @@ def test_atividade_do_anuncio_aparece_nos_meus_anuncios_e_no_card(s, vitrine, mo
     card = next(o for o in s.get("/offers/feed", BUYER).json()["data"] if o["id"] == id_)
     assert card["inAuction"] is True
     assert s.get(f"/offers/{id_}", BUYER).json()["auctionId"] == "l9"
+
+
+# ---------- referência de preço ----------
+
+def test_referencia_de_preco_traz_menor_e_maior(s):
+    anunciar(s, "Placa de vídeo 8GB GDDR6", 165_000)
+    anunciar(s, "Placa de vídeo 8GB GDDR6 usada", 155_000)
+    anunciar(s, "Placa de vídeo 8GB GDDR6 seminova", 180_000)
+    anunciar(s, "Processador 8 núcleos AM4", 98_000, categoria="cpu")
+    r = s.get("/offers/price-reference?category=Placa de vídeo&title=Placa de vídeo 8GB", BUYER)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"minCents": 155_000, "maxCents": 180_000}
+
+
+def test_referencia_de_preco_sem_amostra_e_404_e_categoria_invalida_422(s):
+    anunciar(s, "Placa de vídeo 8GB GDDR6", 165_000)
+    r = s.get("/offers/price-reference?category=gpu&title=Placa de vídeo 8GB", BUYER)
+    assert r.status_code == 404 and r.json()["code"] == "PRICE_REFERENCE_NOT_FOUND"
+    r = s.get("/offers/price-reference?category=xyz&title=Placa", BUYER)
+    assert r.status_code == 422
+    assert s.get("/offers/price-reference?category=gpu", BUYER).status_code == 422

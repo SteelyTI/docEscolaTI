@@ -247,6 +247,45 @@ async def search(
     )
 
 
+class PriceReferenceOut(CamelModel):
+    min_cents: int
+    max_cents: int
+
+
+MIN_PRICE_SAMPLES = 2  # com menos anúncios parecidos não há "faixa" para mostrar
+
+
+@router.get(
+    "/offers/price-reference", response_model=PriceReferenceOut, summary="Faixa de preço sugerida",
+    description="Menor e maior preço dos anúncios ativos da mesma categoria com o mesmo nome "
+    "(ou, se faltar amostra, com alguma das palavras do nome). 404 "
+    "`PRICE_REFERENCE_NOT_FOUND` sem amostra suficiente.",
+)
+async def price_reference(
+    request: Request, user: User,
+    category: Annotated[str, Query(min_length=1, max_length=60)],
+    title: Annotated[str, Query(min_length=2, max_length=120)],
+):
+    slug = category_slug(category)
+    if slug not in CATEGORY_LABELS:
+        raise ProblemError(422, "VALIDATION_ERROR", "Categoria inválida.")
+    repo = _repository(request)
+    filters = {"categoria": slug, "limit": 200}
+    found = await repo.search(SearchFilters(q=title.strip(), **filters))
+    if len(found) < MIN_PRICE_SAMPLES:
+        by_id = {i.id: i for i in found}
+        for word in {w for w in title.split() if len(w) >= 3}:
+            for item in await repo.search(SearchFilters(q=word, **filters)):
+                by_id[item.id] = item
+        found = list(by_id.values())
+    prices = [i.preco_centavos for i in found if i.status == "ATIVA"]
+    if len(prices) < MIN_PRICE_SAMPLES:
+        raise ProblemError(
+            404, "PRICE_REFERENCE_NOT_FOUND", "Sem referência de preço para esse modelo."
+        )
+    return PriceReferenceOut(min_cents=min(prices), max_cents=max(prices))
+
+
 @router.get("/offers/me", response_model=Page[MyOfferOut], summary="Meus anúncios")
 async def my_offers(request: Request, user: User):
     repo = _repository(request)
