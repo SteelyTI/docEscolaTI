@@ -11,6 +11,7 @@ from app.api import (
     chat,
     complaints,
     disputes,
+    lgpd,
     meetups,
     notifications,
     offers,
@@ -29,7 +30,7 @@ router = APIRouter(responses=PROBLEM_RESPONSES)
 
 for module in (
     wallet, orders, proposals, chat, meetups, notifications,
-    disputes, arbitragem, complaints, anuncios, auth, offers, address,
+    disputes, arbitragem, complaints, anuncios, auth, offers, address, lgpd,
 ):
     router.include_router(module.router)
 

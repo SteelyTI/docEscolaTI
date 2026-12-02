@@ -21,6 +21,7 @@ from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
 from app.repositories.chat import PostgresChatRepository
 from app.repositories.complaints import PostgresComplaintRepository
+from app.repositories.deletions import PostgresDeletionRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
@@ -101,6 +102,7 @@ def create_app(
         services = app.state.services
         services.balances = PostgresBalances(pool, services.ctx)
         services.profiles = PostgresProfileDirectory(pool)
+        services.deletions = PostgresDeletionRepository(pool)
         services.sales = PostgresSales(
             pool,
             services.ctx,
