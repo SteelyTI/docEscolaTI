@@ -73,14 +73,13 @@ export async function salvarChavePublica(chave: string, kid: string){
   if(!chave || chave.length != 44) throw new Error('chave publica invalida')
   if(!kid || !/^[A-Za-z0-9_-]{1,64}$/.test(kid)) throw new Error('kid da chave publica invalido')
   const mapa: any = lerMapa(await SecureStore.getItemAsync(CHAVE_ED25519, opcoes))
-  if(mapa[kid] == chave) return
-  if(mapa[kid]){
+  if(mapa[kid] && mapa[kid] != chave){
     const e: any = new Error('A chave do QR ' + kid + ' já está guardada e não pode ser trocada.')
     e.code = 'QR_KEY_CONFLICT'
     throw e
   }
-  mapa[kid] = chave
-  await SecureStore.setItemAsync(CHAVE_ED25519, JSON.stringify(mapa), opcoes)
+  if(mapa[kid] == chave && Object.keys(mapa).length == 1) return
+  await SecureStore.setItemAsync(CHAVE_ED25519, JSON.stringify({[kid]: chave}), opcoes)
 }
 
 export async function lerChavePublica(kid: string = 'k1'){

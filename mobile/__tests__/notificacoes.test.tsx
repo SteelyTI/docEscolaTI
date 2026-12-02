@@ -205,6 +205,29 @@ it('toque no push abre a rota ou cai na central', ()=>{
   expect(mockRouterPush).toHaveBeenLastCalledWith('/notificacoes')
 })
 
+it('push com notificationId fora do formato nao chama a API e id comprido nao vira rota', async ()=>{
+  const original = globalThis.fetch
+  const chamadas: string[] = []
+  globalThis.fetch = jest.fn(async (url: any)=>{
+    chamadas.push(String(url))
+    return new Response('{}', {status: 200})
+  }) as any
+  try{
+    for(const id of ['../../me/2fa/recovery-codes?', '%2e%2e%2fme', 'n1/../x', 'a'.repeat(65), 123, {}]){
+      abrirAviso({notification: {request: {content: {data: {notificationId: id, url: '/notificacoes'}}}}})
+    }
+    await new Promise(r => setTimeout(r, 0))
+    expect(chamadas).toEqual([])
+    abrirAviso({notification: {request: {content: {data: {notificationId: 'n1'}}}}})
+    await waitFor(()=> expect(chamadas).toEqual([URL_API + '/notifications/n1/read']))
+  }finally{
+    globalThis.fetch = original
+  }
+  expect(rotaValida('/conversa/' + 'a'.repeat(64))).toBe('/conversa/' + 'a'.repeat(64))
+  expect(rotaValida('/conversa/' + 'a'.repeat(65))).toBeNull()
+  expect(rotaDoAviso({referenceType: 'ORDER', referenceId: 'a'.repeat(65)})).toBeNull()
+})
+
 it('registra o token do aparelho e tira no logout', async ()=>{
   expect(await registrarAparelho()).toBe('ExponentPushToken[teste123]')
   expect(pegarAparelhos().length).toBe(1)

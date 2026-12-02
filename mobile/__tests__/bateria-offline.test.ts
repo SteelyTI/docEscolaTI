@@ -5,9 +5,9 @@ import * as cofre from '../src/secureStorage'
 import * as qr from '../src/qr'
 import { salvar, listar, buscar, contar, lerInfo, salvarInfo, zerarBanco, tirarVencidos, abrirBanco, migrar, versaoBanco, gravarLeitura, foiLido, VERSAO_BANCO } from '../src/banco'
 import { sincronizar, enviarFila, baixarMudancas, ligarSincronizacao, espera, ESPERA_MAXIMA, LIMITE_FILA } from '../src/sincronizar'
-import { limparAparelho } from '../src/limpeza'
-import { quandoExpirar } from '../src/api'
-import { salvarTokens, lerAccess, lerRefresh } from '../src/secureStorage'
+import { limparAparelho, conferirFila } from '../src/limpeza'
+import { quandoExpirar, sessaoExpirou } from '../src/api'
+import { salvarTokens, lerAccess, lerRefresh, salvarUsuario, lerUsuario } from '../src/secureStorage'
 
 const original = globalThis.fetch
 const HORA = 60 * 60 * 1000
@@ -508,6 +508,41 @@ describe('limpeza e seguranca dos dados', ()=>{
     expect(await lerInfo('ultimo_pull')).toBeNull()
     expect(await lerAccess()).toBeNull()
     expect(await lerRefresh()).toBeNull()
+  })
+
+  it('sessao expirada guarda a fila presa a conta e so devolve para a mesma conta', async ()=>{
+    await salvarUsuario({id: 'u1', displayName: 'Ana'})
+    await salvar('routes', {id: 'r1', expira_em: Date.now() + HORA})
+    await salvar('pending_mutations', mutacao('m1'))
+    await gravarLeitura({jti: 'qr-m2', pedido_id: 'm2', lido_em: Date.now(), exp: null}, mutacao('m2'))
+    quandoExpirar(null)
+    await sessaoExpirou()
+    expect(await contar('pending_mutations')).toBe(2)
+    expect(await foiLido('qr-m2')).toBe(true)
+    expect(await contar('routes')).toBe(0)
+    expect(await lerInfo('dono_fila')).toBe('u1')
+    expect(await lerAccess()).toBeNull()
+    expect(await lerUsuario()).toBeNull()
+    const falso = usarFetch(()=> json({}))
+    expect(await conferirFila('u1')).toEqual({guardadas: 2, apagadas: 0})
+    expect(await contar('pending_mutations')).toBe(2)
+    expect(await lerInfo('dono_fila')).toBeNull()
+    expect(falso).not.toHaveBeenCalled()
+
+    await salvarUsuario({id: 'u1', displayName: 'Ana'})
+    expect(await limparAparelho({guardarFila: true})).toEqual({descartadas: 0, guardadas: 2})
+    expect(await conferirFila('u2')).toEqual({guardadas: 0, apagadas: 2})
+    expect(await contar('pending_mutations')).toBe(0)
+    expect(await foiLido('qr-m2')).toBe(false)
+    expect(await lerInfo('dono_fila')).toBeNull()
+  })
+
+  it('sessao expirada sem saber de quem e a fila avisa quantas foram descartadas', async ()=>{
+    await cofre.apagarChaves()
+    await salvar('pending_mutations', mutacao('m1'))
+    expect(await limparAparelho({guardarFila: true})).toEqual({descartadas: 1, guardadas: 0})
+    expect(await contar('pending_mutations')).toBe(0)
+    expect(await conferirFila('u1')).toEqual({guardadas: 0, apagadas: 0})
   })
 
   it('depois de limpar o proximo pull comeca do zero', async ()=>{
