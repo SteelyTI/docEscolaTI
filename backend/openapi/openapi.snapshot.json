@@ -5642,6 +5642,148 @@
         "title": "SanctionType",
         "type": "string"
       },
+      "ScannerAnalyzeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "mediaIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Mediaids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mediaIds"
+        ],
+        "title": "ScannerAnalyzeIn",
+        "type": "object"
+      },
+      "ScannerAnalyzeOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ScannerCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "categoria": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoria"
+          },
+          "categoriaConfianca": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoriaconfianca"
+          },
+          "confidence": {
+            "default": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "decisionBand": {
+            "title": "Decisionband",
+            "type": "string"
+          },
+          "orientacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientacao"
+          },
+          "sugestao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScannerSuggestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "decisionBand"
+        ],
+        "title": "ScannerAnalyzeOut",
+        "type": "object"
+      },
+      "ScannerCandidateOut": {
+        "properties": {
+          "categoria": {
+            "title": "Categoria",
+            "type": "string"
+          },
+          "especificacoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Especificacoes",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "titulo",
+          "categoria",
+          "score"
+        ],
+        "title": "ScannerCandidateOut",
+        "type": "object"
+      },
+      "ScannerSuggestionOut": {
+        "properties": {
+          "categoria": {
+            "title": "Categoria",
+            "type": "string"
+          },
+          "especificacoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Especificacoes",
+            "type": "array"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "titulo",
+          "categoria"
+        ],
+        "title": "ScannerSuggestionOut",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "accessToken": {
@@ -18715,6 +18857,120 @@
         "summary": "Pontos de encontro seguros",
         "tags": [
           "entrega"
+        ]
+      }
+    },
+    "/api/v1/scanner/analyze": {
+      "post": {
+        "description": "Encaminha a foto para o microserviço DirectML/CUDA (`steely-scraper`) respeitando timeout de 3,5 s e Circuit Breaker (ADR-12), devolvendo `AUTO_L5`, `TOP3_HYPOTHESES`, `MANUAL_CURATION`, `LOW_QUALITY_RECAPTURE` ou `CIRCUIT_OPEN_FALLBACK`.",
+        "operationId": "analyze_media_api_v1_scanner_analyze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScannerAnalyzeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerAnalyzeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analisa fotos pré-enviadas com o Scanner IA",
+        "tags": [
+          "scanner"
         ]
       }
     },

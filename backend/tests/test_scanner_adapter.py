@@ -1,0 +1,177 @@
+"""Testes do adaptador `POST /api/v1/scanner/analyze` e Circuit Breaker (ADR-12)."""
+
+import io
+
+import httpx
+import pytest
+from PIL import Image
+
+from app.core.config import Settings
+from app.services.scanner import ScannerClient
+from tests.scenario import BUYER, SELLER, Scenario
+
+
+def _imagem() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (40, 120, 200)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def _upload_foto(s: Scenario, user: str = SELLER) -> str:
+    res = s.client.post(
+        "/api/v1/media",
+        headers=s.headers(user),
+        files={"file": ("gpu.webp", _imagem(), "image/webp")},
+    )
+    assert res.status_code == 201, res.text
+    return res.json()["mediaId"]
+
+
+@pytest.fixture
+def s() -> Scenario:
+    return Scenario()
+
+
+def test_scanner_sem_url_retorna_circuit_open_fallback(s: Scenario):
+    media_id = _upload_foto(s)
+    res = s.client.post(
+        "/api/v1/scanner/analyze",
+        headers=s.headers(SELLER),
+        json={"mediaIds": [media_id]},
+    )
+    assert res.status_code == 200
+    assert res.json()["decisionBand"] == "CIRCUIT_OPEN_FALLBACK"
+
+
+def test_scanner_recusa_media_de_outro_usuario_ou_inexistente(s: Scenario):
+    media_id = _upload_foto(s, user=SELLER)
+    res = s.client.post(
+        "/api/v1/scanner/analyze",
+        headers=s.headers(BUYER),
+        json={"mediaIds": [media_id, "nao-existe"]},
+    )
+    assert res.status_code == 422
+    assert res.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_scanner_traduz_auto_l5(s: Scenario):
+    media_id = _upload_foto(s)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/scan_url"
+        return httpx.Response(
+            200,
+            json={
+                "listing_draft": {
+                    "titulo": "NVIDIA GeForce RTX 3060 12GB",
+                    "categoria": "gpu",
+                    "specs": {"VRAM": "12 GB GDDR6", "Interface": "PCIe 4.0"},
+                },
+                "vision_scan": {
+                    "detections": [
+                        {"category": "gpu", "model_name": "RTX 3060 12GB", "confidence": 0.93}
+                    ]
+                },
+            },
+        )
+
+    s.app.state.scanner_client = ScannerClient(
+        Settings(scanner_api_url="http://scanner.local"),
+        transport=httpx.MockTransport(handler),
+    )
+    res = s.client.post(
+        "/api/v1/scanner/analyze",
+        headers=s.headers(SELLER),
+        json={"mediaIds": [media_id]},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["decisionBand"] == "AUTO_L5"
+    assert body["confidence"] == 0.93
+    assert body["sugestao"]["titulo"] == "NVIDIA GeForce RTX 3060 12GB"
+    assert body["sugestao"]["categoria"] == "Placa de vídeo"
+    assert "VRAM: 12 GB GDDR6" in body["sugestao"]["especificacoes"]
+
+
+def test_scanner_traduz_top3_e_manual_curation(s: Scenario):
+    media_id = _upload_foto(s)
+
+    def handler_top3(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "vision_scan": {
+                    "detections": [
+                        {
+                            "category": "cpu",
+                            "confidence": 0.64,
+                            "top_candidates": [
+                                {"category": "cpu", "model_name": "Ryzen 5 5600", "score": 0.64},
+                                {"category": "cpu", "model_name": "Ryzen 5 5600X", "score": 0.58},
+                                {"category": "cpu", "model_name": "Ryzen 5 5500", "score": 0.41},
+                            ],
+                        }
+                    ]
+                }
+            },
+        )
+
+    s.app.state.scanner_client = ScannerClient(
+        Settings(scanner_api_url="http://scanner.local"),
+        transport=httpx.MockTransport(handler_top3),
+    )
+    res = s.client.post(
+        "/api/v1/scanner/analyze",
+        headers=s.headers(SELLER),
+        json={"mediaIds": [media_id]},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["decisionBand"] == "TOP3_HYPOTHESES"
+    assert len(body["candidates"]) == 3
+    assert body["candidates"][0]["categoria"] == "Processador"
+
+    def handler_low(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"vision_scan": {"detections": [{"category": "ram", "confidence": 0.35}]}},
+        )
+
+    s.app.state.scanner_client = ScannerClient(
+        Settings(scanner_api_url="http://scanner.local"),
+        transport=httpx.MockTransport(handler_low),
+    )
+    res2 = s.client.post(
+        "/api/v1/scanner/analyze",
+        headers=s.headers(SELLER),
+        json={"mediaIds": [media_id]},
+    )
+    assert res2.status_code == 200
+    body2 = res2.json()
+    assert body2["decisionBand"] == "MANUAL_CURATION"
+    assert body2["categoria"] == "Memória RAM"
+
+
+def test_scanner_circuit_breaker_abre_apos_3_falhas(s: Scenario):
+    media_id = _upload_foto(s)
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(503, json={"detail": "GPU busy"})
+
+    s.app.state.scanner_client = ScannerClient(
+        Settings(scanner_api_url="http://scanner.local"),
+        transport=httpx.MockTransport(handler),
+    )
+    for _ in range(4):
+        res = s.client.post(
+            "/api/v1/scanner/analyze",
+            headers=s.headers(SELLER),
+            json={"mediaIds": [media_id]},
+        )
+        assert res.status_code == 200
+        assert res.json()["decisionBand"] == "CIRCUIT_OPEN_FALLBACK"
+
+    assert calls == 3

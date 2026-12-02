@@ -88,6 +88,14 @@ class Settings(BaseSettings):
     # Anúncios fictícios para testar localmente (ignorado fora de `local`)
     demo_seed: bool = False
 
+    # Scanner IA (ADR-01, ADR-12): URL do microserviço externo (steely-scraper) e Circuit Breaker
+    scanner_api_url: str = ""
+    scanner_api_token: str = Field(default="", repr=False)
+    scanner_timeout_seconds: float = Field(default=3.5, gt=0.1)
+    scanner_cb_failure_threshold: int = Field(default=3, ge=1)
+    scanner_cb_window_seconds: float = Field(default=60.0, gt=0)
+    scanner_cb_open_seconds: float = Field(default=60.0, gt=0)
+
     @model_validator(mode="after")
     def _jwks_from_project(self) -> "Settings":
         # Com o login real, os tokens são assinados pelas chaves do projeto (JWKS), que têm

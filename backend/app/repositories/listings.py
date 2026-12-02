@@ -201,6 +201,9 @@ class ListingRepository(Protocol):
     async def stage_media(self, user_id: str, upload: PhotoUpload) -> AnuncioPhotoItem:
         """Guarda a foto antes de o anúncio existir; `publish` a liga ao anúncio."""
 
+    async def media_urls_for(self, user_id: str, media_ids: list[str]) -> list[str]:
+        """Devolve URLs públicas das fotos pré-enviadas pertencentes ao usuário."""
+
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -423,3 +426,11 @@ class InMemoryListingRepository:
             raise ProblemError(422, "VALIDATION_ERROR", "Muitas fotos enviadas sem anúncio.")
         self._pending[upload.item.id] = (user_id, upload.item)
         return upload.item
+
+    async def media_urls_for(self, user_id: str, media_ids: list[str]) -> list[str]:
+        urls: list[str] = []
+        for media_id in media_ids:
+            entry = self._pending.get(media_id)
+            if entry is not None and entry[0] == user_id:
+                urls.append(entry[1].url or entry[1].storage_path)
+        return urls
