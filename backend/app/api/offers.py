@@ -111,6 +111,7 @@ class OfferCardOut(CamelModel):
     boosted_until: datetime | None = None
     in_auction: bool = False
     seller_id: str
+    cover_url: str | None = None
 
 
 class MyOfferOut(OfferCardOut):
@@ -148,6 +149,8 @@ def _repository(request: Request) -> ListingRepository:
 
 def card(item: Listing, activity: OfferActivity | None = None) -> OfferCardOut:
     boosted = item.boost_active_until
+    cover = next((p for p in item.fotos if p.is_cover), item.fotos[0] if item.fotos else None)
+    cover_url = (cover.url or cover.storage_path) if cover else None
     return OfferCardOut(
         id=item.id, title=item.titulo, price_cents=item.preco_centavos,
         category=CATEGORY_LABELS.get(item.categoria, item.categoria),
@@ -155,7 +158,7 @@ def card(item: Listing, activity: OfferActivity | None = None) -> OfferCardOut:
         status=item.status, neighborhood=item.bairro_aproximado,
         distance_km=None if item.distancia_km is None else round(item.distancia_km, 1),
         boosted_until=boosted, in_auction=bool(activity and activity.auction_id),
-        seller_id=item.seller_id,
+        seller_id=item.seller_id, cover_url=cover_url,
     )
 
 

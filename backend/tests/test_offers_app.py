@@ -46,7 +46,7 @@ def test_feed_no_formato_do_app(s, vitrine):
     primeiro = corpo["data"][0]
     assert set(primeiro) == {
         "id", "title", "priceCents", "category", "operationalState", "status", "neighborhood",
-        "distanceKm", "boostedUntil", "inAuction", "sellerId",
+        "distanceKm", "boostedUntil", "inAuction", "sellerId", "coverUrl",
     }
     assert {o["category"] for o in corpo["data"]} == {"Placa de vídeo", "Processador", "Placa-mãe"}
     assert primeiro["status"] == "ATIVA" and primeiro["inAuction"] is False

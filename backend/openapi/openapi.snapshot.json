@@ -3963,6 +3963,17 @@
             "title": "Chats",
             "type": "integer"
           },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",
@@ -4331,6 +4342,17 @@
             "title": "Category",
             "type": "string"
           },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
           "distanceKm": {
             "anyOf": [
               {
@@ -4424,6 +4446,17 @@
           "category": {
             "title": "Category",
             "type": "string"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
           },
           "createdAt": {
             "format": "date-time",
