@@ -90,8 +90,8 @@ class SellerOut(CamelModel):
     id: str
     display_name: str
     verified: bool = False
-    trust_score: int | None = Field(None, description="Ainda não vem do banco")
-    average: float | None = Field(None, description="Média das avaliações; ainda não vem do banco")
+    trust_score: int | None = Field(None, description="`users.trust_score`, de 0 a 100")
+    average: float | None = Field(None, description="Média das avaliações; vazio sem avaliações")
     reviews: int = 0
 
 
@@ -313,6 +313,8 @@ async def get_offer(offer_id: str, request: Request, user: User, services: Svc):
         seller=SellerOut(
             id=item.seller_id, display_name=seller.display_name if seller else FALLBACK_NAME,
             verified=seller.verified if seller else False,
+            trust_score=seller.trust_score if seller else None,
+            average=seller.average if seller else None, reviews=seller.reviews if seller else 0,
         ),
     )
 
