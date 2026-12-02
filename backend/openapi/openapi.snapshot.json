@@ -6590,9 +6590,31 @@
             "title": "Confidence",
             "type": "number"
           },
+          "debugReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debugreason"
+          },
           "decisionBand": {
             "title": "Decisionband",
             "type": "string"
+          },
+          "elapsedMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsedms"
           },
           "orientacao": {
             "anyOf": [
@@ -6614,6 +6636,17 @@
                 "type": "null"
               }
             ]
+          },
+          "upstreamStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstreamstatus"
           }
         },
         "required": [
@@ -22875,7 +22908,7 @@
     },
     "/api/v1/scanner/analyze": {
       "post": {
-        "description": "Encaminha a foto para o microserviço DirectML/CUDA (`steely-scraper`) respeitando timeout de 3,5 s e Circuit Breaker (ADR-12), devolvendo `AUTO_L5`, `TOP3_HYPOTHESES`, `MANUAL_CURATION`, `LOW_QUALITY_RECAPTURE` ou `CIRCUIT_OPEN_FALLBACK`.",
+        "description": "Encaminha a foto para o microserviço DirectML/CUDA (`steely-scraper`) respeitando timeout de até 10 s e Circuit Breaker (ADR-12), devolvendo `AUTO_L5`, `TOP3_HYPOTHESES`, `MANUAL_CURATION`, `LOW_QUALITY_RECAPTURE` ou `CIRCUIT_OPEN_FALLBACK`.",
         "operationId": "analyze_media_api_v1_scanner_analyze_post",
         "requestBody": {
           "content": {

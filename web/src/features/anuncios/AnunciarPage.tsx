@@ -84,6 +84,9 @@ type RespostaScannerApi = {
   sugestao?: { titulo: string; categoria: string; especificacoes?: string[] } | null
   candidates?: CandidatoScanner[]
   orientacao?: string | null
+  debugReason?: string | null
+  upstreamStatus?: number | null
+  elapsedMs?: number | null
 }
 
 type Spec = { chave: string; valor: string }
@@ -321,7 +324,38 @@ export default function AnunciarPage() {
         },
       )
       const ms = Math.round(performance.now() - t0)
-      console.info(`[Steely Scanner] Resposta (${ms} ms):`, res)
+      console.groupCollapsed(
+        `[Steely Scanner] ${res.decisionBand} | motivo=${res.debugReason ?? 'n/a'} | upstream=${res.upstreamStatus ?? 'n/a'} | total=${ms}ms (gpu=${res.elapsedMs ?? 'n/a'}ms)`,
+      )
+      console.info('Resumo:', {
+        decisionBand: res.decisionBand,
+        confidence: res.confidence,
+        debugReason: res.debugReason ?? null,
+        upstreamStatus: res.upstreamStatus ?? null,
+        backendElapsedMs: res.elapsedMs ?? null,
+        clientElapsedMs: ms,
+        mediaId: media.mediaId,
+        mediaUrl: media.url,
+      })
+      console.info('Payload completo:', res)
+      if (res.decisionBand === 'CIRCUIT_OPEN_FALLBACK') {
+        const motivoExplicado: Record<string, string> = {
+          missing_scanner_url: 'SCANNER_API_URL não configurada no backend (Render).',
+          circuit_breaker_open: 'Circuit breaker aberto após 3 falhas consecutivas (~60 s de pausa).',
+          auth_rejected_401: 'Scanner local recusou o token (HTTP 401): confira SCANNER_API_TOKEN no Render.',
+          auth_rejected_403: 'Scanner local recusou o token (HTTP 403): confira SCANNER_API_TOKEN no Render.',
+          invalid_upstream_json: 'Resposta inválida (não-JSON) do servidor de visão.',
+        }
+        const explicacao =
+          (res.debugReason && motivoExplicado[res.debugReason]) ||
+          (res.debugReason?.startsWith('timeout_after_')
+            ? `Timeout no backend (${res.debugReason}): GPU ou túnel demorou mais que o limite.`
+            : res.debugReason?.startsWith('network_error:')
+              ? `Erro de rede entre Render e túnel (${res.debugReason}).`
+              : `Motivo técnico: ${res.debugReason ?? 'não informado'}`)
+        console.warn('[Steely Scanner] Fallback ativado:', explicacao)
+      }
+      console.groupEnd()
       if (res.decisionBand === 'AUTO_L5' && res.sugestao) {
         aplicarSugestaoScanner(res.sugestao)
         setAvisoScanner(`Peça identificada (${Math.round(res.confidence * 100)}% de confiança). Detalhes preenchidos na próxima etapa!`)
@@ -332,6 +366,10 @@ export default function AnunciarPage() {
         setAvisoScanner(res.orientacao || 'A foto não ficou nítida para o Scanner. Tente outra foto ou preencha manualmente.')
       } else if (res.decisionBand === 'MANUAL_CURATION') {
         setAvisoScanner('Não identificamos o modelo exato. Continue para preencher os detalhes manualmente.')
+      } else if (res.debugReason?.startsWith('auth_rejected_')) {
+        setAvisoScanner('Scanner recusou autenticação (HTTP 401/403). Preencha os detalhes manualmente.')
+      } else if (res.debugReason?.startsWith('timeout_after_')) {
+        setAvisoScanner('Scanner demorou para responder (timeout no servidor). Preencha os detalhes manualmente.')
       } else {
         setAvisoScanner('O Scanner está indisponível agora. Você pode preencher os detalhes normalmente.')
       }

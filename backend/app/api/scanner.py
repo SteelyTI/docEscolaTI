@@ -36,6 +36,9 @@ class ScannerAnalyzeOut(CamelModel):
     categoria: str | None = None
     categoria_confianca: float | None = None
     orientacao: str | None = None
+    debug_reason: str | None = None
+    upstream_status: int | None = None
+    elapsed_ms: int | None = None
 
 
 def _client(request: Request) -> ScannerClient:
@@ -71,6 +74,9 @@ def _out(result: ScannerResult) -> ScannerAnalyzeOut:
         categoria=result.categoria,
         categoria_confianca=result.categoria_confianca,
         orientacao=result.orientacao,
+        debug_reason=result.debug_reason,
+        upstream_status=result.upstream_status,
+        elapsed_ms=result.elapsed_ms,
     )
 
 
@@ -79,7 +85,7 @@ def _out(result: ScannerResult) -> ScannerAnalyzeOut:
     response_model=ScannerAnalyzeOut,
     summary="Analisa fotos pré-enviadas com o Scanner IA",
     description="Encaminha a foto para o microserviço DirectML/CUDA (`steely-scraper`) respeitando "
-    "timeout de 3,5 s e Circuit Breaker (ADR-12), devolvendo `AUTO_L5`, `TOP3_HYPOTHESES`, "
+    "timeout de até 10 s e Circuit Breaker (ADR-12), devolvendo `AUTO_L5`, `TOP3_HYPOTHESES`, "
     "`MANUAL_CURATION`, `LOW_QUALITY_RECAPTURE` ou `CIRCUIT_OPEN_FALLBACK`.",
 )
 async def analyze_media(body: ScannerAnalyzeIn, request: Request, user: User) -> ScannerAnalyzeOut:

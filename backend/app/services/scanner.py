@@ -6,7 +6,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -59,6 +59,9 @@ class ScannerResult:
     categoria: str | None = None
     categoria_confianca: float | None = None
     orientacao: str | None = None
+    debug_reason: str | None = None
+    upstream_status: int | None = None
+    elapsed_ms: int | None = None
 
 
 class ScannerCircuitBreaker:
@@ -228,20 +231,42 @@ class ScannerClient:
         )
 
     async def analyze(self, image_urls: list[str]) -> ScannerResult:
-        if not self.base_url or not image_urls:
+        if not self.base_url:
             logger.info("Scanner IA sem URL configurada; retornando CIRCUIT_OPEN_FALLBACK.")
-            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason="missing_scanner_url",
+            )
+        if not image_urls:
+            logger.info("Scanner IA sem URLs de imagem; retornando CIRCUIT_OPEN_FALLBACK.")
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason="missing_image_urls",
+            )
         if self.breaker.is_open():
             logger.warning("Scanner IA com Circuit Breaker aberto; retornando CIRCUIT_OPEN_FALLBACK.")
-            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason="circuit_breaker_open",
+            )
 
         headers: dict[str, str] = {}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
+            headers["X-API-Key"] = self.token
+            headers["X-Steely-Auth"] = self.token
 
         payload = {"image_url": image_urls[0], "return_listing_draft": True}
         started = time.perf_counter()
-        logger.info("Scanner IA: enviando imagem para %s/api/v1/scan_url (timeout=%.1fs)", self.base_url, self.timeout_seconds)
+        logger.info(
+            "Scanner IA: enviando imagem para %s/api/v1/scan_url (timeout=%.1fs, token_configured=%s)",
+            self.base_url,
+            self.timeout_seconds,
+            bool(self.token),
+        )
         try:
             async with httpx.AsyncClient(
                 timeout=self.timeout_seconds, transport=self.transport
@@ -251,41 +276,86 @@ class ScannerClient:
                     json=payload,
                     headers=headers,
                 )
-        except httpx.HTTPError as exc:
-            elapsed_ms = (time.perf_counter() - started) * 1000
-            logger.warning("Scanner IA indisponível após %.0f ms (%s); usando fallback manual.", elapsed_ms, exc)
+        except httpx.TimeoutException as exc:
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            logger.warning("Scanner IA timeout após %d ms (%s); usando fallback manual.", elapsed_ms, exc)
             self.breaker.record_failure()
-            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason=f"timeout_after_{self.timeout_seconds:.1f}s",
+                elapsed_ms=elapsed_ms,
+            )
+        except httpx.HTTPError as exc:
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            logger.warning("Scanner IA indisponível após %d ms (%s); usando fallback manual.", elapsed_ms, exc)
+            self.breaker.record_failure()
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason=f"network_error:{type(exc).__name__}",
+                elapsed_ms=elapsed_ms,
+            )
 
-        elapsed_ms = (time.perf_counter() - started) * 1000
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
         if response.status_code in (401, 403):
             logger.warning(
-                "Scanner IA recusou autenticação (HTTP %s em %.0f ms): verifique SCANNER_API_TOKEN.",
+                "Scanner IA recusou autenticação (HTTP %s em %d ms, token_configured=%s): verifique SCANNER_API_TOKEN.",
                 response.status_code,
                 elapsed_ms,
+                bool(self.token),
             )
-            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason=f"auth_rejected_{response.status_code}",
+                upstream_status=response.status_code,
+                elapsed_ms=elapsed_ms,
+            )
 
         if response.status_code == 429 or response.status_code >= 500:
-            logger.warning("Scanner IA retornou HTTP %s em %.0f ms; usando fallback manual.", response.status_code, elapsed_ms)
+            logger.warning("Scanner IA retornou HTTP %s em %d ms; usando fallback manual.", response.status_code, elapsed_ms)
             self.breaker.record_failure()
-            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason=f"upstream_http_{response.status_code}",
+                upstream_status=response.status_code,
+                elapsed_ms=elapsed_ms,
+            )
 
         if response.status_code >= 400:
-            logger.warning("Scanner IA recusou payload (HTTP %s em %.0f ms).", response.status_code, elapsed_ms)
-            return ScannerResult(decision_band="MANUAL_CURATION", confidence=0.0)
+            logger.warning("Scanner IA recusou payload (HTTP %s em %d ms).", response.status_code, elapsed_ms)
+            return ScannerResult(
+                decision_band="MANUAL_CURATION",
+                confidence=0.0,
+                debug_reason=f"upstream_payload_rejected_{response.status_code}",
+                upstream_status=response.status_code,
+                elapsed_ms=elapsed_ms,
+            )
 
         self.breaker.record_success()
         try:
             data = response.json()
         except ValueError:
-            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+            return ScannerResult(
+                decision_band="CIRCUIT_OPEN_FALLBACK",
+                confidence=0.0,
+                debug_reason="invalid_upstream_json",
+                upstream_status=response.status_code,
+                elapsed_ms=elapsed_ms,
+            )
 
         result = _translate_payload(data if isinstance(data, dict) else {})
         logger.info(
-            "Scanner IA concluído em %.0f ms: band=%s confidence=%.2f",
+            "Scanner IA concluído em %d ms: band=%s confidence=%.2f",
             elapsed_ms,
             result.decision_band,
             result.confidence,
         )
-        return result
+        return replace(
+            result,
+            debug_reason="ok",
+            upstream_status=response.status_code,
+            elapsed_ms=elapsed_ms,
+        )
