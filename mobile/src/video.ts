@@ -72,12 +72,6 @@ export async function escolherVideo(): Promise<any>{
   return {video: video}
 }
 
-function nomeDoVideo(video: Video){
-  const tipo = (video.tipo || 'video/mp4').toLowerCase()
-  const extensao = tipo.includes('quicktime') ? 'mov' : tipo.includes('webm') ? 'webm' : 'mp4'
-  return 'evidencia-' + Date.now().toString(36) + '.' + extensao
-}
-
 const jaEnviados = new Map<string, any>()
 
 export function esquecerEnvios(){
@@ -92,7 +86,7 @@ export async function enviarVideo(video: Video){
   for(let tentativa = 1; tentativa <= TENTATIVAS_ENVIO; tentativa++){
     const form = new FormData()
     form.append('purpose', 'DISPUTE_EVIDENCE')
-    form.append('file', {uri: video.uri, name: nomeDoVideo(video), type: video.tipo || 'video/mp4'} as any)
+    form.append('file', new File(video.uri) as any)
     try{
       res = await chamar('/media', {method: 'POST', body: form}, false)
       break

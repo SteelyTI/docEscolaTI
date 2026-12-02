@@ -106,7 +106,7 @@ it('pede garantia valida no pedido entregue e vai para o protocolo', async ()=>{
   const midia = espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/media'))
   expect(midia.length).toBe(1)
   const partes = (midia[0][1] as any).body.getParts()
-  expect(partes).toEqual(expect.arrayContaining([expect.objectContaining({uri: 'file://defeito.mp4', type: 'video/mp4'})]))
+  expect(partes).toEqual(expect.arrayContaining([expect.objectContaining({uri: expect.stringContaining('defeito.mp4')})]))
   expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/warranty') || String(c[0]).endsWith('/o2/evidences'))).toBe(false)
   const pedido = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/returns'))
   const corpo = JSON.parse((pedido as any)[1].body)
