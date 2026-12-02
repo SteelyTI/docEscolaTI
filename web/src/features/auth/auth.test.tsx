@@ -131,7 +131,7 @@ describe('Criar conta e verificar e-mail (telas 02 e 03, STY001)', () => {
     await usuario.paste(DEMO.codigo)
     // Na suíte completa, a primeira carga do layout e do perfil pode passar de 5 s.
     expect(await screen.findByRole('heading', { name: 'Perfil' }, { timeout: 15_000 })).toBeInTheDocument()
-    expect(screen.getByText('Conta criada! Você ganhou moedas de boas-vindas.')).toBeInTheDocument()
+    expect(screen.getByText('Conta criada!')).toBeInTheDocument()
   })
 
   it('conta já confirmada pela API local vai direto para o login', { timeout: 30_000 }, async () => {

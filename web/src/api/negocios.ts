@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './http'
+import { comChave } from './idempotencia'
+import { queryKeys } from './queryKeys'
 import type {
-  Avaliacao, Carteira, Chat, Encontro, LocalSeguro, LoteMoeda, Lancamento, Mensagem, MetodoPagamento, Notificacao, Pagina, Pedido,
-  PreviaCheckout, Proposta, QrCode, Categoria,
+  Avaliacao, CancelamentoPedido, Carteira, Categoria, Chat, ConfirmacaoEntrega, Encontro, Entrega, LocalSeguro, LoteMoeda, Lancamento, Mensagem, MetodoDeposito,
+  Movimento, Notificacao, NovaCompra, NovaContraproposta, NovaProposta, NovoEncontro, Pagina, PaginaNotificacoes, Pedido, PreviaCheckout, Proposta, QrCode,
 } from './contratos'
 
 /**
@@ -12,7 +14,9 @@ import type {
  */
 
 const passa = <T>(): { parse: (d: unknown) => T } => ({ parse: (d) => d as T })
-const chaveNova = () => crypto.randomUUID()
+/** POST com Idempotency-Key que se repete enquanto o resultado for incerto (ADR-14). */
+const enviarUmaVez = <T>(rota: string, body?: unknown) =>
+  comChave(rota, body, (chave) => api<T>(rota, passa<T>(), { method: 'POST', body, idempotencyKey: chave }))
 
 const k = {
   carteira: ['negocios', 'carteira'] as const,
@@ -28,6 +32,19 @@ const k = {
   mensagens: (id: string) => ['negocios', 'mensagens', id] as const,
   seguros: ['negocios', 'seguros'] as const,
   notificacoes: ['negocios', 'notificacoes'] as const,
+}
+
+/** Lista por cursor (ADR-13): a página seguinte vem de meta.nextCursor. */
+function paginado<T, P extends Pagina<T> = Pagina<T>>(rota: string, parametros: Record<string, string>) {
+  return {
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) => {
+      const q = new URLSearchParams(parametros)
+      if (pageParam) q.set('cursor', pageParam)
+      return api<P>(`${rota}?${q}`, passa<P>())
+    },
+    getNextPageParam: (p: P) => (p.meta.hasMore ? (p.meta.nextCursor ?? undefined) : undefined),
+  }
 }
 
 // ---------------- Carteira ----------------
@@ -66,8 +83,8 @@ function useInvalidarCarteira() {
 export function useDepositar() {
   const invalidar = useInvalidarCarteira()
   return useMutation({
-    mutationFn: ({ amountCents, method }: { amountCents: number; method: MetodoPagamento }) =>
-      api('/wallet/deposits', passa(), { method: 'POST', body: { amountCents, method }, idempotencyKey: chaveNova() }),
+    mutationFn: ({ amountCents, method }: { amountCents: number; method: MetodoDeposito }) =>
+      enviarUmaVez<Movimento>('/wallet/deposits', { amountCents, method }),
     onSuccess: invalidar,
   })
 }
@@ -76,13 +93,14 @@ export function useSacar() {
   const invalidar = useInvalidarCarteira()
   return useMutation({
     mutationFn: ({ amountCents }: { amountCents: number }) =>
-      api('/wallet/withdrawals', passa(), { method: 'POST', body: { amountCents }, idempotencyKey: chaveNova() }),
+      enviarUmaVez<Movimento>('/wallet/withdrawals', { amountCents }),
     onSuccess: invalidar,
   })
 }
 
 // ---------------- Checkout e pedidos ----------------
 
+/** O resumo recebe `offerId` e, com proposta aceita, `proposalId` (camelCase). Se a proposta não vale mais, a API responde 409. */
 export function usePreviaCheckout(oferta: string, proposta?: string) {
   const q = new URLSearchParams({ offerId: oferta })
   if (proposta) q.set('proposalId', proposta)
@@ -96,14 +114,34 @@ export function usePreviaCheckout(oferta: string, proposta?: string) {
 export function useFinalizarCompra() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { offerId: string; paymentMethod: MetodoPagamento; expectedAmountCents: number; coinsDiscount: number; proposalId?: string }) =>
-      api<Pedido>('/checkout', passa<Pedido>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    mutationFn: (dados: NovaCompra) =>
+      enviarUmaVez<Pedido>('/checkout', dados),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.pedidos }),
   })
 }
 
+async function todosOsPedidos(role: 'COMPRADOR' | 'VENDEDOR') {
+  const pedidos: Pedido[] = []
+  for (let cursor: string | null | undefined = null; ; ) {
+    const q = new URLSearchParams({ role, limit: '50' })
+    if (cursor) q.set('cursor', cursor)
+    const pagina: Pagina<Pedido> = await api<Pagina<Pedido>>(`/orders?${q}`, passa<Pagina<Pedido>>())
+    pedidos.push(...pagina.data)
+    cursor = pagina.meta.nextCursor
+    if (!pagina.meta.hasMore || !cursor) return pedidos
+  }
+}
+
+/** Compras e vendas: a API lista um papel por vez (sem `role`, só as compras). */
 export function usePedidos() {
-  return useQuery({ queryKey: k.pedidos, queryFn: () => api<Pagina<Pedido>>('/orders', passa<Pagina<Pedido>>()) })
+  return useQuery({
+    queryKey: k.pedidos,
+    queryFn: async () => {
+      const [compras, vendas] = await Promise.all([todosOsPedidos('COMPRADOR'), todosOsPedidos('VENDEDOR')])
+      const unicos = new Map([...compras, ...vendas].map((p) => [p.id, p]))
+      return { data: [...unicos.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) }
+    },
+  })
 }
 
 export function usePedido(id: string, ativo = true) {
@@ -111,16 +149,20 @@ export function usePedido(id: string, ativo = true) {
 }
 
 /**
- * Cancelar (036) e avaliar (037). Contrato assumido a partir dos protótipos, de STY012 e da tabela
- * user_reputation_reviews: o backend ainda não publica estas rotas; confirme ao criá-las.
+ * Cancelar o pedido antes da entrega (036): comprador ou vendedor (CancelOrderIn). O anúncio reabre,
+ * por isso a busca também é atualizada.
+ * A avaliação (037) segue sem rota no contrato e só existe na demonstração.
  */
 export function useCancelarPedido(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { reason: string; message?: string }) =>
-      api<Pedido>(`/orders/${id}/cancel`, passa<Pedido>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    mutationFn: (dados: CancelamentoPedido) =>
+      enviarUmaVez<Pedido>(`/orders/${id}/cancel`, dados),
     // Sem devolver a promessa: o formulário some quando o pedido volta cancelado.
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['negocios'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['negocios'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.anuncios.todos })
+    },
   })
 }
 
@@ -132,7 +174,7 @@ export function useAvaliar(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (dados: { rating: number; tags: string[]; comment: string }) =>
-      api<Avaliacao>(`/orders/${id}/review`, passa<Avaliacao>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+      enviarUmaVez<Avaliacao>(`/orders/${id}/review`, dados),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['negocios', 'avaliacao', id] }),
   })
 }
@@ -140,7 +182,7 @@ export function useAvaliar(id: string) {
 export function useAgendarEncontro(pedidoId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { scheduledAt: string; safePointId?: string; customPlace?: { name: string; address: string }; acceptUnsafePlace?: boolean; notes?: string }) =>
+    mutationFn: (dados: NovoEncontro) =>
       api<Encontro>(`/orders/${pedidoId}/meetups`, passa<Encontro>(), { method: 'POST', body: dados }),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.pedido(pedidoId) }),
   })
@@ -174,8 +216,8 @@ export function useGerarQr(pedidoId: string) {
 export function useConfirmarEntrega(pedidoId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { qrPayload?: string; manualCode?: string }) =>
-      api(`/orders/${pedidoId}/delivery-confirmation`, passa(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+    mutationFn: (dados: ConfirmacaoEntrega) =>
+      enviarUmaVez<Entrega>(`/orders/${pedidoId}/delivery-confirmation`, dados),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.pedido(pedidoId) }),
   })
 }
@@ -192,9 +234,9 @@ export function useLocaisSeguros() {
 /** `recebidas` = propostas que chegaram ao seu anúncio (vendedor); `enviadas` = as que você fez (comprador). */
 export function usePropostas(papel: 'recebidas' | 'enviadas' = 'recebidas') {
   const role = papel === 'recebidas' ? 'VENDEDOR' : 'COMPRADOR'
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...k.propostas, papel],
-    queryFn: () => api<Pagina<Proposta>>(`/proposals?role=${role}`, passa<Pagina<Proposta>>()),
+    ...paginado<Proposta>('/proposals', { role, limit: '20' }),
   })
 }
 
@@ -205,13 +247,7 @@ export function useProposta(id: string) {
 export function useEnviarProposta(ofertaId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: {
-      amountCents: number
-      deliveryMode: 'PONTO_SEGURO' | 'LOCAL_COMBINADO'
-      safePointId?: string
-      tradeItem?: { description: string; estimatedValueCents: number }
-      message?: string
-    }) => api<Proposta>(`/offers/${ofertaId}/proposals`, passa<Proposta>(), { method: 'POST', body: dados }),
+    mutationFn: (dados: NovaProposta) => api<Proposta>(`/offers/${ofertaId}/proposals`, passa<Proposta>(), { method: 'POST', body: dados }),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.propostas }),
   })
 }
@@ -234,7 +270,7 @@ export function useRecusarProposta() {
 export function useContraproposta(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (dados: { amountCents: number; message?: string }) =>
+    mutationFn: (dados: NovaContraproposta) =>
       api<Proposta>(`/proposals/${id}/counter`, passa<Proposta>(), { method: 'POST', body: dados }),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.propostas }),
   })
@@ -243,7 +279,7 @@ export function useContraproposta(id: string) {
 // ---------------- Chat ----------------
 
 export function useConversas() {
-  return useQuery({ queryKey: k.chats, queryFn: () => api<Pagina<Chat>>('/chats?limit=50', passa<Pagina<Chat>>()) })
+  return useInfiniteQuery({ queryKey: k.chats, ...paginado<Chat>('/chats', { limit: '50' }) })
 }
 
 export function useConversa(id: string) {
@@ -251,9 +287,9 @@ export function useConversa(id: string) {
 }
 
 export function useMensagens(id: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: k.mensagens(id),
-    queryFn: () => api<Pagina<Mensagem>>(`/chats/${id}/messages?limit=100`, passa<Pagina<Mensagem>>()),
+    ...paginado<Mensagem>(`/chats/${id}/messages`, { limit: '50' }),
     refetchInterval: 15_000,
   })
 }
@@ -277,9 +313,9 @@ export function useEnviarMensagem(id: string) {
 // ---------------- Notificações ----------------
 
 export function useNotificacoes() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: k.notificacoes,
-    queryFn: () => api<Pagina<Notificacao>>('/notifications?limit=50', passa<Pagina<Notificacao>>()),
+    ...paginado<Notificacao, PaginaNotificacoes>('/notifications', { limit: '50' }),
     refetchInterval: 30_000,
   })
 }
@@ -287,7 +323,8 @@ export function useNotificacoes() {
 export function useMarcarLidas() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id?: string) => api(id ? `/notifications/${id}/read` : '/notifications/read-all', passa(), { method: 'POST' }),
+    mutationFn: (id?: string): Promise<Notificacao | { updated?: number }> =>
+      id ? api<Notificacao>(`/notifications/${id}/read`, passa<Notificacao>(), { method: 'POST' }) : api('/notifications/read-all', passa(), { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: k.notificacoes }),
   })
 }

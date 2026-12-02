@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Heart, MapPin, Zap } from 'lucide-react'
-import { useAlternarFavorito, type Anuncio } from '@/api/anuncios'
+import { useAlternarFavorito, useMeusFavoritos, type Anuncio } from '@/api/anuncios'
 import { useSessao } from '@/api/auth'
 import { mensagemDeErro } from '@/api/erros'
 import { boostAtivo, categoria, preco, rotuloCondicao } from '@/lib/anuncios'
@@ -56,7 +56,9 @@ export function BotaoFavorito({ anuncio, className }: { anuncio: Pick<Anuncio, '
   const { data: usuario } = useSessao()
   const navigate = useNavigate()
   const alternar = useAlternarFavorito()
-  const favoritado = alternar.data?.anuncio_id === anuncio.id ? alternar.data.is_favorited : undefined
+  // O anúncio não traz se é favorito: a lista de favoritos da pessoa diz.
+  const favoritos = useMeusFavoritos(Boolean(usuario))
+  const favoritado = alternar.data?.anuncio_id === anuncio.id ? alternar.data.is_favorited : favoritos.data?.some((f) => f.id === anuncio.id)
 
   return (
     <button
@@ -92,10 +94,10 @@ export function CartaoAnuncio({ anuncio, rodape }: { anuncio: Anuncio; rodape?: 
             <Zap aria-hidden="true" className="size-3" /> Impulsionado
           </span>
         )}
-        <BotaoFavorito anuncio={anuncio} className="absolute right-1 top-1" />
+        <BotaoFavorito anuncio={anuncio} className="absolute right-1 top-1 z-10" />
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3">
-        <h3 className="line-clamp-2 text-13 font-semibold">
+        <h3 className="line-clamp-2 text-13 font-semibold wrap-anywhere">
           <Link to={`/anuncios/${anuncio.id}`} className="after:absolute after:inset-0 hover:underline">
             {anuncio.titulo}
           </Link>

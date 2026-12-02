@@ -12,7 +12,7 @@ export function criarQueryClient() {
       queries: {
         staleTime: 30_000,
         refetchOnWindowFocus: false,
-        retry: (falhas, erro) => !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && falhas < 2,
+        retry: (falhas, erro) => !(erro instanceof ApiError && ((erro.status >= 400 && erro.status < 500) || erro.code === 'TIMEOUT')) && falhas < 2,
       },
       mutations: { retry: false },
     },

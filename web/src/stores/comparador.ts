@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
 
 /** Anúncios escolhidos para comparar (tela 013): de 2 a 4, como o backend aceita. Estado de interface (ADR-18). */
 export const MAX_COMPARAR = 4
@@ -9,7 +10,9 @@ type EstadoComparador = {
   limpar: () => void
 }
 
-export const useComparador = create<EstadoComparador>((set, get) => ({
+export const useComparador = create<EstadoComparador>()(
+  // Só nesta aba: a escolha sobrevive a recarregar a página.
+  persist((set, get) => ({
   ids: [],
   alternar: (id) => {
     const { ids } = get()
@@ -22,4 +25,5 @@ export const useComparador = create<EstadoComparador>((set, get) => ({
     return 'adicionado'
   },
   limpar: () => set({ ids: [] }),
-}))
+}), { name: 'steely-comparador', storage: createJSONStorage(() => sessionStorage) }),
+)

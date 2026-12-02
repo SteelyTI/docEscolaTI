@@ -71,7 +71,8 @@ export function Captcha({ aoObterToken, chave = 0 }: Props) {
           sitekey: SITE_KEY,
           theme: 'dark',
           language: 'pt-br',
-          size: 'flexible',
+          // O modo flexível exige 300 px; em telas estreitas usa o compacto para não vazar da caixa.
+          size: area.current.clientWidth < 300 ? 'compact' : 'flexible',
           callback: (token: string) => callback.current(token),
           'expired-callback': () => callback.current(null),
           'error-callback': () => {

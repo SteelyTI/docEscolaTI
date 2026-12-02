@@ -478,25 +478,18 @@ export const handlers = [
     await delay(LATENCIA)
     const atual = sessaoDoToken(request)
     if (!atual) return naoAutenticado()
-    const { password } = (await request.json()) as { password: string; confirmation: string }
     const u = atual.usuario
-    if (password !== u.password) {
-      return problema(422, CODIGOS_ERRO.senhaAtualIncorreta, 'A senha atual está incorreta.', {
-        errors: [{ field: 'password', message: 'A senha atual está incorreta.' }],
-      })
-    }
     // Saldo de moedas impede a exclusão (STY010-RN02 v2, ADR-07).
     if (u.coins > 0) {
       return problema(
         409,
-        CODIGOS_ERRO.exclusaoBloqueada,
-        `Você ainda tem ${u.coins} moedas. Use ou resgate o saldo antes de pedir a exclusão.`,
-        { pending: [{ kind: 'COINS', amount: u.coins }] },
+        'NON_ZERO_COIN_BALANCE_BLOCKS_DELETION',
+        'Ainda há saldo de moedas. Use ou doe o saldo antes de excluir a conta.',
       )
     }
     // Negociação ou reclamação em andamento também impede (STY010-RN01).
     if (temPedidoEmAndamento(u.id) || temDisputaAberta(u.id)) {
-      return problema(409, CODIGOS_ERRO.exclusaoBloqueada, 'Conclua os pedidos e as disputas em andamento antes de pedir a exclusão.')
+      return problema(409, 'ACTIVE_ORDER_OR_ESCROW_BLOCKS_DELETION', 'Há um pedido em andamento, em custódia ou em disputa. Conclua antes de excluir a conta.')
     }
     const effectiveAt = new Date(Date.now() + 30 * 86_400_000).toISOString()
     u.status = 'GRACE_PERIOD'
@@ -504,16 +497,7 @@ export const handlers = [
     u.sessions = []
     db.cookieRenovacao = null
     salvar()
-    // Mesmo formato do backend (LgpdSolicitacaoResponse em lgpd.py).
-    const hoje = new Date().toISOString()
-    return HttpResponse.json({
-      protocolo_lgpd: `LGPD-${hoje.slice(0, 10).replace(/-/g, '')}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-      user_id: u.id,
-      status: 'CARENCIA_30_DIAS',
-      carencia_dias: 30,
-      data_solicitacao: hoje,
-      data_expurgo_prevista: effectiveAt,
-      mensagem: 'Seus dados serão anonimizados em 30 dias, caso você não cancele o pedido.',
-    })
+    // Mesmo formato do backend (DeletionOut).
+    return HttpResponse.json({ id: crypto.randomUUID(), status: 'EM_CARENCIA', graceDays: 30, requestedAt: new Date().toISOString(), effectiveAt }, { status: 201 })
   }),
 ]

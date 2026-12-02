@@ -1,101 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './http'
+import { comChave } from './idempotencia'
+import type { components } from './schema'
 
 /**
- * Garantia, disputas, laudos, arbitragem e denúncias (EDTS-470). Contratos copiados dos
- * schemas do branch; corpos em camelCase. Todo POST daqui exige Idempotency-Key (ADR-14).
+ * Garantia, disputas, laudos, arbitragem e denúncias (EDTS-470). Tipos gerados do
+ * OpenAPI (schema.d.ts); corpos em camelCase. Todo POST daqui exige Idempotency-Key (ADR-14).
  * Moderação exige o papel `moderador` (MODERATOR_ROLE em app/api/deps.py) e aparece só para
  * quem tem esse papel em /me.
  */
 
 export const PAPEL_MODERADOR = 'moderador'
 
-export type MotivoDisputa = 'DEVOLUCAO' | 'RECLAMACAO'
-export type StatusDisputa = 'ABERTA' | 'EM_MEDIACAO' | 'EM_ANALISE_TECNICA' | 'AGUARDANDO_DUPLA_APROVACAO' | 'RESOLVIDA_COMPRADOR' | 'RESOLVIDA_VENDEDOR' | 'ENCERRADA'
-export type ResultadoArbitragem = 'REFUND_BUYER' | 'RELEASE_SELLER'
-export type MotivoDenuncia = 'ANUNCIO_FALSO' | 'GOLPE' | 'CONDUTA_INADEQUADA' | 'SPAM' | 'OUTRO'
-export type StatusDenuncia = 'ABERTA' | 'EM_ANALISE' | 'PROCEDENTE' | 'IMPROCEDENTE'
-export type TipoSancao = 'WARNING' | 'TEMP_SUSPENSION' | 'PERMANENT_BAN'
-
-export type Disputa = {
-  id: string
-  orderId: string
-  buyerId: string
-  sellerId: string
-  openedBy: string
-  reason: MotivoDisputa
-  description: string
-  status: StatusDisputa
-  escalationLevel: number
-  createdAt: string
-  responseDeadline: string
-  updatedAt: string | null
-  resolutionNotes: string | null
-  resolvedAt: string | null
-  escalationRequestDeadline: string | null
-}
-
-export type Laudo = {
-  id: string
-  disputeId: string
-  submittedBy: string
-  relato: string
-  videoUrl: string
-  serialNumberInformed: string
-  serialNumberMatches: boolean | null
-  photoUrls: string[]
-  createdAt: string
-}
-
-export type DecisaoArbitragem = {
-  id: string
-  disputeId: string
-  orderId: string
-  decisionType: 'REVELIA' | 'MODERADOR'
-  outcome: ResultadoArbitragem
-  amountCents: number
-  reason: string
-  rubricCriteria: Record<string, unknown>
-  requiresDualApproval: boolean
-  escalationLevel: number
-  moderator1Id: string | null
-  moderator2Id: string | null
-  finalized: boolean
-  decidedAt: string
-  finalizedAt: string | null
-}
-
-export type Denuncia = {
-  id: string
-  reporterId: string
-  reportedUserId: string
-  reason: MotivoDenuncia
-  description: string
-  createdAt: string
-  evidenceUrls: string[]
-  orderId: string | null
-  status: StatusDenuncia
-  moderatorId: string | null
-  resolutionNotes: string | null
-  resolvedAt: string | null
-}
-
-export type Sancao = {
-  id: string
-  userId: string
-  type: TipoSancao
-  reason: string
-  moderator1Id: string
-  appliedAt: string
-  complaintId: string | null
-  expiresAt: string | null
-  requiresDualApproval: boolean
-  moderator2Id: string | null
-  finalized: boolean
-}
+type E = components['schemas']
+export type MotivoDisputa = E['DisputeReason']
+export type StatusDisputa = E['DisputeStatus']
+export type ResultadoArbitragem = E['ArbitrationOutcome']
+export type MotivoDenuncia = E['ComplaintReason']
+export type StatusDenuncia = E['ComplaintStatus']
+export type TipoSancao = E['SanctionType']
+export type Disputa = E['DisputeOut']
+export type Laudo = E['TechnicalReportOut']
+export type DecisaoArbitragem = E['ArbitrationDecisionOut']
+export type Denuncia = E['ComplaintOut']
+export type Sancao = E['SanctionOut']
 
 const passa = <T>(): { parse: (d: unknown) => T } => ({ parse: (d) => d as T })
-const chaveNova = () => crypto.randomUUID()
+/** POST com Idempotency-Key que se repete enquanto o resultado for incerto (ADR-14). */
+const enviarUmaVez = <T>(rota: string, body?: unknown) =>
+  comChave(rota, body, (chave) => api<T>(rota, passa<T>(), { method: 'POST', body, idempotencyKey: chave }))
 const chaves = {
   disputas: ['garantia', 'disputas'] as const,
   disputa: (id: string) => ['garantia', 'disputa', id] as const,
@@ -118,11 +51,11 @@ function useAbrir(rota: '/garantia/solicitacoes' | '/disputas') {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ evidencias, ...dados }: { orderId: string; descricao: string; evidencias?: Evidencias }) => {
-      const disputa = await api<Disputa>(rota, passa<Disputa>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() })
+      const disputa = await enviarUmaVez<Disputa>(rota, dados)
       let erroLaudo: unknown = null
       if (evidencias) {
         try {
-          await api<Laudo>(`/disputas/${disputa.id}/laudos`, passa<Laudo>(), { method: 'POST', body: evidencias, idempotencyKey: chaveNova() })
+          await enviarUmaVez<Laudo>(`/disputas/${disputa.id}/laudos`, evidencias)
         } catch (erro) {
           erroLaudo = erro
         }
@@ -157,7 +90,7 @@ export function useEnviarLaudo(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (dados: Evidencias) =>
-      api<Laudo>(`/disputas/${id}/laudos`, passa<Laudo>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+      enviarUmaVez<Laudo>(`/disputas/${id}/laudos`, dados),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: chaves.laudos(id) }), qc.invalidateQueries({ queryKey: chaves.disputa(id) })]),
   })
 }
@@ -165,7 +98,7 @@ export function useEnviarLaudo(id: string) {
 export function useEscalonar(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<Disputa>(`/disputas/${id}/escalonar`, passa<Disputa>(), { method: 'POST', idempotencyKey: chaveNova() }),
+    mutationFn: () => enviarUmaVez<Disputa>(`/disputas/${id}/escalonar`),
     onSuccess: () => qc.invalidateQueries({ queryKey: chaves.disputa(id) }),
   })
 }
@@ -186,7 +119,7 @@ export function useDecidirArbitragem(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (dados: { outcome: ResultadoArbitragem; motivo: string; rubrica: Record<string, unknown> }) =>
-      api<DecisaoArbitragem>(`/arbitragem/disputas/${id}/decisoes`, passa<DecisaoArbitragem>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+      enviarUmaVez<DecisaoArbitragem>(`/arbitragem/disputas/${id}/decisoes`, dados),
     // Sem devolver a promessa: o caso sai da fila na recarga e o aviso do mutate se perderia.
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: chaves.decisao(id) })
@@ -201,7 +134,7 @@ export function useAbrirDenuncia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (dados: { reportedUserId: string; reason: MotivoDenuncia; description: string; evidenceUrls: string[]; orderId?: string }) =>
-      api<Denuncia>('/denuncias', passa<Denuncia>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() }),
+      enviarUmaVez<Denuncia>('/denuncias', dados),
     onSuccess: () => qc.invalidateQueries({ queryKey: chaves.denuncias }),
   })
 }
@@ -217,7 +150,7 @@ export function useFilaDenuncias(ativo = true) {
 export type PedidoSancao = { tipo: TipoSancao; motivo: string; diasSuspensao?: number }
 
 function sancionar(denunciaId: string, dados: PedidoSancao) {
-  return api<Sancao>(`/denuncias/${encodeURIComponent(denunciaId)}/sancao`, passa<Sancao>(), { method: 'POST', body: dados, idempotencyKey: chaveNova() })
+  return enviarUmaVez<Sancao>(`/denuncias/${encodeURIComponent(denunciaId)}/sancao`, dados)
 }
 
 /**
@@ -229,7 +162,7 @@ export function useJulgarDenuncia(id: string, aoJulgar: (r: { denuncia: Denuncia
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ procedente, motivo, sancao }: { procedente: boolean; motivo: string; sancao?: PedidoSancao }) => {
-      const denuncia = await api<Denuncia>(`/denuncias/${id}/decisao`, passa<Denuncia>(), { method: 'POST', body: { procedente, motivo }, idempotencyKey: chaveNova() })
+      const denuncia = await enviarUmaVez<Denuncia>(`/denuncias/${id}/decisao`, { procedente, motivo })
       let aplicada: Sancao | null = null
       let erroSancao: unknown = null
       if (procedente && sancao) {

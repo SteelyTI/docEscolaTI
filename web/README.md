@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-Abra <http://localhost:5173>. Sem `VITE_API_URL`, o site usa uma **API simulada** (MSW) com o mesmo contrato esperado do FastAPI. Contas de demonstração (dados inventados), senha `Steely@2026`, código `123456`:
+Abra <http://localhost:5173>. O site fala com o **FastAPI de verdade** (proxy para `http://127.0.0.1:8000`) e só mostra as telas que têm rota no contrato ([src/lib/recursos.ts](src/lib/recursos.ts)). Para a demonstração com **API simulada** (MSW), use `npm run dev:demo`. Contas de demonstração (dados inventados), senha `Steely@2026`, código `123456`:
 
 - `ana.pereira@exemplo.com` — com verificação em duas etapas e 340 moedas
 - `bruno.lima@exemplo.com` — sem verificação em duas etapas, sem saldo e com papel de moderador
@@ -43,7 +43,7 @@ npm run dev:hibrido
 
 Nesse modo, o **cadastro e o login são reais** (Supabase Auth, pela API): o backend precisa de `SUPABASE_PUBLISHABLE_KEY` e `CPF_HASH_PEPPER`, e as contas de demonstração não entram. Veja "Cadastro e login" em [backend/README.md](../backend/README.md). 2FA, login por código e reativação ainda não funcionam nesse modo.
 
-Nesse modo, `/api` vai para o FastAPI pelo proxy do Vite. As rotas que ele já tem (lista em [src/api/rotas-backend.json](src/api/rotas-backend.json)) são atendidas de verdade, e o resto (login, cadastro, perfil, segurança) continua simulado. Como o backend ainda guarda os anúncios só em memória, rode `npm run semear` depois de subir o FastAPI para criar anúncios de exemplo. O login simulado assina um JWT HS256 com o segredo de **teste** do backend, então o `GET /me` real aceita a sessão. O status do servidor aparece no rodapé e no aviso de demonstração.
+`/api` vai para o FastAPI pelo proxy do Vite, sem simulação: tela cuja rota não está em [src/api/rotas-backend.json](src/api/rotas-backend.json) aparece como \"Função indisponível\". Como o backend ainda guarda os anúncios só em memória, rode `npm run semear` depois de subir o FastAPI para criar anúncios de exemplo. O login simulado assina um JWT HS256 com o segredo de **teste** do backend, então o `GET /me` real aceita a sessão. O status do servidor aparece no rodapé e no aviso de demonstração.
 
 Quando o backend ganhar rotas novas, atualize os tipos e a lista:
 
@@ -57,8 +57,9 @@ O script lê `../backend/openapi/openapi.snapshot.json`, gera [src/api/schema.d.
 
 | Comando | O que faz |
 |---|---|
-| `npm run dev` | Servidor de desenvolvimento (API simulada) |
-| `npm run dev:hibrido` | Desenvolvimento com o FastAPI local nas rotas prontas |
+| `npm run dev` | Servidor de desenvolvimento com o FastAPI local |
+| `npm run dev:demo` | Demonstração com a API simulada |
+| `npm run dev:hibrido` | O mesmo que `npm run dev` |
 | `npm run build` | Build de produção (`dist/`) |
 | `npm run build:demo` | Build de produção com a API simulada |
 | `npm run typecheck` | Verificação de tipos |

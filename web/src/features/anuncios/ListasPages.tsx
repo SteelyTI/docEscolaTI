@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { Plus, Scale, X } from 'lucide-react'
 import { useComparacao, useFeed, useMeusFavoritos } from '@/api/anuncios'
@@ -151,6 +152,11 @@ export function CompararPage() {
 export function MeusAnunciosPage() {
   const { data: usuario } = useSessao()
   const feed = useFeed()
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed
+  // Seus anúncios podem estar em qualquer página do feed público: percorre todas.
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
   const todos = feed.data?.pages.flatMap((p) => p.items) ?? []
   const meus = todos.filter((a) => a.seller_id === usuario?.id)
 
@@ -171,7 +177,7 @@ export function MeusAnunciosPage() {
       <CaixaInfo>Por enquanto aparecem só os anúncios ativos. Os pausados voltam a aparecer aqui quando o servidor tiver a lista de anúncios de cada pessoa.</CaixaInfo>
       <GradeAnuncios
         anuncios={meus}
-        carregando={feed.isPending}
+        carregando={feed.isPending || (meus.length === 0 && Boolean(hasNextPage) && !isFetchNextPageError)}
         erro={feed.error}
         aoTentarDeNovo={() => feed.refetch()}
         vazio={

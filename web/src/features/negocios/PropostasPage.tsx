@@ -2,13 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Check, Handshake, X } from 'lucide-react'
 import {
-  useAceitarProposta, useContraproposta, useEnviarProposta, usePropostas, useRecusarProposta,
+  useAceitarProposta, useConversas, useContraproposta, useEnviarProposta, usePropostas, useRecusarProposta,
 } from '@/api/negocios'
 import { useSessao } from '@/api/auth'
 import { mensagemDeErro } from '@/api/erros'
 import type { Proposta, StatusProposta } from '@/api/contratos'
 import { centavosDe, preco } from '@/lib/anuncios'
-import { dataCurta } from '@/lib/formatar'
+import { dataHora } from '@/lib/formatar'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
@@ -109,7 +109,14 @@ function AcoesProposta({ p, papel }: { p: Proposta; papel: 'recebidas' | 'enviad
       </Button>
     )
   }
-  if (!minhaVez) return null
+  if (!minhaVez) {
+    if (p.status !== 'PENDENTE' || papel !== 'enviadas') return null
+    return (
+      <Button size="sm" variant="danger" className="self-start" loading={recusar.isPending} icon={<X aria-hidden="true" className="size-4" />} onClick={() => recusar.mutate(p.id, { onSuccess: () => avisar('Proposta cancelada.'), onError: (e) => avisar(mensagemDeErro(e), 'erro') })}>
+        Cancelar proposta
+      </Button>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -157,7 +164,10 @@ export default function PropostasPage() {
   const [papel, setPapel] = useState<'recebidas' | 'enviadas'>('recebidas')
   const propostas = usePropostas(papel)
   const { data: usuario } = useSessao()
-  const lista = propostas.data?.data ?? []
+  const lista = propostas.data?.pages.flatMap((p) => p.data) ?? []
+  // O vendedor só responde por conversas que o comprador abriu (a API não deixa abrir outra).
+  const conversas = useConversas()
+  const conversaCom = (p: Proposta) => conversas.data?.pages.flatMap((pg) => pg.data).find((c) => c.offer.id === p.offerId && c.buyerId === p.buyerId)
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -209,18 +219,34 @@ export default function PropostasPage() {
                 {p.message && <p className="text-13 text-muted">“{p.message}”</p>}
                 <p className="text-11 font-medium text-muted">
                   {p.status === 'PENDENTE'
-                    ? `Responde ${p.awaiting === 'VENDEDOR' ? 'o vendedor' : 'o comprador'} · até ${dataCurta(p.expiresAt)}`
-                    : `Atualizada em ${dataCurta(p.updatedAt)}`}
+                    ? `Responde ${p.awaiting === 'VENDEDOR' ? 'o vendedor' : 'o comprador'} · até ${dataHora(p.expiresAt)}`
+                    : `Atualizada em ${dataHora(p.updatedAt)}`}
                   {p.counterRounds > 0 ? ` · ${p.counterRounds} contraproposta(s)` : ''}
                 </p>
-                <AcoesProposta p={p} papel={papel} />
-                <Link to={`/chat?oferta=${p.offerId}`} className="text-13 font-semibold text-brand hover:underline">
-                  {usuario?.id === p.buyerId ? 'Conversar com o vendedor' : 'Conversar com o comprador'}
+                <Link to={`/anuncios/${p.offerId}`} className="touch-target flex items-center self-start text-13 font-semibold text-brand hover:underline">
+                  Ver anúncio
                 </Link>
+                <AcoesProposta p={p} papel={papel} />
+                {usuario?.id === p.buyerId ? (
+                  <Link to={`/chat?oferta=${p.offerId}`} className="touch-target flex items-center self-start text-13 font-semibold text-brand hover:underline">
+                    Conversar com o vendedor
+                  </Link>
+                ) : (
+                  conversaCom(p) && (
+                    <Link to={`/chat/${conversaCom(p)?.id}`} className="touch-target flex items-center self-start text-13 font-semibold text-brand hover:underline">
+                      Conversar com o comprador
+                    </Link>
+                  )
+                )}
               </Cartao>
             </li>
           ))}
         </ul>
+      )}
+      {propostas.hasNextPage && (
+        <Button variant="secondary" className="self-center" loading={propostas.isFetchingNextPage} onClick={() => propostas.fetchNextPage()}>
+          Carregar mais
+        </Button>
       )}
     </div>
   )

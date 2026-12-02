@@ -8,6 +8,7 @@ import { useConfirmarSegundoFator, useEntrar, useReativarConta, useReenviarCodig
 import { mensagemDeErro } from '@/api/erros'
 import { ApiError } from '@/api/http'
 import { dataCurta, mmss } from '@/lib/formatar'
+import { disponivel } from '@/lib/recursos'
 import { useContagem } from '@/lib/useContagem'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
@@ -107,7 +108,7 @@ export default function EntrarPage() {
 
   return (
     <>
-      <MetaPagina titulo="Entrar" descricao="Acesse sua conta Steely para comprar, vender e acompanhar seu impacto ESG." />
+      <MetaPagina titulo="Entrar" descricao="Acesse sua conta Steely para comprar e vender hardware." />
       <CabecalhoAuth titulo="Acesse sua conta">Conectando hardware com propósito.</CabecalhoAuth>
       <AvisoDemonstracao />
 
@@ -116,8 +117,7 @@ export default function EntrarPage() {
           <ErroFormulario>
             {bloqueado ? (
               <>
-                Acesso bloqueado temporariamente por excesso de tentativas. Tente de novo em <strong>{mmss(bloqueio)}</strong>. Avisamos o
-                titular da conta por e-mail.
+                Acesso bloqueado temporariamente por excesso de tentativas. Tente de novo em <strong>{mmss(bloqueio)}</strong>.
               </>
             ) : codigoErro === CODIGOS_ERRO.contaNaoVerificada && emailNaoVerificado ? (
               <div className="flex flex-col items-start gap-2">
@@ -140,10 +140,10 @@ export default function EntrarPage() {
               <div className="flex flex-col items-start gap-2">
                 <span>
                   Sua conta está em processo de exclusão
-                  {carenciaAte ? ` e será excluída em ${dataCurta(carenciaAte)}` : ''}. Você pode cancelar a exclusão e voltar a usar o
-                  Steely.
+                  {carenciaAte ? ` e será excluída em ${dataCurta(carenciaAte)}` : ''}.
+                  {disponivel('reativarConta') && ' Você pode cancelar a exclusão e voltar a usar o Steely.'}
                 </span>
-                <Button
+                {disponivel('reativarConta') && <Button
                   variant="secondary"
                   size="sm"
                   loading={reativar.isPending}
@@ -159,7 +159,7 @@ export default function EntrarPage() {
                   }}
                 >
                   Cancelar exclusão e entrar
-                </Button>
+                </Button>}
               </div>
             ) : (
               mensagemDeErro(erro)
@@ -194,9 +194,11 @@ export default function EntrarPage() {
         <Button type="submit" full loading={entrar.isPending} disabled={bloqueado || (pedirCaptcha && !captchaToken)}>
           Entrar na plataforma
         </Button>
-        <Link to="/entrar-com-codigo" className="touch-target flex items-center justify-center text-14 font-medium text-brand hover:underline">
-          Entrar com código temporário
-        </Link>
+        {disponivel('loginPorCodigo') && (
+          <Link to="/entrar-com-codigo" className="touch-target flex items-center justify-center text-14 font-medium text-brand hover:underline">
+            Entrar com código temporário
+          </Link>
+        )}
       </form>
 
       <div className="flex items-center gap-3 text-13 text-muted" aria-hidden="true">

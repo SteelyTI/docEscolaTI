@@ -84,10 +84,12 @@ export default function CheckoutPage() {
             <dt className="text-muted">{p.proposalId ? 'Valor da proposta aceita' : 'Preço do anúncio'}</dt>
             <dd className="font-semibold">{preco(p.amountCents)}</dd>
           </div>
-          <div className="flex justify-between">
-            <dt className="text-muted">Desconto com moedas</dt>
-            <dd className="font-semibold text-brand">− {preco(desconto)}</dd>
-          </div>
+          {desconto > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-muted">Desconto com moedas</dt>
+              <dd className="font-semibold text-brand">− {preco(desconto)}</dd>
+            </div>
+          )}
           <div className="flex justify-between border-t border-line pt-3 text-16">
             <dt className="font-semibold">Total</dt>
             <dd className="font-title text-20 font-bold text-brand">{preco(total)}</dd>
@@ -107,7 +109,7 @@ export default function CheckoutPage() {
               className={classeEntrada}
               aria-describedby="moedas-ajuda"
             />
-            <Button variant="secondary" disabled={maximo === 0} onClick={() => setMoedas(maximo)}>
+            <Button variant="secondary" className="shrink-0 whitespace-nowrap" disabled={maximo === 0} onClick={() => setMoedas(maximo)}>
               Usar máximo
             </Button>
           </div>

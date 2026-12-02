@@ -101,7 +101,7 @@ export function DenunciarDialog({ usuarioId, pedidoId, aberto, aoMudar }: { usua
   }
 
   return (
-    <Modal aberto={aberto} aoMudar={aoMudar} titulo="Denunciar" descricao="Sua identidade não é revelada à pessoa denunciada (STY049-RN03).">
+    <Modal aberto={aberto} aoMudar={aoMudar} titulo="Denunciar" descricao="Sua identidade não é revelada à pessoa denunciada.">
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <RotuloCampo htmlFor="motivo-denuncia" label="Motivo" required />

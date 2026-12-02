@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { HeartHandshake, LocateFixed, MapPin, Navigation, TriangleAlert } from 'lucide-react'
-import { useEcopontos, type Ecoponto } from '@/api/esg'
+import { useEcopontos } from '@/api/esg'
+import type { Ecoponto } from '@/api/contratos'
 import { mensagemDeErro } from '@/api/erros'
 import { cn } from '@/lib/cn'
+import { telaDisponivel } from '@/lib/recursos'
 import { umaCasa } from '@/lib/formatar'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
@@ -15,28 +17,14 @@ import { Carregando } from '@/components/ui/Spinner'
 
 type Posicao = { latitude: number; longitude: number }
 
-const MATERIAIS: Record<string, string> = {
-  PLACA_MAE: 'Placas-mãe',
-  GPU: 'Placas de vídeo',
-  FONTE: 'Fontes',
-  GABINETE: 'Gabinetes',
-  CABOS: 'Cabos',
-  HARDWARE_COMPLETO: 'Computadores completos',
-  PERIFERICOS: 'Periféricos',
-  MEMORIA_RAM: 'Memórias',
-  PROCESSADORES: 'Processadores',
-  SSD: 'SSDs',
-  TODOS_COMPONENTES: 'Todos os componentes',
-}
-const material = (m: string) => MATERIAIS[m] ?? m.replace(/_/g, ' ').toLowerCase()
-const ACEITA_TUDO = ['TODOS_COMPONENTES', 'HARDWARE_COMPLETO']
-
 /** Distância em linha reta (haversine), em km. */
 export function distanciaKm(a: Posicao, b: Posicao) {
   const rad = (g: number) => (g * Math.PI) / 180
   const h = Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2
   return 12742 * Math.asin(Math.sqrt(h))
 }
+
+const TIPOS: Record<string, string> = { ECOPONTO: 'Ecoponto', PARCEIRO: 'Parceiro', ONG: 'ONG' }
 
 const LARGURA = 360
 const ALTURA = 220
@@ -67,7 +55,7 @@ function Mapa({ pontos, numeros, selecionado, aoSelecionar, eu }: MapaProps) {
   const usuario = euNoQuadro && xy(euNoQuadro)
   return (
     <figure className="flex flex-col gap-2">
-      <svg viewBox={`0 0 ${LARGURA} ${ALTURA}`} role="group" aria-label={`Mapa esquemático dos ecopontos em ${selecionado.cidade}`} className="w-full rounded-md border border-line bg-surface">
+      <svg viewBox={`0 0 ${LARGURA} ${ALTURA}`} role="group" aria-label={`Mapa esquemático dos ecopontos em ${selecionado.city}`} className="w-full rounded-md border border-line bg-surface">
         <g aria-hidden="true" className="stroke-raised" strokeWidth={8}>
           <path d={`M0 78H${LARGURA}M0 156H${LARGURA}M110 0V${ALTURA}M252 0V${ALTURA}`} fill="none" />
         </g>
@@ -86,7 +74,7 @@ function Mapa({ pontos, numeros, selecionado, aoSelecionar, eu }: MapaProps) {
               key={p.id}
               role="button"
               tabIndex={0}
-              aria-label={`Ecoponto ${numeros.get(p.id)}: ${p.nome}`}
+              aria-label={`Ecoponto ${numeros.get(p.id)}: ${p.name}`}
               aria-pressed={ativo}
               onClick={() => aoSelecionar(p.id)}
               onKeyDown={(e) => {
@@ -104,12 +92,12 @@ function Mapa({ pontos, numeros, selecionado, aoSelecionar, eu }: MapaProps) {
           )
         })}
       </svg>
-      <figcaption className="text-11 font-medium text-muted">Mapa esquemático de {selecionado.cidade}: posições aproximadas, sem ruas reais.</figcaption>
+      <figcaption className="text-11 font-medium text-muted">Mapa esquemático de {selecionado.city}: posições aproximadas, sem ruas reais.</figcaption>
     </figure>
   )
 }
 
-/** Tela 049 · Mapa de ecopontos para descarte de lixo eletrônico (STY058, ADR-26). Público. */
+/** Tela 049 · Mapa de ecopontos para descarte de lixo eletrônico (STY058, ADR-26). A API só responde para quem entrou. */
 export default function EcopontosPage() {
   const [cidade, setCidade] = useState('')
   const [estado, setEstado] = useState('')
@@ -120,9 +108,9 @@ export default function EcopontosPage() {
   const ecopontos = useEcopontos(cidade, estado)
 
   const todos = ecopontos.data ?? []
-  const materiais = [...new Set(todos.flatMap((e) => e.tipo_coleta))].filter((m) => !ACEITA_TUDO.includes(m))
+  const materiais = [...new Set(todos.flatMap((e) => e.acceptedMaterials))].sort()
   const lista = todos
-    .filter((e) => !filtro || e.tipo_coleta.includes(filtro) || e.tipo_coleta.some((m) => ACEITA_TUDO.includes(m)))
+    .filter((e) => !filtro || e.acceptedMaterials.includes(filtro))
     .sort((a, b) => (eu ? distanciaKm(eu, a) - distanciaKm(eu, b) : 0))
   const numeros = new Map(lista.map((e, i) => [e.id, i + 1]))
   const selecionado = lista.find((e) => e.id === escolhido) ?? lista[0]
@@ -146,7 +134,7 @@ export default function EcopontosPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <MetaPagina titulo="Ecopontos" descricao="Locais homologados para descarte de lixo eletrônico." />
+      <MetaPagina titulo="Ecopontos" privada />
       <CabecalhoTela titulo="Ecopontos" voltar="/" rotuloVoltar="Voltar ao início" subtitulo="Descarte correto de placas, fontes e outras peças de computador." />
 
       <div className="grid gap-4 md:grid-cols-[1fr_7rem_auto] md:items-end">
@@ -167,7 +155,7 @@ export default function EcopontosPage() {
               onClick={() => setFiltro(m)}
               className="touch-target rounded-full border border-control bg-field px-4 text-13 font-semibold text-muted aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand"
             >
-              {m ? material(m) : 'Todos'}
+              {m || 'Todos'}
             </button>
           ))}
         </div>
@@ -184,11 +172,11 @@ export default function EcopontosPage() {
       {selecionado && (
         <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
           <div className="flex flex-col gap-3 lg:sticky lg:top-20">
-            <Mapa pontos={lista.filter((e) => e.cidade === selecionado.cidade)} numeros={numeros} selecionado={selecionado} aoSelecionar={setEscolhido} eu={eu} />
+            <Mapa pontos={lista.filter((e) => e.city === selecionado.city)} numeros={numeros} selecionado={selecionado} aoSelecionar={setEscolhido} eu={eu} />
             <Button asChild>
               <a href={`https://www.google.com/maps/dir/?api=1&destination=${selecionado.latitude},${selecionado.longitude}`} target="_blank" rel="noopener noreferrer">
                 <Navigation aria-hidden="true" className="size-4" />
-                Ver rota<span className="sr-only"> até {selecionado.nome} no Google Maps (abre em nova aba)</span>
+                Ver rota<span className="sr-only"> até {selecionado.name} no Google Maps (abre em nova aba)</span>
               </a>
             </Button>
           </div>
@@ -208,23 +196,23 @@ export default function EcopontosPage() {
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                       <h2 className="text-15 font-semibold">
                         <button type="button" aria-pressed={ativo} onClick={() => setEscolhido(e.id)} className="min-h-8 text-left hover:text-brand">
-                          {e.nome}
+                          {e.name}
                         </button>
                       </h2>
                       <p className="flex items-start gap-2 break-words text-13">
                         <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-icon" />
                         <span>
-                          {e.endereco_completo}, {e.cidade} · {e.estado}
+                          {e.address}, {e.city} · {e.state}
                           {eu && <strong className="text-brand"> · {umaCasa(distanciaKm(eu, e))} km</strong>}
                         </span>
                       </p>
                       <p className="break-words text-11 font-medium text-muted">
-                        {e.horario_funcionamento} · {e.contato}
+                        {[TIPOS[e.ecopontoType], e.responsibleEntity, e.openingHours, e.contactInfo, e.mailIn && 'Recebe por envio'].filter(Boolean).join(' · ')}
                       </p>
                       <ul aria-label="Materiais aceitos" className="flex flex-wrap gap-2">
-                        {e.tipo_coleta.map((t) => (
+                        {e.acceptedMaterials.map((t) => (
                           <li key={t}>
-                            <Etiqueta tom="esg">{material(t)}</Etiqueta>
+                            <Etiqueta tom="esg">{t}</Etiqueta>
                           </li>
                         ))}
                       </ul>
@@ -237,15 +225,22 @@ export default function EcopontosPage() {
         </div>
       )}
 
-      <CaixaInfo tom="esg" icon={<TriangleAlert className="size-4" />}>
-        Antes de levar, retire pilhas e baterias e apague seus dados dos discos.
-      </CaixaInfo>
-      <Button asChild variant="secondary" className="self-start">
+      {selecionado && selecionado.preparation.length > 0 && (
+        <CaixaInfo tom="esg" icon={<TriangleAlert className="size-4" />}>
+          <span className="text-fg">Antes de levar a {selecionado.name}:</span>
+          <ul className="mt-1 list-disc pl-5">
+            {selecionado.preparation.map((passo) => (
+              <li key={passo}>{passo}</li>
+            ))}
+          </ul>
+        </CaixaInfo>
+      )}
+      {telaDisponivel('/doar') && <Button asChild variant="secondary" className="self-start">
         <Link to="/doar">
           <HeartHandshake aria-hidden="true" className="size-4" />
           Doar a uma ONG
         </Link>
-      </Button>
+      </Button>}
     </div>
   )
 }

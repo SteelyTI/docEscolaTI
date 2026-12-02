@@ -6,6 +6,7 @@ import { useFeed } from '@/api/anuncios'
 import { useSessao } from '@/api/auth'
 import { CATEGORIAS } from '@/lib/anuncios'
 import { cn } from '@/lib/cn'
+import { disponivel, telaDisponivel } from '@/lib/recursos'
 import { GradeAnuncios } from '@/components/anuncios/CartaoAnuncio'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
@@ -22,7 +23,7 @@ function FeedAnuncios() {
         <h2 id="titulo-feed" className="font-title text-18 font-bold">
           Anúncios recentes
         </h2>
-        <Link to="/buscar" className="text-13 font-semibold text-brand hover:underline">
+        <Link to="/buscar" className="touch-target inline-flex items-center text-13 font-semibold text-brand hover:underline">
           Busca avançada
         </Link>
       </div>
@@ -69,18 +70,20 @@ function FeedAnuncios() {
   )
 }
 
+const chamada = () => `Compre e venda peças e componentes de TI reaproveitáveis${disponivel('scanner') ? ', com laudo por IA em cada anúncio' : ''}.`
+
 /** Página inicial: destaque, feed de anúncios (tela 001) e como funciona. */
 export function InicioPage() {
   const { data: usuario } = useSessao()
   return (
     <div className="flex flex-col gap-10">
-      <MetaPagina titulo="Início" descricao="Compre e venda peças e componentes de TI reaproveitáveis, com laudo por IA em cada anúncio." />
+      <MetaPagina titulo="Início" descricao={chamada()} />
       <section className="flex flex-col gap-4 rounded-lg border border-brand-line bg-brand-subtle p-6 md:p-10">
         <h1 className="max-w-2xl font-title text-24 font-bold">
           {usuario ? `Olá, ${usuario.displayName}!` : 'Conectando hardware com propósito.'}
         </h1>
         <p className="max-w-2xl text-15 text-muted">
-          Compre e venda peças e componentes de TI reaproveitáveis, com laudo por IA em cada anúncio.
+          {chamada()}
         </p>
         <div className="flex flex-wrap gap-3">
           {usuario ? (
@@ -88,9 +91,11 @@ export function InicioPage() {
               <Button asChild>
                 <Link to="/perfil">Ver meu perfil</Link>
               </Button>
-              <Button asChild variant="secondary">
-                <Link to="/seguranca">Segurança da conta</Link>
-              </Button>
+              {telaDisponivel('/seguranca') && (
+                <Button asChild variant="secondary">
+                  <Link to="/seguranca">Segurança da conta</Link>
+                </Button>
+              )}
             </>
           ) : (
             <>
@@ -107,11 +112,11 @@ export function InicioPage() {
 
       <FeedAnuncios />
 
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className={cn('grid gap-4', disponivel('scanner') ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
         {[
           { icone: Recycle, titulo: 'Reuso que dá segunda vida', texto: 'Menos lixo eletrônico, mais hardware útil.' },
-          { icone: ShieldCheck, titulo: 'Confiança em cada negociação', texto: 'Moderação, avaliações e pagamento protegido.' },
-          { icone: ScanSearch, titulo: 'Laudo técnico com IA', texto: 'Identificação de peças pela foto em segundos.' },
+          { icone: ShieldCheck, titulo: 'Confiança em cada negociação', texto: disponivel('avaliarPedido') ? 'Moderação, avaliações e pagamento protegido.' : 'Denúncias, disputas e pagamento protegido.' },
+          ...(disponivel('scanner') ? [{ icone: ScanSearch, titulo: 'Laudo técnico com IA', texto: 'Identificação de peças pela foto em segundos.' }] : []),
         ].map(({ icone: Icone, titulo, texto }) => (
           <li key={titulo}>
             <Cartao className="flex h-full flex-col gap-3 p-5">
@@ -130,9 +135,13 @@ export function InicioPage() {
         </h2>
         <ol className="grid gap-4 md:grid-cols-3">
           {[
-            { titulo: 'Anuncie com laudo por IA', texto: 'Fotografe a peça: o Scanner IA identifica o modelo e sugere os dados do anúncio.' },
+            disponivel('scanner')
+              ? { titulo: 'Anuncie com laudo por IA', texto: 'Fotografe a peça: o Scanner IA identifica o modelo e sugere os dados do anúncio.' }
+              : { titulo: 'Anuncie sua peça', texto: 'Envie as fotos e preencha os dados da peça.' },
             { titulo: 'Negocie com segurança', texto: 'Converse pelo chat e pague pelo Steely. O valor fica retido até a entrega.' },
-            { titulo: 'Entregue e avalie', texto: 'A entrega é confirmada por QR Code e cada negociação soma no seu impacto ESG.' },
+            disponivel('avaliarPedido') && disponivel('impactoEsg')
+              ? { titulo: 'Entregue e avalie', texto: 'A entrega é confirmada por QR Code e cada negociação soma no seu impacto ESG.' }
+              : { titulo: 'Entregue com confirmação', texto: 'A entrega é confirmada por QR Code ou código de 6 dígitos.' },
           ].map((passo, i) => (
             <li key={passo.titulo} className="flex items-start gap-4 rounded-md border border-line p-5">
               <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand font-title text-18 font-bold text-on-brand">
@@ -150,16 +159,16 @@ export function InicioPage() {
   )
 }
 
-/** Áreas da navegação que chegam em outras entregas (busca, anúncios, chat, carteira, ESG). */
-export function EmBrevePage({ titulo }: { titulo: string }) {
+/** Tela cuja rota não existe no contrato do servidor (src/lib/recursos.ts). */
+export function IndisponivelPage() {
   return (
     <div className="mx-auto flex max-w-xl flex-col items-start gap-4 py-10">
-      <MetaPagina titulo={titulo} privada />
+      <MetaPagina titulo="Função indisponível" privada />
       <IconeEmCaixa tom="esg" className="size-14 rounded-lg">
         <Construction className="size-6" />
       </IconeEmCaixa>
-      <h1 className="font-title text-24 font-bold">{titulo}</h1>
-      <p className="text-15 text-muted">Esta área chega em uma próxima entrega do Steely.</p>
+      <h1 className="font-title text-24 font-bold">Função indisponível</h1>
+      <p className="text-15 text-muted">O servidor do Steely ainda não oferece esta função.</p>
       <Button asChild variant="secondary">
         <Link to="/">Voltar ao início</Link>
       </Button>

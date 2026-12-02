@@ -15,7 +15,8 @@ export const useAvisos = create<EstadoAvisos>((set, get) => ({
   avisos: [],
   mostrar: (texto, tom = 'sucesso') => {
     const id = proximoId++
-    set({ avisos: [...get().avisos, { id, texto, tom }] })
+    // O mesmo aviso repetido substitui o anterior, em vez de empilhar.
+    set({ avisos: [...get().avisos.filter((a) => a.texto !== texto), { id, texto, tom }].slice(-3) })
     setTimeout(() => get().fechar(id), 6000)
   },
   fechar: (id) => set({ avisos: get().avisos.filter((a) => a.id !== id) }),

@@ -49,14 +49,16 @@ describe('Impacto ESG, ecopontos e doação (EDTS-447)', () => {
   })
 
   it('filtra os ecopontos por cidade e aponta a rota do ponto escolhido', async () => {
+    logarComo(ANA)
     const { usuario } = renderizarApp('/ecopontos')
-    expect(await screen.findByRole('heading', { name: 'Ecoponto Central Maringá - ReciclaTech' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ecoponto Central Maringá' })).toBeInTheDocument()
     await esperarSemViolacoes()
     await usuario.click(screen.getByRole('button', { name: /Ecoponto 2:/ }))
     expect(screen.getByRole('link', { name: /Ver rota\s*até Ponto Verde UniCesumar/ })).toHaveAttribute('href', expect.stringContaining('destination=-23.4419,-51.9167'))
+    expect(screen.getByText(/Recebe por envio/)).toBeInTheDocument()
     await usuario.type(screen.getByLabelText('Cidade'), 'Curitiba')
     expect(await screen.findByText('1 ponto encontrado')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Ecoponto Central Maringá - ReciclaTech' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Ecoponto Central Maringá' })).not.toBeInTheDocument()
   })
 
   it('calcula o início do período, a distância e a posição no mapa', () => {

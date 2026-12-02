@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { EyeOff } from 'lucide-react'
+import { telaDisponivel } from '@/lib/recursos'
 import { CaixaInfo } from '@/components/ui/Exibicao'
 import { TextoLegal } from './TextoLegal'
 
@@ -40,10 +41,15 @@ export default function PrivacidadePage() {
           titulo: 'Seus direitos (LGPD)',
           texto: (
             <p>
-              Você pode pedir acesso, correção ou exclusão dos seus dados em{' '}
-              <Link to="/seguranca" className="font-semibold text-brand underline underline-offset-2">
-                Configurações de segurança
-              </Link>
+              Você pode pedir acesso, correção ou exclusão dos seus dados
+              {telaDisponivel('/seguranca') && (
+                <>
+                  {' em '}
+                  <Link to="/seguranca" className="font-semibold text-brand underline underline-offset-2">
+                    Configurações de segurança
+                  </Link>
+                </>
+              )}
               . A exclusão tem 30 dias de carência para você mudar de ideia.
             </p>
           ),

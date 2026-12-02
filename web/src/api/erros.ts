@@ -7,7 +7,7 @@ const MENSAGENS: Record<string, string> = {
   [CODIGOS_ERRO.limiteTaxa]: 'Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.',
   [CODIGOS_ERRO.contaNaoVerificada]: 'Sua conta ainda não foi verificada. Confirme o código enviado ao seu e-mail.',
   [CODIGOS_ERRO.contaSuspensa]: 'Sua conta está suspensa. Fale com o suporte pela Central de Ajuda.',
-  [CODIGOS_ERRO.contaEmCarencia]: 'Sua conta está em processo de exclusão. Entre para reativá-la.',
+  [CODIGOS_ERRO.contaEmCarencia]: 'Sua conta está em processo de exclusão.',
   [CODIGOS_ERRO.emailOuCpfEmUso]: 'Já existe uma conta com este e-mail ou CPF.',
   [CODIGOS_ERRO.codigoInvalido]: 'Código incorreto. Confira e tente de novo.',
   [CODIGOS_ERRO.codigoExpirado]: 'Este código expirou. Peça um novo.',

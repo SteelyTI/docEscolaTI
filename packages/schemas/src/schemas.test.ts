@@ -107,8 +107,8 @@ describe('conta', () => {
     expect(editarPerfilSchema.safeParse({ displayName: 'Ana 44999998888', bio: '', region: 'Centro' }).success).toBe(false)
     expect(editarPerfilSchema.safeParse({ displayName: 'Ana P.', bio: '', region: 'Centro' }).success).toBe(true)
   })
-  it('exclusão exige ciência, EXCLUIR e senha (STY010-RN03)', () => {
-    expect(excluirContaSchema.safeParse({ acknowledge: true, confirmation: 'excluir', password: 'x' }).success).toBe(false)
-    expect(excluirContaSchema.safeParse({ acknowledge: true, confirmation: 'EXCLUIR', password: 'x' }).success).toBe(true)
+  it('exclusão exige ciência e EXCLUIR (STY010-RN03)', () => {
+    expect(excluirContaSchema.safeParse({ acknowledge: true, confirmation: 'excluir' }).success).toBe(false)
+    expect(excluirContaSchema.safeParse({ acknowledge: true, confirmation: 'EXCLUIR' }).success).toBe(true)
   })
 })

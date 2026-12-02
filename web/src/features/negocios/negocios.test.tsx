@@ -81,6 +81,7 @@ describe('Chat (EDTS-411)', () => {
     logarComo(ANA)
     const { usuario } = renderizarApp('/chat?oferta=an-ryzen5600')
     expect(await screen.findByRole('heading', { level: 1, name: 'Ryzen 5 5600 com cooler box' })).toBeInTheDocument()
+    expect(screen.getByText('Bruno L.')).toBeInTheDocument()
     expect(screen.getByText(/Telefone, e-mail e endereço ficam ocultos/)).toBeInTheDocument()
 
     await usuario.type(screen.getByLabelText('Escreva uma mensagem'), 'Oi, ainda está disponível?')

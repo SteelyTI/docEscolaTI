@@ -43,7 +43,7 @@ export default function RedefinirSenhaPage() {
     <>
       <MetaPagina titulo="Criar nova senha" />
       <CabecalhoAuth icone={<KeyRound className="size-6" />} titulo="Criar nova senha">
-        Depois da troca, encerramos todas as sessões abertas e avisamos você por e-mail.
+        Depois da troca, encerramos todas as sessões abertas.
       </CabecalhoAuth>
       <form
         noValidate

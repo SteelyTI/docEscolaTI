@@ -17,7 +17,7 @@ import { useSessao } from '@/api/auth'
 import { mensagemDeErro } from '@/api/erros'
 import { ApiError } from '@/api/http'
 import { CONDICOES, boostAtivo, categoria, centavosDe, preco, rotuloCondicao } from '@/lib/anuncios'
-import { dataCurta, numeroInteiro } from '@/lib/formatar'
+import { dataHora, numeroInteiro } from '@/lib/formatar'
 import { avisar } from '@/stores/avisos'
 import { useComparador } from '@/stores/comparador'
 import { MetaPagina } from '@/components/MetaPagina'
@@ -76,7 +76,7 @@ function DialogoImpulsionar({ anuncio, aberto, aoMudar }: { anuncio: Anuncio; ab
             { duracao_horas: opcao.horas, moedas_custo: opcao.moedas, chave: chave.current },
             {
               onSuccess: (r) => {
-                avisar(`Anúncio impulsionado até ${dataCurta(r.boost_active_until)}. ${r.moedas_debitadas} moedas usadas.`)
+                avisar(`Anúncio impulsionado até ${dataHora(r.boost_active_until)}. ${r.moedas_debitadas} moedas usadas.`)
                 chave.current = crypto.randomUUID()
                 aoMudar(false)
               },
@@ -210,7 +210,7 @@ function PainelDono({ anuncio }: { anuncio: Anuncio }) {
                 ['Visualizações', numeroInteiro(estatisticas.data.views_count)],
                 ['Favoritos', numeroInteiro(estatisticas.data.favorites_count)],
                 ['Fotos', numeroInteiro(estatisticas.data.fotos_count)],
-                ['Impulso', estatisticas.data.boost_ativo && estatisticas.data.boost_active_until ? `até ${dataCurta(estatisticas.data.boost_active_until)}` : 'inativo'],
+                ['Impulso', estatisticas.data.boost_ativo && estatisticas.data.boost_active_until ? `até ${dataHora(estatisticas.data.boost_active_until)}` : 'inativo'],
               ].map(([rotulo, valor]) => (
                 <div key={rotulo}>
                   <dt className="text-11 font-medium text-muted">{rotulo}</dt>
@@ -285,6 +285,9 @@ function Galeria({ anuncio, children }: { anuncio: Anuncio; children: ReactNode 
   )
 }
 
+/** Situações do anúncio que impedem a compra (OfferStatus do servidor). */
+const SITUACAO: Record<string, string | undefined> = { PAUSADA: 'Pausado', RESERVADA: 'Reservado', VENDIDA: 'Vendido', FINALIZADA: 'Finalizado' }
+
 /** Detalhe do anúncio (telas 001 a 019: destino do cartão do feed e da busca). */
 export default function AnuncioPage() {
   const { id = '' } = useParams()
@@ -312,6 +315,7 @@ export default function AnuncioPage() {
 
   const dono = usuario?.id === anuncio.seller_id
   const comparando = ids.includes(anuncio.id)
+  const comLogin = (acao: () => void) => (usuario ? acao() : navigate('/entrar', { state: { de: `/anuncios/${anuncio.id}` } }))
   const specs = Object.entries(anuncio.specs ?? {})
   const cat = categoria(anuncio.categoria)
 
@@ -334,9 +338,11 @@ export default function AnuncioPage() {
                   Impulsionado
                 </Etiqueta>
               )}
-              <p className="absolute bottom-3 left-3 rounded-full bg-overlay px-3 py-1 text-11 font-medium text-muted">
-                {anuncio.fotos?.length ?? 0} {anuncio.fotos?.length === 1 ? 'foto' : 'fotos'} sem metadados de localização
-              </p>
+              {Boolean(anuncio.fotos?.length) && (
+                <p className="absolute bottom-3 left-3 rounded-full bg-overlay px-3 py-1 text-11 font-medium text-muted">
+                  {anuncio.fotos?.length} {anuncio.fotos?.length === 1 ? 'foto' : 'fotos'} sem metadados de localização
+                </p>
+              )}
             </Galeria>
           </div>
 
@@ -386,7 +392,7 @@ export default function AnuncioPage() {
               <Etiqueta tom="muted">{rotuloCondicao(anuncio.condicao)}</Etiqueta>
               <Etiqueta tom="muted">{cat.rotulo}</Etiqueta>
               {anuncio.marca && <Etiqueta tom="muted">{anuncio.marca}</Etiqueta>}
-              {anuncio.status === 'PAUSADA' && <Etiqueta tom="danger">Pausado</Etiqueta>}
+              {SITUACAO[anuncio.status] && <Etiqueta tom="danger">{SITUACAO[anuncio.status]}</Etiqueta>}
             </div>
             {anuncio.modelo_ou_sku && <p className="text-13 text-muted">Modelo: {anuncio.modelo_ou_sku}</p>}
             <p className="flex items-center gap-1.5 text-13 text-muted">
@@ -425,18 +431,25 @@ export default function AnuncioPage() {
             Pague pelo Steely: o valor fica retido até a entrega ser confirmada por QR Code. Endereço e telefone nunca aparecem no anúncio.
           </CaixaInfo>
 
+          {!dono && SITUACAO[anuncio.status] && (
+            <CaixaInfo tom="danger" role="status">
+              <span className="text-fg">
+                {anuncio.status === 'RESERVADA' ? 'Este anúncio está reservado para outra negociação ou para você, se a sua proposta foi aceita.' : 'Este anúncio não está disponível para compra.'}
+              </span>
+            </CaixaInfo>
+          )}
           {!dono && anuncio.status === 'ATIVA' && (
             <Cartao className="flex flex-col gap-3 p-4">
               <Button onClick={() => navigate(`/checkout/${anuncio.id}`)} icon={<Zap aria-hidden="true" className="size-4" />}>
                 Comprar agora
               </Button>
-              <Button variant="secondary" onClick={() => setProposta(true)}>
+              <Button variant="secondary" onClick={() => comLogin(() => setProposta(true))}>
                 Fazer proposta
               </Button>
               <Button asChild variant="secondary" icon={<MessageCircle aria-hidden="true" className="size-4" />}>
                 <Link to={`/chat?oferta=${anuncio.id}`}>Conversar com o vendedor</Link>
               </Button>
-              <Button variant="ghost" className="text-danger" onClick={() => setDenunciar(true)}>
+              <Button variant="ghost" className="text-danger" onClick={() => comLogin(() => setDenunciar(true))}>
                 Denunciar anúncio
               </Button>
             </Cartao>

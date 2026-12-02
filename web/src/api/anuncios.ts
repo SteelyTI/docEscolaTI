@@ -167,8 +167,7 @@ export function useImpulsionar(id: string) {
     mutationFn: ({ duracao_horas, moedas_custo, chave }: { duracao_horas: number; moedas_custo: number; chave: string }) =>
       resultado(
         cliente.POST('/api/v1/anuncios/{anuncio_id}/boost', {
-          params: { path: { anuncio_id: id } },
-          headers: { 'Idempotency-Key': chave },
+          params: { path: { anuncio_id: id }, header: { 'Idempotency-Key': chave } },
           body: { duracao_horas, moedas_custo },
         }),
       ),

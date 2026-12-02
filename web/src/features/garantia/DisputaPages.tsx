@@ -10,7 +10,7 @@ import {
 import { mensagemDeErro } from '@/api/erros'
 import type { Pedido } from '@/api/contratos'
 import { preco } from '@/lib/anuncios'
-import { dataCurta, haQuanto } from '@/lib/formatar'
+import { dataCurta, dataHora, haQuanto } from '@/lib/formatar'
 import { useAgora } from '@/lib/useAgora'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
@@ -124,7 +124,7 @@ function etapas(d: Disputa, laudos: Laudo[]): Etapa[] {
     { titulo: d.reason === 'DEVOLUCAO' ? 'Solicitação enviada' : 'Disputa aberta', detalhe: dataCurta(d.createdAt), estado: 'feita' },
     {
       titulo: 'Resposta do vendedor',
-      detalhe: resposta ? dataCurta(resposta.createdAt) : resolvida || emAnalise ? 'Sem resposta registrada' : `Aguardando · prazo até ${dataCurta(d.responseDeadline)}`,
+      detalhe: resposta ? dataCurta(resposta.createdAt) : resolvida || emAnalise ? 'Sem resposta registrada' : `Aguardando · prazo até ${dataHora(d.responseDeadline)}`,
       estado: resposta || resolvida ? 'feita' : emAnalise ? 'pendente' : 'atual',
     },
     {
@@ -232,7 +232,7 @@ export function DisputaPage() {
   const resolvida = disputaResolvida(d.status)
   const aceitaEvidencia = !resolvida && d.status !== 'AGUARDANDO_DUPLA_APROVACAO'
   // Backend: só após uma decisão, abaixo do nível 2 e dentro de 10 dias (STY034, PRM-33).
-  const podeEscalar = resolvida && d.escalationLevel < 2 && d.escalationRequestDeadline !== null && Date.parse(d.escalationRequestDeadline) > agora
+  const podeEscalar = resolvida && d.escalationLevel < 2 && Boolean(d.escalationRequestDeadline) && Date.parse(d.escalationRequestDeadline ?? '') > agora
   const garantia = d.reason === 'DEVOLUCAO'
   const outraParte = ehComprador ? d.sellerId : d.buyerId
 
@@ -245,7 +245,7 @@ export function DisputaPage() {
       {d.status === 'ABERTA' || d.status === 'EM_MEDIACAO' ? (
         <CaixaInfo icon={<TriangleAlert className="size-4" />}>
           <strong className="text-fg">
-            {ehComprador ? 'O vendedor tem' : 'Você tem'} até {dataCurta(d.responseDeadline)} para responder.
+            {ehComprador ? 'O vendedor tem' : 'Você tem'} até {dataHora(d.responseDeadline)} para responder.
           </strong>{' '}
           Sem resposta nesse prazo, a devolução é deferida ao comprador.
         </CaixaInfo>
@@ -257,7 +257,7 @@ export function DisputaPage() {
         <CaixaInfo icon={<Check className="size-4" />} role="status">
           <strong className="text-fg">{ROTULO_DISPUTA[d.status]}.</strong>
           {d.resolutionNotes && <span className="break-words"> Resultado: {d.resolutionNotes}</span>}
-          {podeEscalar && <span> Você pode pedir uma segunda análise até {dataCurta(d.escalationRequestDeadline!)}.</span>}
+          {podeEscalar && <span> Você pode pedir uma segunda análise até {dataHora(d.escalationRequestDeadline!)}.</span>}
         </CaixaInfo>
       )}
 

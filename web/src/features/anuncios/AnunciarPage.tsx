@@ -6,6 +6,7 @@ import { mensagemDeErro } from '@/api/erros'
 import { ApiError } from '@/api/http'
 import { CATEGORIAS, CIDADES_REFERENCIA, CONDICOES, categoria, centavosDe, preco, rotuloCondicao } from '@/lib/anuncios'
 import { cn } from '@/lib/cn'
+import { disponivel } from '@/lib/recursos'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
@@ -55,6 +56,8 @@ const vazio: Rascunho = {
   ciente: false,
 }
 
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ')
+
 /** Validação de cada etapa (STY016; limites do backend EDTS-373). */
 function errosDaEtapa(etapa: number, r: Rascunho): Record<string, string> {
   const e: Record<string, string> = {}
@@ -62,13 +65,13 @@ function errosDaEtapa(etapa: number, r: Rascunho): Record<string, string> {
   if (etapa === 1) {
     if (r.titulo.trim().length < 3) e.titulo = 'Use pelo menos 3 caracteres.'
     if (!r.categoria) e.categoria = 'Escolha a categoria.'
-    if (r.condicao === 'DEFEITO_SUCATA' && r.descricao.trim().length < 10) e.descricao = 'Descreva o defeito (STY016-RN04).'
+    if (r.condicao === 'DEFEITO_SUCATA' && r.descricao.trim().length < 10) e.descricao = 'Descreva o defeito.'
   }
   if (etapa === 2) {
     const centavos = centavosDe(r.preco)
     if (centavos === null || centavos <= 0) e.preco = 'Informe o preço em reais.'
     if (r.cidade.trim().length < 2) e.cidade = 'Informe a cidade.'
-    if (!/^[A-Za-z]{2}$/.test(r.estado.trim())) e.estado = 'Use a sigla do estado, ex.: PR.'
+    if (!UFS.includes(r.estado.trim().toUpperCase())) e.estado = 'Use a sigla do estado, ex.: PR.'
     if (r.lat === null || r.lon === null) e.local = 'Use sua localização ou escolha uma cidade de referência.'
   }
   if (etapa === 3 && !r.ciente) e.ciente = 'Confirme que as informações são verdadeiras.'
@@ -129,7 +132,15 @@ export default function AnunciarPage() {
   function avancar() {
     const e = errosDaEtapa(etapa, r)
     setErros(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length) {
+      // Leva até o primeiro campo com erro: no celular ele fica fora da tela.
+      requestAnimationFrame(() => {
+        const alvo = document.querySelector<HTMLElement>('main [aria-invalid="true"], main [role="alert"]')
+        alvo?.focus()
+        alvo?.scrollIntoView?.({ block: 'center' })
+      })
+      return
+    }
     if (etapa < 3) return setEtapa(etapa + 1)
 
     const dados: NovoAnuncio = {
@@ -297,7 +308,7 @@ export default function AnunciarPage() {
               value={r.descricao}
               onChange={(e) => atualizar('descricao', e.target.value)}
               error={erros.descricao}
-              hint="Não coloque telefone, e-mail ou endereço: a moderação remove dados de contato."
+              hint="Não coloque telefone, e-mail ou endereço."
             />
             <fieldset className="flex flex-col gap-3">
               <legend className="mb-2 text-13 text-muted">Especificações (opcional)</legend>
@@ -376,7 +387,7 @@ export default function AnunciarPage() {
               ))}
             </dl>
             <CaixaSelecao checked={r.ciente} onCheckedChange={(v) => atualizar('ciente', v)} error={erros.ciente}>
-              Confirmo que as informações e fotos são verdadeiras. Sou responsável pelo anúncio, mesmo com sugestões da IA (STY016-RN10).
+              Confirmo que as informações e fotos são verdadeiras. Sou responsável pelo anúncio{disponivel('scanner') && ', mesmo com sugestões da IA'}.
             </CaixaSelecao>
             {criar.isError && (
               <CaixaInfo tom="danger" role="alert">

@@ -3,11 +3,13 @@ import { Link } from 'react-router'
 import { Accordion, ToggleGroup } from 'radix-ui'
 import { ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { disponivel, modoDemonstracao, type Recurso } from '@/lib/recursos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { classeEntrada } from '@/components/ui/Campo'
 
 type Categoria = 'Conta' | 'Anúncios' | 'Compras'
-type Pergunta = { id: string; categoria: Categoria; pergunta: string; resposta: ReactNode }
+/** `recurso`: só aparece se o servidor tiver a função que a resposta manda usar. */
+type Pergunta = { id: string; categoria: Categoria; pergunta: string; resposta: ReactNode; recurso?: Recurso; soDemonstracao?: boolean }
 
 const linkClasse = 'font-semibold text-brand underline underline-offset-2'
 
@@ -15,6 +17,7 @@ const linkClasse = 'font-semibold text-brand underline underline-offset-2'
 const perguntas: Pergunta[] = [
   {
     id: 'moderacao',
+    soDemonstracao: true,
     categoria: 'Anúncios',
     pergunta: 'Como funciona a moderação?',
     resposta: 'Um sistema confere fotos e texto. Se houver dúvida, um revisor humano analisa em até 24 h.',
@@ -27,9 +30,10 @@ const perguntas: Pergunta[] = [
   },
   {
     id: 'cancelar',
+    recurso: 'cancelarPedido',
     categoria: 'Compras',
     pergunta: 'Posso cancelar um pedido?',
-    resposta: 'Sim, enquanto a entrega não for confirmada. Abra o pedido em Meus pedidos e escolha Cancelar pedido.',
+    resposta: 'Sim, enquanto a entrega não for confirmada. Abra o pedido em Meus pedidos e escolha Cancelar pedido. Com o horário do encontro aberto, só quem vendeu pode cancelar.',
   },
   {
     id: 'denunciar',
@@ -53,6 +57,7 @@ const perguntas: Pergunta[] = [
   },
   {
     id: '2fa',
+    recurso: 'seguranca',
     categoria: 'Conta',
     pergunta: 'Como ativo a verificação em duas etapas?',
     resposta: (
@@ -67,6 +72,7 @@ const perguntas: Pergunta[] = [
   },
   {
     id: 'excluir',
+    recurso: 'excluirConta',
     categoria: 'Conta',
     pergunta: 'Como excluo minha conta?',
     resposta:
@@ -84,7 +90,7 @@ export default function AjudaPage() {
 
   const filtradas = useMemo(() => {
     const termo = semAcento(busca.trim())
-    return perguntas.filter(
+    return perguntas.filter((p) => (!p.recurso || disponivel(p.recurso)) && (!p.soDemonstracao || modoDemonstracao())).filter(
       (p) => (categoria === 'Todas' || p.categoria === categoria) && (!termo || semAcento(p.pergunta).includes(termo)),
     )
   }, [busca, categoria])

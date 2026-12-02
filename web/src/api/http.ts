@@ -5,6 +5,8 @@ import { tokenDeAcesso } from './token'
 export const API_ORIGEM = import.meta.env.VITE_API_URL || (globalThis.location?.origin ?? 'http://localhost')
 export const API_BASE = `${API_ORIGEM}/api/v1`
 const TEMPO_LIMITE_MS = 15_000
+/** Fotos podem demorar em conexão lenta. */
+const TEMPO_LIMITE_ENVIO_MS = 120_000
 
 /** Erro único da API: Problem Details (RFC 9457) + Retry-After (ADR-13, ADR-18). */
 export class ApiError extends Error {
@@ -32,6 +34,12 @@ export class ApiError extends Error {
     return saida
   }
 }
+
+/** Servidor lento demais é diferente de sem conexão: não adianta repetir sozinho. */
+const erroDeRede = (erro: unknown) =>
+  erro instanceof DOMException && erro.name === 'TimeoutError'
+    ? new ApiError(0, { code: 'TIMEOUT', title: 'Servidor demorou', detail: 'O Steely demorou demais para responder. Tente de novo.' })
+    : new ApiError(0, { code: 'NETWORK_ERROR', title: 'Sem conexão', detail: 'Não foi possível falar com o Steely. Verifique sua conexão e tente de novo.' })
 
 type Parser<T> = { parse: (dados: unknown) => T }
 
@@ -90,11 +98,7 @@ async function executar(caminho: string, opcoes: OpcoesRequisicao): Promise<Resp
     })
   } catch (erro) {
     if (opcoes.signal?.aborted) throw erro
-    throw new ApiError(0, {
-      code: 'NETWORK_ERROR',
-      title: 'Sem conexão',
-      detail: 'Não foi possível falar com o Steely. Verifique sua conexão e tente de novo.',
-    })
+    throw erroDeRede(erro)
   }
 }
 
@@ -148,14 +152,12 @@ async function enviar(requisicao: Request): Promise<Response> {
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (!headers.has('X-Correlation-Id')) headers.set('X-Correlation-Id', crypto.randomUUID())
   try {
-    return await fetch(requisicao)
+    const limite = AbortSignal.timeout(requisicao.headers.get('Content-Type')?.startsWith('multipart/') ? TEMPO_LIMITE_ENVIO_MS : TEMPO_LIMITE_MS)
+    const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([limite, requisicao.signal]) : requisicao.signal
+    return await fetch(requisicao, { signal })
   } catch (erro) {
     if (requisicao.signal?.aborted) throw erro
-    throw new ApiError(0, {
-      code: 'NETWORK_ERROR',
-      title: 'Sem conexão',
-      detail: 'Não foi possível falar com o Steely. Verifique sua conexão e tente de novo.',
-    })
+    throw erroDeRede(erro)
   }
 }
 
