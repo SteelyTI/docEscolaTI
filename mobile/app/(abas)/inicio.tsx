@@ -117,10 +117,14 @@ export default function Inicio(){
     )
   }
 
+  function temFoto(url: any){
+    return typeof url == 'string' && url.startsWith('http')
+  }
+
   function Item({a}: {a: any}){
     return (
       <TouchableOpacity style={styles.item} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={a.title + ', R$ ' + reais(a.priceCents) + (a.distanceKm != null ? ', a ' + km(a.distanceKm) : '')}>
-        {a.coverUrl
+        {temFoto(a.coverUrl)
           ? <Image source={{uri: a.coverUrl}} style={styles.icone} accessibilityIgnoresInvertColors/>
           : <View style={styles.icone}>
               <Ionicons name="hardware-chip-outline" size={22} color={cores.verde}/>
@@ -182,7 +186,7 @@ export default function Inicio(){
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10, paddingHorizontal:24}}>
             {destaques.map(a => (
               <TouchableOpacity key={a.id} style={styles.destaque} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={'Impulsionado: ' + a.title + ', R$ ' + reais(a.priceCents)}>
-                {a.coverUrl
+                {temFoto(a.coverUrl)
                   ? <Image source={{uri: a.coverUrl}} style={styles.fotodestaque} accessibilityIgnoresInvertColors/>
                   : <View style={styles.fotodestaque}>
                       <Ionicons name="hardware-chip-outline" size={30} color={cores.verde}/>

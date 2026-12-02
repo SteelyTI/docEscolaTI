@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, FlatList, Modal, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, FlatList, Modal, ActivityIndicator, KeyboardAvoidingView, Platform, Image } from 'react-native'
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -194,12 +194,18 @@ export default function Buscar(){
     )
   }
 
+  function temFoto(url: any){
+    return typeof url == 'string' && url.startsWith('http')
+  }
+
   function Resultado({a}: {a: any}){
     return (
       <TouchableOpacity style={styles.item} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={a.title + ', R$ ' + reais(a.priceCents) + ', a ' + km(a.distanceKm)}>
-        <View style={styles.icone}>
-          <Ionicons name={ICONES[a.category] || 'hardware-chip-outline'} size={22} color={cores.verde}/>
-        </View>
+        {temFoto(a.coverUrl)
+          ? <Image source={{uri: a.coverUrl}} style={styles.icone} accessibilityIgnoresInvertColors/>
+          : <View style={styles.icone}>
+              <Ionicons name={ICONES[a.category] || 'hardware-chip-outline'} size={22} color={cores.verde}/>
+            </View>}
         <View style={{flex:1, gap:4}}>
           <Text style={styles.titulo} numberOfLines={2}>{a.title}</Text>
           <Text style={styles.caption}>{a.distanceKm != null ? km(a.distanceKm) + ' · ' : ''}{a.neighborhood}</Text>
