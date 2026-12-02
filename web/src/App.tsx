@@ -76,7 +76,6 @@ export default function App() {
             <Route path="buscar" element={<BuscarPage />} />
             <Route path="anuncios/:id" element={<AnuncioPage />} />
             <Route path="comparar" element={<CompararPage />} />
-            <Route path="ecopontos" element={<EcopontosPage />} />
 
             <Route element={<RotaProtegida />}>
               <Route path="perfil" element={<PerfilPage />} />
@@ -106,6 +105,7 @@ export default function App() {
               <Route path="scanner" element={<ScannerPage />} />
               <Route path="scanner/desafios/:id" element={<HardwareCaptchaPage />} />
               <Route path="impacto-esg" element={<ImpactoEsgPage />} />
+              <Route path="ecopontos" element={<EcopontosPage />} />
               <Route path="doar" element={<DoarPage />} />
             </Route>
 

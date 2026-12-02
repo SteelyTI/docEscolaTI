@@ -171,7 +171,7 @@ function FormularioDecisao({ disputa, aoFechar }: { disputa: Disputa; aoFechar: 
             </Opcao>
           </fieldset>
           <fieldset className="flex flex-col">
-            <Legenda>Critérios observados (ADR-06)</Legenda>
+            <Legenda>Critérios observados</Legenda>
             {RUBRICA.map((r) => (
               <label key={r.chave} className="flex min-h-11 cursor-pointer items-center gap-3 text-14">
                 <input type="checkbox" name={r.chave} className="size-4 shrink-0 accent-brand" /> {r.rotulo}
@@ -279,7 +279,7 @@ function CasoDenuncia({ denuncia, aoConcluir }: { denuncia: Denuncia; aoConcluir
       <Button size="sm" className="self-start" onClick={() => setAberto(true)}>
         Analisar
       </Button>
-      <Modal aberto={aberto} aoMudar={setAberto} titulo="Analisar denúncia" descricao="A sanção deve ser proporcional à infração e à reincidência (STY050-RN01).">
+      <Modal aberto={aberto} aoMudar={setAberto} titulo="Analisar denúncia" descricao="A sanção deve ser proporcional à infração e à reincidência.">
         <form className="flex flex-col gap-4" onSubmit={enviar} noValidate>
           <fieldset className="flex flex-col gap-2">
             <Legenda obrigatorio>Desfecho</Legenda>

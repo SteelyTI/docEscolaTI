@@ -103,7 +103,7 @@ export default function BuscarPage() {
           <input id="busca-q" name="q" type="search" defaultValue={filtros.q} placeholder="Ex.: RTX 3060, Ryzen 5, DDR4 16 GB" className={cn(classeEntrada, 'pl-11')} />
         </div>
 
-        <fieldset className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <fieldset className="grid gap-4 md:grid-cols-2">
           <legend className="mb-2 flex items-center gap-2 text-13 font-semibold">
             <SlidersHorizontal aria-hidden="true" className="size-4 text-icon" /> Filtros
           </legend>
@@ -139,8 +139,8 @@ export default function BuscarPage() {
               <input id="busca-max" name="max" inputMode="decimal" defaultValue={filtros.preco_max_centavos != null ? filtros.preco_max_centavos / 100 : ''} className={classeEntrada} />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2 flex flex-col gap-2">
               <RotuloCampo htmlFor="busca-cidade" label="Perto de" />
               <select id="busca-cidade" name="cidade" defaultValue={cidadeAtual} className={classeEntrada}>
                 <option value="">Qualquer lugar</option>

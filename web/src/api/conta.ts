@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   codigosRecuperacaoSchema,
   configurar2faSchema,
-  exclusaoAgendadaSchema,
   perfilSchema,
   segurancaSchema,
   type EditarPerfilInput,
@@ -10,7 +9,9 @@ import {
   type UsuarioSessao,
 } from '@steely/schemas'
 import { encerrarSessaoLocal } from './auth'
+import type { PedidoExclusao } from './contratos'
 import { api } from './http'
+import { comChave } from './idempotencia'
 import { queryKeys } from './queryKeys'
 
 /** Perfil, segurança e exclusão da conta logada (STY007 a STY011). Rotas sob /api/v1/me. */
@@ -110,15 +111,16 @@ export function useSairDeTodos() {
 }
 
 /**
- * Pedido de exclusão (STY010, ADR-07, LGPD art. 18 VI): o backend (lgpd.py, prefixo /lgpd) registra
- * a carência de 30 dias. `confirmacao_irreversivel` é o campo que o backend recebe; a senha segue
- * junto para a reautenticação, que o schema do backend (ainda fora do repositório) precisa confirmar.
- * Depois do sucesso, quem chama navega e então chama `encerrarSessaoLocal`.
+ * Pede a exclusão da conta (STY010, ADR-07): sem corpo, com Idempotency-Key. Responde 409 se houver
+ * pedido em andamento, leilão aberto ou saldo de moedas. Depois do sucesso a sessão é encerrada:
+ * quem chama navega e então chama `encerrarSessaoLocal`.
  */
 export function useSolicitarExclusao() {
   return useMutation({
-    mutationFn: (dados: { password: string; confirmation: string }) =>
-      api('/lgpd/solicitar-exclusao', exclusaoAgendadaSchema, { method: 'POST', body: { ...dados, confirmacao_irreversivel: true } }),
+    mutationFn: () =>
+      comChave('/lgpd/solicitar-exclusao', undefined, (chave) =>
+        api<PedidoExclusao>('/lgpd/solicitar-exclusao', { parse: (d) => d as PedidoExclusao }, { method: 'POST', idempotencyKey: chave }),
+      ),
   })
 }
 

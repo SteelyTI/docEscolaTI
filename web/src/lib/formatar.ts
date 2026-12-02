@@ -20,6 +20,12 @@ export function dataCurta(iso: string): string {
   return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Sao_Paulo' }).format(new Date(iso))
 }
 
+/** "2026-12-17T…" → "17/12/2026 às 14:30" (prazos e encontros precisam da hora). */
+export function dataHora(iso: string): string {
+  const hora = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date(iso))
+  return `${dataCurta(iso)} às ${hora}`
+}
+
 /** Tempo relativo: "agora", "há 3 dias", "há 2 meses". */
 export function haQuanto(iso: string, agora = Date.now()): string {
   const segundos = Math.round((new Date(iso).getTime() - agora) / 1000)

@@ -1,14 +1,16 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { Recycle, ScanSearch, ShieldCheck } from 'lucide-react'
 import { useSessao } from '@/api/auth'
+import { disponivel, telaDisponivel } from '@/lib/recursos'
+import { IndisponivelPage } from '@/features/paginas'
 import { Logo } from '@/components/ui/Marca'
 import { IconeEmCaixa } from '@/components/ui/Exibicao'
 import { useFocoNaTroca } from './useFocoNaTroca'
 
-const destaques = [
+const destaques = () => [
   { icone: Recycle, titulo: 'Reuso que dá segunda vida', texto: 'Menos lixo eletrônico, mais hardware útil.' },
-  { icone: ShieldCheck, titulo: 'Confiança em cada negociação', texto: 'Moderação, avaliações e pagamento protegido.' },
-  { icone: ScanSearch, titulo: 'Laudo técnico com IA', texto: 'Identificação de peças pela foto em segundos.' },
+  { icone: ShieldCheck, titulo: 'Confiança em cada negociação', texto: disponivel('avaliarPedido') ? 'Moderação, avaliações e pagamento protegido.' : 'Denúncias, disputas e pagamento protegido.' },
+  ...(disponivel('scanner') ? [{ icone: ScanSearch, titulo: 'Laudo técnico com IA', texto: 'Identificação de peças pela foto em segundos.' }] : []),
 ]
 
 /**
@@ -37,7 +39,7 @@ export function AuthLayout() {
         <div className="flex max-w-md flex-col gap-8">
           <p className="font-title text-24 font-bold">Conectando hardware com propósito.</p>
           <ul className="flex flex-col gap-5">
-            {destaques.map(({ icone: Icone, titulo, texto }) => (
+            {destaques().map(({ icone: Icone, titulo, texto }) => (
               <li key={titulo} className="flex items-start gap-4">
                 <IconeEmCaixa tom="brand">
                   <Icone className="size-5" />
@@ -58,7 +60,7 @@ export function AuthLayout() {
           <Link to="/" aria-label="Steely, página inicial" className="text-fg lg:hidden">
             <Logo className="h-8" />
           </Link>
-          <Outlet />
+          {telaDisponivel(location.pathname) ? <Outlet /> : <IndisponivelPage />}
         </div>
       </main>
     </div>

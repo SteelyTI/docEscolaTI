@@ -25,19 +25,19 @@ const AMOSTRAS: Record<string, number> = { BRASIL_CONSOLIDADO: 1420, SUDESTE: 81
 
 const ECOPONTOS = [
   {
-    id: 'eco-mga-01', nome: 'Ecoponto Central Maringá - ReciclaTech', entidade_responsavel: 'Associação Maringaense de Reciclagem Eletrônica',
-    tipo_coleta: ['PLACA_MAE', 'GPU', 'FONTE', 'GABINETE', 'CABOS'], endereco_completo: 'Av. Colombo, 5790 - Zona 7', cidade: 'Maringá', estado: 'PR',
-    latitude: -23.4075, longitude: -51.9389, horario_funcionamento: 'Seg a Sex: 08h às 18h | Sáb: 08h às 12h', contato: '(44) 3011-4000',
+    id: 'eco-mga-01', name: 'Ecoponto Central Maringá', responsibleEntity: 'Associação Maringaense de Reciclagem Eletrônica', ecopontoType: 'ECOPONTO', mailIn: false,
+    acceptedMaterials: ['Placas', 'Cabos', 'Baterias'], preparation: ['Apague seus dados de HDs e SSDs', 'Retire pilhas e baterias'],
+    address: 'Av. Colombo, 5790 - Zona 7', city: 'Maringá', state: 'PR', latitude: -23.4075, longitude: -51.9389, openingHours: 'Seg a sex, 8h às 18h', contactInfo: null,
   },
   {
-    id: 'eco-mga-02', nome: 'Ponto Verde UniCesumar - Bloco de Engenharias', entidade_responsavel: 'Projeto Steely Circular / UniCesumar',
-    tipo_coleta: ['HARDWARE_COMPLETO', 'PERIFERICOS', 'MEMORIA_RAM', 'PROCESSADORES'], endereco_completo: 'Av. Guedner, 1610 - Jardim Aclimação', cidade: 'Maringá', estado: 'PR',
-    latitude: -23.4419, longitude: -51.9167, horario_funcionamento: 'Seg a Sex: 07h às 22h', contato: 'Recepção do bloco',
+    id: 'eco-mga-02', name: 'Ponto Verde UniCesumar', responsibleEntity: 'Projeto Steely Circular', ecopontoType: 'PARCEIRO', mailIn: true,
+    acceptedMaterials: ['Periféricos', 'Processadores'], preparation: [],
+    address: 'Av. Guedner, 1610 - Jardim Aclimação', city: 'Maringá', state: 'PR', latitude: -23.4419, longitude: -51.9167, openingHours: 'Seg a sex, 7h às 22h', contactInfo: 'Recepção do bloco',
   },
   {
-    id: 'eco-cwb-01', nome: 'Ponto Verde Curitiba - Centro', entidade_responsavel: 'Rede Paranaense de Descarte Eletrônico',
-    tipo_coleta: ['MEMORIA_RAM', 'SSD', 'PROCESSADORES', 'PLACA_MAE'], endereco_completo: 'Rua XV de Novembro, 1000', cidade: 'Curitiba', estado: 'PR',
-    latitude: -25.4284, longitude: -49.2733, horario_funcionamento: 'Seg a Sáb: 09h às 17h', contato: '(41) 3221-5000',
+    id: 'eco-cwb-01', name: 'Ponto Verde Curitiba - Centro', responsibleEntity: 'Rede Paranaense de Descarte Eletrônico', ecopontoType: 'ECOPONTO', mailIn: false,
+    acceptedMaterials: ['Placas', 'Processadores'], preparation: ['Leve os cabos enrolados e separados'],
+    address: 'Rua XV de Novembro, 1000', city: 'Curitiba', state: 'PR', latitude: -25.4284, longitude: -49.2733, openingHours: null, contactInfo: null,
   },
 ]
 
@@ -120,10 +120,11 @@ export function handlersEsg(autenticar: Autenticar) {
 
     http.get(`${BASE}/ong/ecopontos`, async ({ request }) => {
       await delay(LATENCIA)
+      if (!quem(request)) return problema(401, 'UNAUTHENTICATED', 'Envie Authorization: Bearer <jwt>.')
       const url = new URL(request.url)
       const cidade = url.searchParams.get('cidade')?.toLowerCase()
       const estado = url.searchParams.get('estado')?.toUpperCase()
-      return HttpResponse.json(ECOPONTOS.filter((e) => (!cidade || e.cidade.toLowerCase() === cidade) && (!estado || e.estado === estado)))
+      return HttpResponse.json(ECOPONTOS.filter((e) => (!cidade || e.city.toLowerCase() === cidade) && (!estado || e.state === estado)))
     }),
 
     http.post(`${BASE}/ong/doacao`, async ({ request }) => {

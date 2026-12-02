@@ -7,13 +7,11 @@ import { useLocation } from 'react-router'
  */
 export function useFocoNaTroca() {
   const { pathname } = useLocation()
-  const primeira = useRef(true)
+  const anterior = useRef(pathname)
 
   useEffect(() => {
-    if (primeira.current) {
-      primeira.current = false
-      return
-    }
+    if (anterior.current === pathname) return
+    anterior.current = pathname
     const id = requestAnimationFrame(() => {
       const titulo = document.querySelector<HTMLElement>('main h1')
       if (titulo) {

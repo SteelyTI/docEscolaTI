@@ -14,16 +14,15 @@ export const DEMO = {
 
 /**
  * Modos da API no navegador (VITE_API_MOCK):
- * - "tudo" (ou "true"): tudo simulado. Padrão em desenvolvimento sem VITE_API_URL nem proxy.
+ * - sem valor ou "nao" (padrão): nada é simulado; tudo vai para o servidor real.
+ * - "tudo" (ou "true"): demonstração, tudo simulado. Use com `npm run dev:demo`.
  * - "parcial": rotas que o FastAPI já tem (src/api/rotas-backend.json) vão para o servidor real;
- *   o resto é simulado. Use com `npm run dev:hibrido`.
- * - "nao": tudo vai para o servidor real.
+ *   o resto é simulado. Só por escolha explícita; as telas sem rota continuam indisponíveis.
  */
 const modo = import.meta.env.VITE_API_MOCK
-const semServidor = !import.meta.env.VITE_API_URL && !import.meta.env.VITE_API_PROXY
 
 export const mocksParciais = modo === 'parcial'
-export const mocksAtivos = modo === 'tudo' || modo === 'true' || mocksParciais || (import.meta.env.DEV && semServidor && modo !== 'nao')
+export const mocksAtivos = modo === 'tudo' || modo === 'true' || mocksParciais || import.meta.env.MODE === 'test'
 
 /** Converte "/anuncios/{anuncio_id}/boost" em uma expressão que aceita qualquer id. */
 function padraoDaRota(rota: string): RegExp {

@@ -4,7 +4,9 @@ import type { Perfil } from '@steely/schemas'
 import { usePerfil } from '@/api/conta'
 import { mensagemDeErro } from '@/api/erros'
 import { cn } from '@/lib/cn'
+import { disponivel } from '@/lib/recursos'
 import { mesAno, numeroInteiro, quilos, umaCasa } from '@/lib/formatar'
+import { PerfilReal } from './PerfilReal'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
 import { CaixaInfo, Cartao, Etiqueta, IconeEmCaixa, LinhaMenu, ListaCartao, Trilho } from '@/components/ui/Exibicao'
@@ -100,6 +102,10 @@ function SelosEsg({ perfil }: { perfil: Perfil }) {
 
 /** Tela 052 · Meu Perfil (STY011; RN01 e RN02). */
 export default function PerfilPage() {
+  return disponivel('perfil') ? <PerfilCompleto /> : <PerfilReal />
+}
+
+function PerfilCompleto() {
   const { data: perfil, isPending, isError, error, refetch } = usePerfil()
 
   if (isPending) return <Carregando texto="Carregando seu perfil…" />

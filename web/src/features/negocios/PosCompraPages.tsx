@@ -16,10 +16,11 @@ import { CaixaInfo } from '@/components/ui/Exibicao'
 import { CabecalhoTela, Legenda, Opcao, Rodape } from '@/components/ui/Fluxo'
 import { Carregando } from '@/components/ui/Spinner'
 import { CartaoPedido, ErroCaixa } from '@/features/garantia/comum'
+import { podeCancelar } from '@/lib/pedidos'
 
 /**
- * Cancelar pedido (036) e avaliar transação (037). O backend ainda não tem essas duas rotas:
- * em um servidor real, elas respondem 404 e a tela avisa que o recurso não está disponível.
+ * Cancelar pedido (036) e avaliar transação (037). A avaliação ainda não tem rota no backend:
+ * em um servidor real, ela responde 404 e a tela avisa que o recurso não está disponível.
  */
 function mensagemSemRota(erro: unknown, recurso: string) {
   if (erro instanceof ApiError && (erro.status === 405 || (erro.status === 404 && erro.code === 'NOT_FOUND' && erro.problema.detail === 'Not Found'))) {
@@ -30,7 +31,11 @@ function mensagemSemRota(erro: unknown, recurso: string) {
 
 const MOTIVOS_CANCELAMENTO = ['Desisti da compra', 'Não consigo ir ao encontro', 'O vendedor não responde', 'Encontrei outro anúncio']
 
-function FormularioCancelamento({ pedido }: { pedido: Pedido }) {
+/** Tamanho máximo do motivo na API (CancelOrderIn). O detalhe vai junto, no mesmo campo. */
+const LIMITE_MOTIVO = 300
+const LIMITE_DETALHE = LIMITE_MOTIVO - Math.max(...MOTIVOS_CANCELAMENTO.map((m) => m.length)) - 2
+
+function FormularioCancelamento({ pedido, compra }: { pedido: Pedido; compra: boolean }) {
   const navigate = useNavigate()
   const cancelar = useCancelarPedido(pedido.id)
   const [motivo, setMotivo] = useState('')
@@ -39,22 +44,23 @@ function FormularioCancelamento({ pedido }: { pedido: Pedido }) {
 
   function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!motivo) return setErroMotivo(true)
+    if (compra && !motivo) return setErroMotivo(true)
+    const reason = [motivo, mensagem.trim()].filter(Boolean).join(': ')
     cancelar.mutate(
-      { reason: motivo, message: mensagem.trim() || undefined },
+      reason ? { reason } : {},
       {
         onSuccess: () => {
-          avisar('Pedido cancelado. O valor em custódia volta para você.')
+          avisar(compra ? 'Pedido cancelado. O valor em custódia volta para o seu saldo no Steely.' : 'Pedido cancelado. O valor em custódia volta para quem comprou.')
           navigate(`/pedidos/${pedido.id}`, { replace: true })
         },
-        onError: (er) => avisar(mensagemSemRota(er, 'o cancelamento de pedidos'), 'erro'),
+        onError: (er) => avisar(mensagemDeErro(er), 'erro'),
       },
     )
   }
 
   return (
     <form onSubmit={enviar} noValidate className="flex flex-col gap-5">
-      <fieldset className="flex flex-col gap-2" aria-describedby={erroMotivo ? 'erro-motivo' : undefined}>
+      {compra && <fieldset className="flex flex-col gap-2" aria-describedby={erroMotivo ? 'erro-motivo' : undefined}>
         <Legenda obrigatorio>Motivo do cancelamento</Legenda>
         {MOTIVOS_CANCELAMENTO.map((m) => (
           <Opcao
@@ -75,9 +81,9 @@ function FormularioCancelamento({ pedido }: { pedido: Pedido }) {
             Escolha o motivo do cancelamento.
           </p>
         )}
-      </fieldset>
-      <CampoArea label="Mensagem ao vendedor (opcional)" rows={3} maxLength={300} value={mensagem} onChange={(e) => setMensagem(e.target.value)} />
-      <DicaCampo icon={<TriangleAlert className="size-3.5" />}>Cancelamentos repetidos reduzem a sua reputação na plataforma.</DicaCampo>
+      </fieldset>}
+      <CampoArea label={compra ? 'Mensagem ao vendedor (opcional)' : 'Motivo (opcional)'} rows={3} maxLength={compra ? LIMITE_DETALHE : LIMITE_MOTIVO} value={mensagem} onChange={(e) => setMensagem(e.target.value)} />
+      <DicaCampo icon={<TriangleAlert className="size-3.5" />}>O motivo aparece na linha do tempo do pedido, para as duas pessoas. Não coloque telefone, e-mail ou endereço.</DicaCampo>
       <Rodape>
         <Button asChild variant="secondary">
           <Link to={`/pedidos/${pedido.id}`}>Manter pedido</Link>
@@ -90,7 +96,7 @@ function FormularioCancelamento({ pedido }: { pedido: Pedido }) {
   )
 }
 
-/** Tela 036 · Cancelar pedido: só o comprador, antes da entrega. */
+/** Tela 036 · Cancelar pedido: quem comprou ou vendeu, antes da entrega. */
 export function CancelarPedidoPage() {
   const { id = '' } = useParams()
   const pedido = usePedido(id)
@@ -98,28 +104,26 @@ export function CancelarPedidoPage() {
   if (pedido.isPending) return <Carregando texto="Carregando pedido…" />
   if (pedido.isError) return <ErroCaixa erro={pedido.error} titulo="Não foi possível abrir o pedido." />
   const p = pedido.data
-  const pode = p.status === 'AWAITING_MEETUP' && p.buyerId === usuario?.id
+  const compra = p.buyerId === usuario?.id
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <MetaPagina titulo="Cancelar pedido" privada />
       <CabecalhoTela titulo="Cancelar pedido" voltar={`/pedidos/${p.id}`} rotuloVoltar="Voltar ao pedido" />
       <CartaoPedido pedido={p} mostrarValor />
-      {pode ? (
+      {podeCancelar(p) ? (
         <>
           <CaixaInfo icon={<Lock className="size-4" />}>
-            Os <strong className="text-fg">{preco(p.paidCents)}</strong> em custódia voltam integralmente para você
-            {p.coinsDiscountUsed > 0 ? `, junto com as ${p.coinsDiscountUsed} moedas usadas` : ''}.
+            Os <strong className="text-fg">{preco(p.paidCents)}</strong> em custódia voltam {compra ? 'para o seu saldo no Steely' : 'para o saldo de quem comprou'}
+            {p.coinsDiscountUsed > 0 ? `, junto com as ${p.coinsDiscountUsed} moedas usadas` : ''}. O anúncio volta a ficar disponível.
           </CaixaInfo>
-          <FormularioCancelamento pedido={p} />
+          <FormularioCancelamento pedido={p} compra={compra} />
         </>
       ) : (
         <CaixaInfo tom="danger" role="status">
           <span className="text-fg">
             {p.status === 'CANCELLED'
               ? 'Este pedido já foi cancelado.'
-              : p.buyerId !== usuario?.id
-                ? 'Só quem comprou pode cancelar o pedido.'
-                : 'Depois da entrega o pedido não pode ser cancelado. Use a garantia, se houver problema.'}
+              : `Depois da entrega o pedido não pode ser cancelado.${compra ? ' Use a garantia, se houver problema.' : ''}`}
           </span>
         </CaixaInfo>
       )}
@@ -233,7 +237,7 @@ export function AvaliarPage() {
   if (pedido.isPending || avaliacao.isPending) return <Carregando texto="Carregando pedido…" />
   if (pedido.isError) return <ErroCaixa erro={pedido.error} titulo="Não foi possível abrir o pedido." />
   const p = pedido.data
-  const entregue = Boolean(p.deliveredAt) && p.status !== 'CANCELLED'
+  const entregue = Boolean(p.deliveredAt)
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <MetaPagina titulo="Avaliar transação" privada />

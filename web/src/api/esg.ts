@@ -1,12 +1,11 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './http'
+import type { Ecoponto } from './contratos'
 
 /**
- * Impacto ESG, ecopontos e doação para ONG (EDTS-447). Contratos do backend (esg.py e ong.py, na
- * main), com campos em snake_case. O backend publica ecopontos e doação sob /ong (veja
- * tests/test_esg_daas_ong_lgpd.py). A plataforma só mostra números com k-anonimato (k >= 30).
- * `serie_mensal` e `quebra_categoria` são previstos no ADR-22 e ainda não vêm do backend: por isso
- * são opcionais e a tela funciona sem eles.
+ * Impacto ESG, ecopontos e doação para ONG (EDTS-447). Ecopontos seguem o contrato atual (EcopontoOut,
+ * EDTS-445). Impacto ESG e doação ainda usam o contrato antigo (esg/plataforma e ong/doacao), que o
+ * backend trocou: ficam fora do site até as telas serem refeitas (lib/recursos.ts).
  */
 
 export type PontoSerie = { mes: string; lixo_eletronico_evitado_kg: number }
@@ -49,20 +48,6 @@ export type FatorLca = {
 }
 
 export type Metodologia = { versao: string; vigente_desde: string; padrao_referencia: string; fatores: FatorLca[]; k_anonimato_minimo: number }
-
-export type Ecoponto = {
-  id: string
-  nome: string
-  entidade_responsavel: string
-  tipo_coleta: string[]
-  endereco_completo: string
-  cidade: string
-  estado: string
-  latitude: number
-  longitude: number
-  horario_funcionamento: string
-  contato: string
-}
 
 /** `HARDWARE` e `descricao_hardware` são assumidos: o teste do backend só mostra a doação de moedas. */
 export type PedidoDoacao = { ong_id: string; mensagem_apoio?: string } & (

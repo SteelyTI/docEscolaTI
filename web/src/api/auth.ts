@@ -9,6 +9,7 @@ import {
   type UsuarioSessao,
 } from '@steely/schemas'
 import { api, ApiError } from './http'
+import { esquecerIntencoes } from './idempotencia'
 import { queryKeys } from './queryKeys'
 import { confirmarTokenNoServidor } from './servidor'
 import { tokenDeAcesso } from './token'
@@ -27,11 +28,15 @@ export function concluirLogin(queryClient: QueryClient, sessao: Sessao): Usuario
 /** Limpa token e todo o cache (STY009 passo 4). */
 export function encerrarSessaoLocal(queryClient: QueryClient) {
   tokenDeAcesso.limpar()
-  queryClient.removeQueries({ queryKey: queryKeys.conta.todas })
+  esquecerIntencoes()
+  // Tudo que é da pessoa: sem isto, carteira, pedidos e conversas ficariam visíveis para quem entrar depois.
+  for (const queryKey of [queryKeys.conta.todas, ['perfil'], ['negocios'], ['garantia'], ['esg'], ['sessao', 'papel'], ['sessao', 'eu'], queryKeys.anuncios.favoritos]) {
+    queryClient.removeQueries({ queryKey })
+  }
   queryClient.setQueryData(queryKeys.sessao, null)
 }
 
-/** Restaura a sessão a partir do cookie de renovação. Retorna null se não houver sessão. */
+/** Restaura a sessão a partir do cookie de renovação. null = não há sessão; lança se o servidor não respondeu. */
 export async function renovarSessao(): Promise<UsuarioSessao | null> {
   try {
     const sessao = await api('/auth/refresh', sessaoSchema, { method: 'POST', autenticada: false })
@@ -43,9 +48,13 @@ export async function renovarSessao(): Promise<UsuarioSessao | null> {
       if (erro instanceof ApiError && erro.status === 401) throw erro
     }
     return sessao.user
-  } catch {
-    tokenDeAcesso.limpar()
-    return null
+  } catch (erro) {
+    // Só uma recusa do servidor encerra a sessão; queda de rede ou 5xx não diz nada sobre ela.
+    if (!(erro instanceof ApiError) || (erro.status >= 400 && erro.status < 500 && erro.status !== 429)) {
+      tokenDeAcesso.limpar()
+      return null
+    }
+    throw erro
   }
 }
 

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { Lock, MessageCircle, Send } from 'lucide-react'
+import { Lock, Send } from 'lucide-react'
 import { useAbrirConversa, useConversa, useConversas, useEnviarMensagem, useMensagens } from '@/api/negocios'
 import { useSessao } from '@/api/auth'
 import { mensagemDeErro } from '@/api/erros'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
 import { CaixaInfo } from '@/components/ui/Exibicao'
+import { Avatar } from '@/components/ui/Marca'
 import { Carregando } from '@/components/ui/Spinner'
 import { avisar } from '@/stores/avisos'
 
@@ -31,7 +32,7 @@ export function ConversasPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oferta])
 
-  const lista = conversas.data?.data ?? []
+  const lista = conversas.data?.pages.flatMap((p) => p.data) ?? []
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <MetaPagina titulo="Chat" privada />
@@ -56,12 +57,13 @@ export function ConversasPage() {
             return (
               <li key={c.id}>
                 <Link to={`/chat/${c.id}`} className="flex items-center gap-3 p-4 hover:bg-field">
-                  <MessageCircle aria-hidden="true" className="size-5 shrink-0 text-icon" />
+                  <Avatar url={c.other.avatarUrl} nome={c.other.displayName} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-14 font-semibold">{c.offer.title}</p>
+                    <p className="truncate text-14 font-semibold">{c.other.displayName}</p>
                     <p className="truncate text-13 text-muted">
-                      {c.lastMessage ? c.lastMessage.content : 'Sem mensagens ainda'} · {comprador ? 'você comprou' : 'você vende'}
+                      {comprador ? 'Compra' : 'Venda'} · {c.offer.title}
                     </p>
+                    <p className="truncate text-13 text-muted">{c.lastMessage ? c.lastMessage.content : 'Sem mensagens ainda'}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <span className="text-11 text-muted">{haQuanto(c.updatedAt)}</span>
@@ -72,6 +74,11 @@ export function ConversasPage() {
             )
           })}
         </ul>
+      )}
+      {conversas.hasNextPage && (
+        <Button variant="secondary" className="self-center" loading={conversas.isFetchingNextPage} onClick={() => conversas.fetchNextPage()}>
+          Carregar mais
+        </Button>
       )}
     </div>
   )
@@ -84,13 +91,23 @@ export function ConversaPage() {
   const conversa = useConversa(id)
   const mensagens = useMensagens(id)
   const enviar = useEnviarMensagem(id)
-  const fimRef = useRef<HTMLDivElement>(null)
+  const logRef = useRef<HTMLDivElement>(null)
+  const alturaAntes = useRef<number | null>(null)
   const [texto, setTexto] = useState('')
 
-  const quantidade = mensagens.data?.data.length ?? 0
-  useEffect(() => {
-    fimRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [quantidade])
+  // Mensagem nova rola para o fim; ao carregar as antigas, a leitura continua onde estava.
+  const ultima = mensagens.data?.pages[0]?.data[0]?.id
+  const paginas = mensagens.data?.pages.length ?? 0
+  const pronto = conversa.isSuccess
+  useLayoutEffect(() => {
+    const log = logRef.current
+    if (log) log.scrollTop = log.scrollHeight
+  }, [ultima, pronto])
+  useLayoutEffect(() => {
+    const log = logRef.current
+    if (log && alturaAntes.current !== null) log.scrollTop = log.scrollHeight - alturaAntes.current
+    alturaAntes.current = null
+  }, [paginas])
 
   if (conversa.isPending) return <Carregando texto="Abrindo conversa…" />
   if (conversa.isError) {
@@ -102,7 +119,7 @@ export function ConversaPage() {
   }
 
   const c = conversa.data
-  const lista = [...(mensagens.data?.data ?? [])].reverse()
+  const lista = (mensagens.data?.pages.flatMap((p) => p.data) ?? []).reverse()
 
   function submeter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -118,11 +135,15 @@ export function ConversaPage() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <MetaPagina titulo={`Conversa: ${c.offer.title}`} privada />
       <header className="flex flex-col gap-1 border-b border-line pb-4">
-        <Link to="/chat" className="text-13 text-muted hover:text-fg">
+        <Link to="/chat" className="touch-target flex items-center self-start text-13 text-muted hover:text-fg">
           ← Conversas
         </Link>
         <h1 className="font-title text-20 font-bold">{c.offer.title}</h1>
         <p className="text-13 text-muted">{preco(c.offer.priceCents)}</p>
+        <p className="mt-2 flex items-center gap-2 text-14 font-medium">
+          <Avatar url={c.other.avatarUrl} nome={c.other.displayName} />
+          {c.other.displayName}
+        </p>
       </header>
 
       {!c.contactsReleased && (
@@ -131,9 +152,23 @@ export function ConversaPage() {
         </CaixaInfo>
       )}
 
-      <div className="flex min-h-64 flex-col gap-2 rounded-md border border-line bg-surface p-4" role="log" aria-live="polite" aria-label="Mensagens">
+      {/* Área rolável precisa receber o teclado (axe: scrollable-region-focusable). */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <div ref={logRef} tabIndex={0} className="flex h-72 flex-col gap-2 overflow-y-auto rounded-md border border-line bg-surface p-4 md:h-120" role="log" aria-live="polite" aria-label="Mensagens">
+        {mensagens.hasNextPage && (
+          <Button size="sm" variant="secondary" className="self-center" loading={mensagens.isFetchingNextPage} onClick={() => {
+              alturaAntes.current = (logRef.current?.scrollHeight ?? 0) - (logRef.current?.scrollTop ?? 0)
+              void mensagens.fetchNextPage()
+            }}>
+            Ver mensagens anteriores
+          </Button>
+        )}
         {mensagens.isPending ? (
           <Carregando texto="Carregando mensagens…" />
+        ) : mensagens.isError ? (
+          <p role="alert" className="m-auto text-14 text-danger">
+            {mensagemDeErro(mensagens.error, 'Não foi possível carregar as mensagens.')}
+          </p>
         ) : lista.length === 0 ? (
           <p className="m-auto text-14 text-muted">Diga oi e combine os detalhes.</p>
         ) : (
@@ -141,13 +176,12 @@ export function ConversaPage() {
             const minha = m.senderId === usuario?.id
             return (
               <div key={m.id} className={cn('flex flex-col', minha ? 'items-end' : 'items-start')}>
-                <p className={cn('max-w-[80%] rounded-md px-3 py-2 text-14', minha ? 'bg-brand text-on-brand' : 'bg-field text-fg')}>{m.content}</p>
+                <p className={cn('max-w-[80%] rounded-md px-3 py-2 text-14 wrap-anywhere', minha ? 'bg-brand text-on-brand' : 'bg-field text-fg')}>{m.content}</p>
                 <span className="mt-0.5 text-11 text-muted">{haQuanto(m.createdAt)}</span>
               </div>
             )
           })
         )}
-        <div ref={fimRef} />
       </div>
 
       {c.readOnly ? (

@@ -1,4 +1,4 @@
-import { CircuitBoard, Cpu, Gpu, HardDrive, MemoryStick, Package, PlugZap, type LucideIcon } from 'lucide-react'
+import { CircuitBoard, Cpu, Fan, Gpu, HardDrive, MemoryStick, Package, PlugZap, type LucideIcon } from 'lucide-react'
 
 /** Categorias e condições aceitas pelo backend (EDTS-373), com rótulos em português. */
 export const CATEGORIAS: ReadonlyArray<{ valor: string; rotulo: string; icone: LucideIcon }> = [
@@ -8,6 +8,11 @@ export const CATEGORIAS: ReadonlyArray<{ valor: string; rotulo: string; icone: L
   { valor: 'storage', rotulo: 'Armazenamento', icone: HardDrive },
   { valor: 'motherboard', rotulo: 'Placa-mãe', icone: CircuitBoard },
   { valor: 'psu', rotulo: 'Fonte', icone: PlugZap },
+  // Nomes da migration 0007 (public.hardware_categories).
+  { valor: 'cpu_cooler', rotulo: 'Coolers e Water Coolers', icone: Fan },
+  { valor: 'case_fan', rotulo: 'Ventoinhas (Fans)', icone: Fan },
+  { valor: 'case_chassis', rotulo: 'Gabinetes', icone: Package },
+  { valor: 'other', rotulo: 'Outros Componentes e Periféricos', icone: Package },
 ]
 
 export const CONDICOES = [

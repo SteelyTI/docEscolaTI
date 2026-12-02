@@ -1,32 +1,35 @@
 import { Link } from 'react-router'
 import { Recycle, ScanSearch, ShieldCheck } from 'lucide-react'
+import { disponivel } from '@/lib/recursos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
 import { Cartao, IconeEmCaixa } from '@/components/ui/Exibicao'
 import { Logo } from '@/components/ui/Marca'
 
-const pilares = [
+const descricao = () => `O Steely é um marketplace de peças e componentes de TI reaproveitáveis${disponivel('scanner') ? ', com laudo por IA para cada anúncio' : ''}.`
+
+const pilares = () => [
   { icone: Recycle, titulo: 'Reuso que dá segunda vida', texto: 'Menos lixo eletrônico, mais hardware útil.', tom: 'esg' as const },
-  { icone: ShieldCheck, titulo: 'Confiança em cada negociação', texto: 'Moderação, avaliações e pagamento protegido.', tom: 'brand' as const },
-  { icone: ScanSearch, titulo: 'Laudo técnico com IA', texto: 'Identificação de peças pela foto em segundos.', tom: 'brand' as const },
+  { icone: ShieldCheck, titulo: 'Confiança em cada negociação', texto: disponivel('avaliarPedido') ? 'Moderação, avaliações e pagamento protegido.' : 'Denúncias, disputas e pagamento protegido.', tom: 'brand' as const },
+  ...(disponivel('scanner') ? [{ icone: ScanSearch, titulo: 'Laudo técnico com IA', texto: 'Identificação de peças pela foto em segundos.', tom: 'brand' as const }] : []),
 ]
 
 /** Tela 045 · Sobre o Steely (EDTS-296). */
 export default function SobrePage() {
   return (
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-      <MetaPagina titulo="Sobre o Steely" descricao="O Steely é um marketplace de peças e componentes de TI reaproveitáveis, com laudo por IA para cada anúncio." />
+      <MetaPagina titulo="Sobre o Steely" descricao={descricao()} />
       <header className="flex flex-col gap-4">
-        <Logo className="h-10 text-fg" />
+        <Logo className="h-10 self-start text-fg" />
         <h1 className="font-title text-24 font-bold">Sobre o Steely</h1>
         <p className="font-title text-18 font-medium text-brand">Conectando hardware com propósito.</p>
         <p className="text-15 text-muted">
-          O Steely é um marketplace de peças e componentes de TI reaproveitáveis, com laudo por IA para cada anúncio.
+          {descricao()}
         </p>
       </header>
 
-      <ul className="grid gap-4 md:grid-cols-3">
-        {pilares.map(({ icone: Icone, titulo, texto, tom }) => (
+      <ul className={`grid gap-4 ${pilares().length > 2 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        {pilares().map(({ icone: Icone, titulo, texto, tom }) => (
           <li key={titulo}>
             <Cartao className="flex h-full flex-col gap-3 p-5">
               <IconeEmCaixa tom={tom}>

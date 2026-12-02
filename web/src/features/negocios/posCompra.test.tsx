@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { screen } from '@testing-library/react'
-import { ANA, pedidoEntregue, pedidoPago } from '@/test/pedidos'
+import { ANA, BRUNO, pedidoEntregue, pedidoPago } from '@/test/pedidos'
 import { esperarSemViolacoes, logarComo, renderizarApp } from '@/test/utilidades'
 
 describe('Cancelar e avaliar pedido (telas 036 e 037)', () => {
@@ -17,6 +17,30 @@ describe('Cancelar e avaliar pedido (telas 036 e 037)', () => {
     await usuario.click(screen.getByRole('radio', { name: 'Desisti da compra' }))
     await usuario.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
     expect(await screen.findByText(/Pedido cancelado. O valor em custódia volta/)).toBeInTheDocument()
+    expect(await screen.findByText('Cancelado')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Encontro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
+  })
+
+  it('manda a mensagem dentro do motivo, que é o único campo da API', async () => {
+    const id = await pedidoPago()
+    logarComo(ANA)
+    const { usuario } = renderizarApp(`/pedidos/${id}/cancelar`)
+    await usuario.click(await screen.findByRole('radio', { name: 'Não consigo ir ao encontro' }))
+    await usuario.type(screen.getByLabelText(/Mensagem ao vendedor/), 'Surgiu uma viagem.')
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
+    expect(await screen.findByText('Não consigo ir ao encontro: Surgiu uma viagem.')).toBeInTheDocument()
+  })
+
+  it('quem vendeu também cancela, com motivo opcional', async () => {
+    const id = await pedidoPago()
+    logarComo(BRUNO)
+    const { usuario } = renderizarApp(`/pedidos/${id}`)
+    await usuario.click(await screen.findByRole('link', { name: 'Cancelar pedido' }))
+    expect(await screen.findByLabelText(/Motivo \(opcional\)/)).toBeInTheDocument()
+    await esperarSemViolacoes()
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
+    expect(await screen.findByText('Pedido cancelado. O valor em custódia volta para quem comprou.')).toBeInTheDocument()
     expect(await screen.findByText('Cancelado')).toBeInTheDocument()
   })
 

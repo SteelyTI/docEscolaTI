@@ -21,3 +21,8 @@ export function useSaudeApi(ativo = true) {
 export function confirmarTokenNoServidor() {
   return resultado(cliente.GET('/api/v1/me', { headers: { [SEM_RENOVACAO]: '1' } }))
 }
+
+/** Identidade que o servidor confirma pelo token (GET /me): id, e-mail e papel. */
+export function useUsuarioDoToken() {
+  return useQuery({ queryKey: ['sessao', 'eu'], queryFn: ({ signal }) => resultado(cliente.GET('/api/v1/me', { signal })) })
+}

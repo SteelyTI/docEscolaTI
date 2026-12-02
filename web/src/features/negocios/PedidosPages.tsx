@@ -7,25 +7,30 @@ import {
 import { useSessao } from '@/api/auth'
 import { useDisputas } from '@/api/garantia'
 import { mensagemDeErro } from '@/api/erros'
+import { podeCancelar } from '@/lib/pedidos'
 import type { Encontro as EncontroTipo, Pedido, StatusPedido } from '@/api/contratos'
 import { preco } from '@/lib/anuncios'
-import { dataCurta } from '@/lib/formatar'
+import { dataCurta, dataHora } from '@/lib/formatar'
+import { disponivel } from '@/lib/recursos'
 import { useAgora } from '@/lib/useAgora'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
 import { CampoTexto, RotuloCampo, classeEntrada } from '@/components/ui/Campo'
 import { CaixaInfo, Cartao, Etiqueta } from '@/components/ui/Exibicao'
+import { CaixaSelecao } from '@/components/ui/Selecao'
 import { Carregando } from '@/components/ui/Spinner'
 import { fimDaGarantia } from '@/features/garantia/AbrirCasoPages'
 import { DenunciarDialog, disputaResolvida } from '@/features/garantia/comum'
 
 const ROTULO_STATUS: Record<StatusPedido, string> = {
+  CREATED: 'Criado',
   AWAITING_MEETUP: 'Aguardando encontro',
   IN_CUSTODY: 'Entregue · em garantia',
   COMPLETED: 'Concluído',
-  CANCELLED: 'Cancelado',
   REFUNDED: 'Estornado',
+  DISPUTED: 'Em disputa',
+  CANCELLED: 'Cancelado',
 }
 
 const ROTULO_ENCONTRO: Record<EncontroTipo['status'], string> = {
@@ -37,7 +42,7 @@ const ROTULO_ENCONTRO: Record<EncontroTipo['status'], string> = {
 }
 
 function tomStatus(s: StatusPedido) {
-  return s === 'COMPLETED' ? 'brand' : s === 'REFUNDED' || s === 'CANCELLED' ? 'danger' : 'muted'
+  return s === 'COMPLETED' ? 'brand' : s === 'REFUNDED' || s === 'DISPUTED' ? 'danger' : 'muted'
 }
 
 /** Lista de pedidos de compra e venda (EDTS-411). */
@@ -94,17 +99,20 @@ function FormAgendar({ pedido, aoConcluir }: { pedido: Pedido; aoConcluir: () =>
   const agendar = useAgendarEncontro(pedido.id)
   const locais = useLocaisSeguros()
   const [modo, setModo] = useState<'seguro' | 'outro'>('seguro')
+  const [aceite, setAceite] = useState(false)
+  const [erroAceite, setErroAceite] = useState('')
 
   function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const d = new FormData(e.currentTarget)
     const quando = String(d.get('quando') ?? '')
     if (!quando) return avisar('Escolha data e hora.', 'erro')
+    if (modo === 'outro' && !aceite) return setErroAceite('Confirme que aceita o risco para marcar fora de um ponto seguro.')
     const base = { scheduledAt: new Date(quando).toISOString(), notes: String(d.get('obs') ?? '').trim() || undefined }
     const corpo =
       modo === 'seguro'
         ? { ...base, safePointId: String(d.get('local') ?? '') }
-        : { ...base, customPlace: { name: String(d.get('nome') ?? ''), address: String(d.get('endereco') ?? '') } }
+        : { ...base, customPlace: { name: String(d.get('nome') ?? ''), address: String(d.get('endereco') ?? '') }, acceptUnsafePlace: true }
     agendar.mutate(corpo, {
       onSuccess: () => {
         avisar('Encontro marcado. A outra pessoa tem 24 h para confirmar.')
@@ -144,6 +152,9 @@ function FormAgendar({ pedido, aoConcluir }: { pedido: Pedido; aoConcluir: () =>
         <>
           <CampoTexto label="Nome do local" name="nome" required minLength={3} />
           <CampoTexto label="Endereço" name="endereco" required minLength={5} hint="Só use lugares públicos e movimentados." />
+          <CaixaSelecao checked={aceite} onCheckedChange={setAceite} error={aceite ? undefined : erroAceite}>
+            Entendo que este lugar não é um ponto seguro e aceito o risco.
+          </CaixaSelecao>
         </>
       )}
       <CampoTexto label="Observações (opcional)" name="obs" maxLength={300} />
@@ -159,7 +170,8 @@ function Encontro({ pedido }: { pedido: Pedido }) {
   const e = pedido.meetup as EncontroTipo
   const confirmar = useConfirmarEncontro(pedido.id)
   const cancelar = useCancelarEncontro(pedido.id)
-  const aceitarInseguro = false
+  const [aceitarInseguro, setAceitarInseguro] = useState(false)
+  const foraDoPontoSeguro = !e.safePointId
   const ehComprador = usuario?.id === pedido.buyerId
   const ativo = e.status === 'PENDENTE' || e.status === 'CONFIRMADO'
 
@@ -171,13 +183,18 @@ function Encontro({ pedido }: { pedido: Pedido }) {
           <p className="font-semibold">{e.placeName}</p>
           <p className="text-13 text-muted">{e.placeAddress}</p>
           <p className="text-13 text-muted">
-            {dataCurta(e.scheduledAt)} · status: {ROTULO_ENCONTRO[e.status]}
+            {dataHora(e.scheduledAt)} · status: {ROTULO_ENCONTRO[e.status]}
           </p>
         </div>
       </div>
+      {e.status === 'PENDENTE' && foraDoPontoSeguro && (
+        <CaixaSelecao checked={aceitarInseguro} onCheckedChange={setAceitarInseguro}>
+          Este lugar não é um ponto seguro. Aceito o risco para confirmar.
+        </CaixaSelecao>
+      )}
       {e.status === 'PENDENTE' && (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" loading={confirmar.isPending} icon={<Check aria-hidden="true" className="size-4" />} onClick={() => confirmar.mutate({ encontroId: e.id, aceitarLocalInseguro: aceitarInseguro }, { onError: (er) => avisar(mensagemDeErro(er), 'erro') })}>
+          <Button size="sm" disabled={foraDoPontoSeguro && !aceitarInseguro} loading={confirmar.isPending} icon={<Check aria-hidden="true" className="size-4" />} onClick={() => confirmar.mutate({ encontroId: e.id, aceitarLocalInseguro: aceitarInseguro }, { onError: (er) => avisar(mensagemDeErro(er), 'erro') })}>
             Confirmar encontro
           </Button>
           <Button size="sm" variant="secondary" loading={cancelar.isPending} onClick={() => cancelar.mutate(e.id, { onError: (er) => avisar(mensagemDeErro(er), 'erro') })}>
@@ -218,7 +235,7 @@ function QrComprador({ pedido }: { pedido: Pedido }) {
           <Button size="sm" variant="secondary" icon={<Copy aria-hidden="true" className="size-4" />} onClick={() => navigator.clipboard?.writeText(qr.manualCode).then(() => avisar('Código copiado.'))}>
             Copiar código
           </Button>
-          <p className="text-11 text-muted">Válido até {dataCurta(qr.validUntil)}. Gere de novo se expirar.</p>
+          <p className="text-11 text-muted">Válido até {dataHora(qr.validUntil)}. Gere de novo se expirar.</p>
         </>
       )}
     </div>
@@ -293,7 +310,9 @@ export function PedidoPage() {
   const doPedido = disputas.data?.filter((d) => d.orderId === p.id) ?? []
   const disputa = doPedido.find((d) => !disputaResolvida(d.status)) ?? doPedido.at(-1)
   const emDisputa = Boolean(disputa && !disputaResolvida(disputa.status))
-  const naGarantia = p.status === 'IN_CUSTODY' && p.deliveredAt !== null && fimDaGarantia(p.deliveredAt).getTime() > agora
+  const aguardando = p.status === 'AWAITING_MEETUP'
+  const podeMarcar = aguardando && (!p.meetup || p.meetup.status === 'CANCELADO' || p.meetup.status === 'EXPIRADO')
+  const naGarantia = p.status === 'IN_CUSTODY' && p.deliveredAt && fimDaGarantia(p.deliveredAt).getTime() > agora
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -312,7 +331,7 @@ export function PedidoPage() {
           <p className="text-13 text-muted">Total: {preco(p.amountCents)}</p>
           {p.discountCents > 0 && <p className="text-13 text-muted">Desconto em moedas: {preco(p.discountCents)}</p>}
           <p className="text-13 text-muted">Pago no gateway: {preco(p.paidCents)}</p>
-          {compra && p.cashbackCoins > 0 && <p className="text-13 text-brand">Cashback previsto: {p.cashbackCoins} moedas</p>}
+          {compra && p.cashbackCoins > 0 && p.status !== 'CANCELLED' && p.status !== 'REFUNDED' && <p className="text-13 text-brand">Cashback previsto: {p.cashbackCoins} moedas</p>}
         </Cartao>
         <Cartao className="flex flex-col gap-2 p-4">
           <h2 className="flex items-center gap-2 font-title text-16 font-medium">
@@ -322,31 +341,32 @@ export function PedidoPage() {
             {custodia.status === 'RETIDO' ? 'Retido pelo Steely' : custodia.status === 'LIBERADO' ? 'Liberado ao vendedor' : 'Estornado ao comprador'}
           </p>
           {custodia.custodyReleasesAt && <p className="text-13 text-muted">Libera em {dataCurta(custodia.custodyReleasesAt)} (fim da garantia).</p>}
-          <p className="text-11 text-muted">Pagamento simulado · {custodia.gatewayProvider}</p>
+          <p className="text-11 text-muted">Pagamento simulado ({custodia.gatewayProvider.replace('_SANDBOX', '').toLowerCase()}, ambiente de teste)</p>
         </Cartao>
       </div>
 
-      <section aria-labelledby="titulo-encontro" className="flex flex-col gap-3">
+      {(p.meetup || podeMarcar) && <section aria-labelledby="titulo-encontro" className="flex flex-col gap-3">
         <h2 id="titulo-encontro" className="flex items-center gap-2 font-title text-18 font-bold">
           <Handshake aria-hidden="true" className="size-5 text-brand" /> Encontro
         </h2>
-        {p.meetup ? (
+        {p.meetup && (
           <Cartao className="p-4">
             <Encontro pedido={p} />
           </Cartao>
-        ) : p.status === 'AWAITING_MEETUP' ? (
+        )}
+        {podeMarcar ? (
           <Cartao className="flex flex-col gap-3 p-4">
             {agendando ? (
               <FormAgendar pedido={p} aoConcluir={() => setAgendando(false)} />
             ) : (
               <>
-                <p className="text-14 text-muted">Marque o encontro para a entrega. Use sempre um lugar público.</p>
+                <p className="text-14 text-muted">{p.meetup ? 'Marque um novo encontro para a entrega.' : 'Marque o encontro para a entrega.'} Use sempre um lugar público.</p>
                 <Button onClick={() => setAgendando(true)}>Marcar encontro</Button>
               </>
             )}
           </Cartao>
         ) : null}
-      </section>
+      </section>}
 
       {disputa && (
         <CaixaInfo tom={emDisputa ? 'danger' : 'brand'} icon={<ShieldAlert className="size-4" />} role="status">
@@ -382,7 +402,7 @@ export function PedidoPage() {
             <li key={`${ev.code}-${i}`} className="relative">
               <span aria-hidden="true" className="absolute -left-[1.4rem] top-1.5 size-2.5 rounded-full bg-brand" />
               <p className="text-14 font-medium">{ev.label}</p>
-              <p className="text-11 text-muted">{dataCurta(ev.at)}</p>
+              <p className="text-11 text-muted">{dataHora(ev.at)}</p>
             </li>
           ))}
         </ol>
@@ -392,12 +412,12 @@ export function PedidoPage() {
         <Button variant="ghost" className="text-danger" onClick={() => setDenunciando(true)}>
           Denunciar
         </Button>
-        {compra && p.status === 'AWAITING_MEETUP' && (
+        {podeCancelar(p) && disponivel('cancelarPedido') && (
           <Button asChild variant="danger">
             <Link to={`/pedidos/${p.id}/cancelar`}>Cancelar pedido</Link>
           </Button>
         )}
-        {p.deliveredAt && p.status !== 'CANCELLED' && (
+        {p.deliveredAt && disponivel('avaliarPedido') && (
           <Button asChild variant="secondary">
             <Link to={`/pedidos/${p.id}/avaliar`}>Avaliar transação</Link>
           </Button>

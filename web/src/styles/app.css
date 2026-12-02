@@ -112,6 +112,11 @@
     outline-offset: 2px;
   }
 
+  /* Título que recebe foco por código na troca de página: não é controle, dispensa o contorno. */
+  h1[tabindex='-1']:focus-visible {
+    outline: none;
+  }
+
   ::placeholder {
     color: var(--st-text-placeholder);
     opacity: 1;

@@ -85,23 +85,14 @@ export const desativar2faSchema = z.object({
 
 export const PALAVRA_EXCLUSAO = 'EXCLUIR'
 
-/** Pedido de exclusão (tela 056, STY010-RN03 e ADR-07): ciência, palavra de confirmação e senha atual. */
+/** Pedido de exclusão (tela 056, STY010-RN03 e ADR-07): ciência e palavra de confirmação. A API identifica a pessoa pela sessão e não recebe senha. */
 export const excluirContaSchema = z.object({
   acknowledge: z.boolean().refine((v) => v, { error: 'Confirme que entende as consequências.' }),
   confirmation: z
     .string({ error: MSG.obrigatorio })
     .trim()
     .refine((v) => v === PALAVRA_EXCLUSAO, { error: `Digite ${PALAVRA_EXCLUSAO} em letras maiúsculas.` }),
-  password: z.string({ error: MSG.obrigatorio }).min(1, { error: 'Informe sua senha atual.' }),
 })
-
-/** Resposta do backend (lgpd.py). As datas vêm em UTC sem o "Z", então ele é acrescentado. */
-export const exclusaoAgendadaSchema = z
-  .object({ protocolo_lgpd: z.string(), data_expurgo_prevista: z.string() })
-  .transform((r) => ({
-    protocol: r.protocolo_lgpd,
-    effectiveAt: /(Z|[+-]\d{2}:\d{2})$/.test(r.data_expurgo_prevista) ? r.data_expurgo_prevista : `${r.data_expurgo_prevista}Z`,
-  }))
 
 export type Perfil = z.infer<typeof perfilSchema>
 export type EditarPerfilInput = z.input<typeof editarPerfilSchema>

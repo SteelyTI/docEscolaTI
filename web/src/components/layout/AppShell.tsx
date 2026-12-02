@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { DropdownMenu } from 'radix-ui'
 import { Bell, ChevronDown, CircleHelp, Handshake, Heart, House, Leaf, LogOut, MessageCircle, Package, Plus, Recycle, Scale, Search, ShieldCheck, Tag, User, Wallet } from 'lucide-react'
 import { useSair, useSessao } from '@/api/auth'
 import { useEncerrarSessaoLocal } from '@/api/conta'
 import { avisar } from '@/stores/avisos'
 import { cn } from '@/lib/cn'
+import { telaDisponivel } from '@/lib/recursos'
+import { IndisponivelPage } from '@/features/paginas'
 import { Avatar, Logo } from '@/components/ui/Marca'
 import { Button } from '@/components/ui/Button'
 import { Confirmacao } from '@/components/ui/Modal'
@@ -86,15 +88,21 @@ function MenuUsuario() {
             <DropdownMenu.Item className={item} onSelect={() => navigate('/disputas')}>
               <Scale aria-hidden="true" className="size-4 text-icon" /> Disputas e denúncias
             </DropdownMenu.Item>
-            <DropdownMenu.Item className={item} onSelect={() => navigate('/impacto-esg')}>
-              <Leaf aria-hidden="true" className="size-4 text-icon" /> Impacto ESG
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={item} onSelect={() => navigate('/ecopontos')}>
-              <Recycle aria-hidden="true" className="size-4 text-icon" /> Ecopontos
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={item} onSelect={() => navigate('/seguranca')}>
-              <ShieldCheck aria-hidden="true" className="size-4 text-icon" /> Segurança
-            </DropdownMenu.Item>
+            {telaDisponivel('/impacto-esg') && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/impacto-esg')}>
+                <Leaf aria-hidden="true" className="size-4 text-icon" /> Impacto ESG
+              </DropdownMenu.Item>
+            )}
+            {telaDisponivel('/ecopontos') && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/ecopontos')}>
+                <Recycle aria-hidden="true" className="size-4 text-icon" /> Ecopontos
+              </DropdownMenu.Item>
+            )}
+            {telaDisponivel('/seguranca') && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/seguranca')}>
+                <ShieldCheck aria-hidden="true" className="size-4 text-icon" /> Segurança
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item className={item} onSelect={() => navigate('/ajuda')}>
               <CircleHelp aria-hidden="true" className="size-4 text-icon" /> Central de Ajuda
             </DropdownMenu.Item>
@@ -162,6 +170,7 @@ function Busca() {
  */
 export function AppShell() {
   useFocoNaTroca()
+  const { pathname } = useLocation()
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[auto_1fr]">
@@ -224,7 +233,7 @@ export function AppShell() {
         </header>
 
         <main id="conteudo" className="bottom-nav-offset mx-auto w-full max-w-content flex-1 px-4 pt-6 md:px-6 lg:px-10 lg:pb-12">
-          <Outlet />
+          {telaDisponivel(pathname) ? <Outlet /> : <IndisponivelPage />}
         </main>
 
         <footer className="hidden items-center justify-between gap-4 border-t border-line px-10 py-6 text-13 text-muted lg:flex">

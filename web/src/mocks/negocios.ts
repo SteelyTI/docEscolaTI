@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { obterAnuncio } from './anuncios'
+import { db } from './db'
 import { ID_ANA, ID_BRUNO, ID_CARLA } from './ids'
 
 /**
@@ -29,7 +30,7 @@ type Pedido = Record<string, unknown> & { id: string; buyerId: string; sellerId:
 type Proposta = Record<string, unknown> & { id: string; offerId: string; buyerId: string; sellerId: string; status: string; awaiting: string; counterRounds: number; amountCents: number }
 type Mensagem = { id: string; chatId: string; senderId: string; content: string; createdAt: string; readAt: string | null }
 type Chat = Record<string, unknown> & { id: string; offerId: string; buyerId: string; sellerId: string; mensagens: Mensagem[] }
-type Notif = { id: string; category: string; title: string; body: string; readAt: string | null; createdAt: string; reference: null }
+type Notif = { id: string; category: string; title: string; body: string; readAt: string | null; createdAt: string; type: string; referenceType: null; referenceId: null }
 
 const carteiras = new Map<string, Carteira>()
 const lancamentos = new Map<string, Lanc[]>()
@@ -58,7 +59,7 @@ function lancar(id: string, lanc: Omit<Lanc, 'id' | 'createdAt'>) {
 
 function notificar(id: string, titulo: string, corpo: string, categoria = 'NEGOCIACOES') {
   const lista = notificacoes.get(id) ?? []
-  lista.unshift({ id: `not-${crypto.randomUUID().slice(0, 8)}`, category: categoria, title: titulo, body: corpo, readAt: null, createdAt: agora(), reference: null })
+  lista.unshift({ id: `not-${crypto.randomUUID().slice(0, 8)}`, category: categoria, title: titulo, body: corpo, readAt: null, createdAt: agora(), type: categoria, referenceType: null, referenceId: null })
   notificacoes.set(id, lista)
 }
 
@@ -170,6 +171,9 @@ export function handlersNegocios(autenticar: Autenticar) {
       const anuncio = obterAnuncio(p.get('offerId') ?? '')
       if (!anuncio) return problema(404, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível.')
       const proposta = p.get('proposalId') ? propostas.get(p.get('proposalId') as string) : undefined
+      if (p.get('proposalId') && (!proposta || proposta.status !== 'ACEITA' || proposta.offerId !== anuncio.id)) {
+        return problema(409, 'PROPOSAL_NOT_ACCEPTED', 'Essa proposta não vale mais para este anúncio.')
+      }
       const valor = proposta ? proposta.amountCents : anuncio.preco_centavos
       const moedas = carteiraDe(id).moedas
       return HttpResponse.json({
@@ -262,26 +266,28 @@ export function handlersNegocios(autenticar: Autenticar) {
       return HttpResponse.json(p)
     }),
 
-    // ---------------- Cancelar e avaliar (contrato assumido: o backend ainda não tem estas rotas) ----------------
+    // ---------------- Cancelar (CancelOrderIn) e avaliar (sem rota no backend) ----------------
     http.post(`${BASE}/orders/:id/cancel`, async ({ request, params }) => {
       await delay(LATENCIA)
       const id = quem(request)
       if (!id) return semLogin()
       const p = pedidoDe(String(params.id))
       if (!p || (p.buyerId !== id && p.sellerId !== id)) return problema(404, 'NOT_FOUND', 'Pedido não encontrado.')
-      if (p.buyerId !== id) return problema(403, 'FORBIDDEN', 'Só o comprador cancela o pedido.')
-      if (p.status !== 'AWAITING_MEETUP') return problema(409, 'ORDER_NOT_CANCELLABLE', 'Depois da entrega o pedido não pode ser cancelado. Use a garantia.')
-      const { reason } = (await request.json()) as { reason?: string; message?: string }
-      if (!reason) return problema(422, 'VALIDATION_ERROR', 'Escolha o motivo do cancelamento.')
-      const c = carteiraDe(id)
+      if (p.status === 'CANCELLED') return HttpResponse.json(p)
+      if (p.status !== 'AWAITING_MEETUP') return problema(409, 'ORDER_NOT_CANCELLABLE', 'Só é possível cancelar antes da entrega.')
+      const corpo = (await request.json()) as { reason?: string | null }
+      const fora = Object.keys(corpo).some((campo) => campo !== 'reason')
+      if (fora || (corpo.reason?.length ?? 0) > 300) return problema(422, 'VALIDATION_ERROR', 'Um ou mais campos são inválidos.')
+      const c = carteiraDe(p.buyerId)
       c.moedas += Number(p.coinsDiscountUsed ?? 0)
       c.comprasEmCustodia = Math.max(0, c.comprasEmCustodia - Number(p.paidCents ?? 0))
+      c.saldoCentavos += Number(p.paidCents ?? 0)
       p.status = 'CANCELLED'
       p.escrow = { ...(p.escrow as object), status: 'ESTORNADO', custodyReleaseStatus: 'ESTORNADO_GATEWAY' }
       if (p.meetup) p.meetup = { ...(p.meetup as object), status: 'CANCELADO' }
       qrs.delete(p.id)
-      p.timeline = [...(p.timeline as object[]), ...eventos(['CANCELADO', 'Pedido cancelado pelo comprador'])]
-      notificar(p.sellerId, 'Pedido cancelado', `${String(p.offerTitle)}: o comprador cancelou o pedido.`)
+      p.timeline = [...(p.timeline as object[]), ...eventos(['ORDER_CANCELLED_BEFORE_DELIVERY', corpo.reason || 'Pedido cancelado antes da entrega'])]
+      notificar(id === p.buyerId ? p.sellerId : p.buyerId, 'Pedido cancelado', `${String(p.offerTitle)}: ${id === p.buyerId ? 'o comprador' : 'o vendedor'} cancelou o pedido.`)
       return HttpResponse.json(p)
     }),
 
@@ -609,7 +615,10 @@ function chatJson(c: Chat, quemVe: string) {
   const ultima = mensagens.at(-1) ?? null
   const naoLidas = mensagens.filter((m) => m.senderId !== quemVe && !m.readAt).length
   const propostaDoChat = [...propostas.values()].filter((p) => p.offerId === c.offerId && p.buyerId === c.buyerId).at(-1) ?? null
-  return { ...resto, lastMessage: ultima, unreadCount: naoLidas, proposal: propostaDoChat }
+  const outroId = c.buyerId === quemVe ? c.sellerId : c.buyerId
+  const outro = db.usuarios.find((u) => u.id === outroId)
+  const other = { id: outroId, displayName: outro?.displayName ?? 'Usuário Steely', avatarUrl: outro?.avatarUrl ?? null }
+  return { ...resto, other, lastMessage: ultima, unreadCount: naoLidas, proposal: propostaDoChat }
 }
 
 export function reiniciarNegocios() {

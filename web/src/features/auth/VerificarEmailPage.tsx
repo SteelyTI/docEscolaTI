@@ -36,7 +36,7 @@ export default function VerificarEmailPage() {
             { email: envio.email, code },
             {
               onSuccess: () => {
-                avisar('Conta criada! Você ganhou moedas de boas-vindas.')
+                avisar('Conta criada!')
                 navigate('/perfil', { replace: true })
               },
               onError: () => setCodigo(''),
