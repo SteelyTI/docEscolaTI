@@ -19,9 +19,13 @@ const CENARIOS = [
 
 /** Impressão digital da foto para o limiar; sem Web Crypto (ambientes de teste), usa nome, tamanho e data. */
 async function hashDaFoto(arquivo: File): Promise<string> {
-  if (globalThis.crypto?.subtle && typeof arquivo.arrayBuffer === 'function') {
-    const digest = await crypto.subtle.digest('SHA-256', await arquivo.arrayBuffer())
-    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  try {
+    if (globalThis.crypto?.subtle && typeof arquivo.arrayBuffer === 'function') {
+      const digest = await crypto.subtle.digest('SHA-256', await arquivo.arrayBuffer())
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+    }
+  } catch {
+    // Ambientes jsdom/Node podem recusar File.arrayBuffer() em SubtleCrypto.
   }
   return `${arquivo.name}-${arquivo.size}-${arquivo.lastModified}`
 }

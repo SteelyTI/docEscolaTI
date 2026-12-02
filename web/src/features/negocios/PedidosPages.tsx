@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { QRCodeSVG } from 'qrcode.react'
 import { Check, Clock, Copy, Handshake, MapPin, MessageCircle, QrCode, ShieldAlert, ShieldCheck, Truck } from 'lucide-react'
 import {
   useAgendarEncontro, useCancelarEncontro, useConfirmarEncontro, useConfirmarEntrega, useGerarQr, useLocaisSeguros, usePedido, usePedidos,
@@ -49,7 +50,11 @@ function tomStatus(s: StatusPedido) {
 export function PedidosPage() {
   const pedidos = usePedidos()
   const { data: usuario } = useSessao()
-  const lista = pedidos.data?.data ?? []
+  const [aba, setAba] = useState<'todos' | 'compras' | 'vendas'>('todos')
+  const todos = pedidos.data?.data ?? []
+  const compras = todos.filter((p) => p.buyerId === usuario?.id)
+  const vendas = todos.filter((p) => p.sellerId === usuario?.id)
+  const lista = aba === 'compras' ? compras : aba === 'vendas' ? vendas : todos
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <MetaPagina titulo="Meus pedidos" privada />
@@ -57,6 +62,30 @@ export function PedidosPage() {
         <h1 className="font-title text-24 font-bold">Meus pedidos</h1>
         <p className="text-14 text-muted">Compras e vendas com o valor guardado até a entrega.</p>
       </header>
+      <div role="tablist" aria-label="Filtrar pedidos" className="flex flex-wrap gap-2">
+        {(
+          [
+            { id: 'todos', rotulo: `Todos (${todos.length})` },
+            { id: 'compras', rotulo: `Compras (${compras.length})` },
+            { id: 'vendas', rotulo: `Vendas (${vendas.length})` },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={aba === t.id}
+            onClick={() => setAba(t.id)}
+            className={`min-h-10 rounded-full border px-4 text-13 font-semibold transition ${
+              aba === t.id
+                ? 'border-brand bg-brand-soft text-brand'
+                : 'border-line bg-surface text-muted hover:text-fg'
+            }`}
+          >
+            {t.rotulo}
+          </button>
+        ))}
+      </div>
       {pedidos.isPending ? (
         <Carregando texto="Carregando pedidos…" />
       ) : pedidos.isError ? (
@@ -224,6 +253,9 @@ function QrComprador({ pedido }: { pedido: Pedido }) {
         </Button>
       ) : (
         <>
+          <div className="w-fit rounded-md bg-white p-3">
+            <QRCodeSVG value={qr.payload} size={192} includeMargin />
+          </div>
           <p className="text-13 text-muted">Código manual (se a câmera falhar):</p>
           <p className="font-title text-24 font-bold tracking-widest" aria-label={`Código de entrega ${qr.manualCode.split('').join(' ')}`}>
             {qr.manualCode}

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { DEMO } from '@/mocks/demo'
 import { server } from '@/mocks/server'
@@ -55,37 +55,62 @@ describe('fora da demonstração', () => {
     expect(screen.queryByText(/RTX 3060/)).not.toBeInTheDocument()
   })
 
-  it('o perfil mostra só números que as rotas reais devolvem, e a reputação como indisponível', async () => {
+  it('o perfil usa os dados de /me/profile quando a rota existe no servidor', async () => {
     vi.stubEnv('VITE_API_MOCK', 'nao')
     server.use(
-      http.get('*/api/v1/offers/me', () => HttpResponse.json({ data: [{ status: 'ATIVA' }, { status: 'ATIVA' }, { status: 'PAUSADA' }], meta: { hasMore: false, limit: 3, nextCursor: null } })),
-      http.get('*/api/v1/esg/me', () => HttpResponse.json({ totalKg: 12.5, co2Kg: 80, items: 3, transactions: 2, period: 'ALL' })),
-      http.get('*/api/v1/me/address', () => HttpResponse.json({ neighborhood: 'Zona 7', city: 'Maringá', state: 'PR', latitude: -23.4, longitude: -51.9 })),
+      http.get('*/api/v1/me/profile', () =>
+        HttpResponse.json({
+          id: 'user-1',
+          displayName: 'Ana Pereira',
+          avatarUrl: null,
+          bio: 'Colecionador de placas',
+          region: 'Zona 7, Maringá · PR',
+          memberSince: '2025-01-10T00:00:00Z',
+          emailMasked: 'a***@exemplo.com',
+          emailVerified: true,
+          twoFactorEnabled: false,
+          coins: 340,
+          listings: { active: 2, paused: 1 },
+          reputation: { average: null, reviews: 0, deals: 2, criteria: [] },
+          esg: { kgAvoided: 12.5, badges: [{ id: 'b1', kind: 'recycler' }] },
+        }),
+      ),
     )
     logarComo(DEMO.contas[0].email)
     renderizarApp('/perfil')
     expect(await screen.findByRole('heading', { level: 1, name: 'Perfil' })).toBeInTheDocument()
     expect(await screen.findByText('12,5 kg')).toBeInTheDocument()
-    expect(await screen.findByText('Zona 7, Maringá · PR')).toBeInTheDocument()
-    expect(await screen.findByText('2 ativos · 1 pausado')).toBeInTheDocument()
+    expect(await screen.findByText(/Zona 7, Maringá · PR/)).toBeInTheDocument()
     expect(screen.getByText('340')).toBeInTheDocument()
-    expect(screen.getByText('ainda não disponível')).toBeInTheDocument()
-    expect(screen.getByText(/As avaliações de outras pessoas ainda não estão disponíveis/)).toBeInTheDocument()
-    // Sem rota no servidor: nada de editar perfil nem de segurança.
-    expect(screen.queryByRole('link', { name: /Editar perfil/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Segurança/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Editar perfil/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Segurança/ })).toBeInTheDocument()
   })
 
-  it('o perfil mostra "—" onde a rota falha e "Região não informada" quando não há bairro', async () => {
+  it('o perfil mostra "—" quando não há avaliações e "Região não informada" sem bairro', async () => {
     vi.stubEnv('VITE_API_MOCK', 'nao')
     server.use(
-      http.get('*/api/v1/esg/me', () => HttpResponse.json({ code: 'INTERNAL_ERROR', detail: 'erro' }, { status: 500 })),
-      http.get('*/api/v1/me/address', () => HttpResponse.json({ code: 'NOT_FOUND', detail: 'Sem bairro' }, { status: 404 })),
+      http.get('*/api/v1/me/profile', () =>
+        HttpResponse.json({
+          id: 'user-1',
+          displayName: 'Ana Pereira',
+          avatarUrl: null,
+          bio: '',
+          region: '',
+          memberSince: '2025-01-10T00:00:00Z',
+          emailMasked: 'a***@exemplo.com',
+          emailVerified: true,
+          twoFactorEnabled: false,
+          coins: 0,
+          listings: { active: 0, paused: 0 },
+          reputation: { average: null, reviews: 0, deals: 0, criteria: [] },
+          esg: { kgAvoided: 0, badges: [] },
+        }),
+      ),
     )
     logarComo(DEMO.contas[0].email)
     renderizarApp('/perfil')
-    expect(await screen.findByText('Região não informada')).toBeInTheDocument()
+    expect(await screen.findByText(/Região não informada/)).toBeInTheDocument()
     expect(await screen.findByText('de resíduo evitado')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2))
+    expect(screen.getByText('—')).toBeInTheDocument()
   })
 })

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ChevronLeft, ImagePlus, Info, LocateFixed, Plus, Trash2, X, Zap } from 'lucide-react'
+import { ChevronLeft, ImagePlus, Info, LocateFixed, Plus, ScanLine, Trash2, X, Zap } from 'lucide-react'
 import { useCriarAnuncio, useReferenciaPreco, type NovoAnuncio } from '@/api/anuncios'
+import { cliente, resultado } from '@/api/cliente'
 import { mensagemDeErro } from '@/api/erros'
-import { ApiError } from '@/api/http'
+import { ApiError, api } from '@/api/http'
 import { CATEGORIAS, CIDADES_REFERENCIA, CONDICOES, categoria, centavosDe, erroDePreco, PRECO_MAXIMO_CENTAVOS, preco, precoForaDaFaixa, rotuloCondicao } from '@/lib/anuncios'
 import { cn } from '@/lib/cn'
 import { disponivel } from '@/lib/recursos'
@@ -18,6 +19,72 @@ const ETAPAS = ['Fotos', 'Detalhes', 'Preço e local', 'Revisão'] as const
 const MAX_FOTOS = 6
 const MAX_BYTES_FOTO = 10 * 1024 * 1024
 const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp']
+
+const UF_POR_ESTADO: Record<string, string> = {
+  acre: 'AC', alagoas: 'AL', amapa: 'AP', amazonas: 'AM', bahia: 'BA', ceara: 'CE',
+  'distrito federal': 'DF', 'espirito santo': 'ES', goias: 'GO', maranhao: 'MA',
+  'mato grosso': 'MT', 'mato grosso do sul': 'MS', 'minas gerais': 'MG', para: 'PA',
+  paraiba: 'PB', parana: 'PR', pernambuco: 'PE', piaui: 'PI', 'rio de janeiro': 'RJ',
+  'rio grande do norte': 'RN', 'rio grande do sul': 'RS', rondonia: 'RO', roraima: 'RR',
+  'santa catarina': 'SC', 'sao paulo': 'SP', sergipe: 'SE', tocantins: 'TO',
+}
+
+const SLUG_POR_CATEGORIA: Record<string, string> = {
+  'placa de video': 'gpu',
+  gpu: 'gpu',
+  processador: 'cpu',
+  cpu: 'cpu',
+  'memoria ram': 'ram',
+  memoria: 'ram',
+  ram: 'ram',
+  armazenamento: 'storage',
+  storage: 'storage',
+  'placa-mae': 'motherboard',
+  'placa mae': 'motherboard',
+  motherboard: 'motherboard',
+  fonte: 'psu',
+  psu: 'psu',
+  cooler: 'cpu_cooler',
+  'coolers e water coolers': 'cpu_cooler',
+  cpu_cooler: 'cpu_cooler',
+  ventoinha: 'case_fan',
+  'ventoinhas (fans)': 'case_fan',
+  case_fan: 'case_fan',
+  gabinete: 'case_chassis',
+  gabinetes: 'case_chassis',
+  case_chassis: 'case_chassis',
+}
+
+function normalizarTexto(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+}
+
+function ufDeEstado(nomeOuSigla: string | undefined): string {
+  if (!nomeOuSigla) return ''
+  const limpo = nomeOuSigla.trim()
+  if (/^[A-Za-z]{2}$/.test(limpo)) return limpo.toUpperCase()
+  return UF_POR_ESTADO[normalizarTexto(limpo)] ?? ''
+}
+
+function categoriaDeScanner(raw: string | undefined): string {
+  if (!raw) return ''
+  return SLUG_POR_CATEGORIA[normalizarTexto(raw)] ?? 'other'
+}
+
+type CandidatoScanner = {
+  titulo: string
+  categoria: string
+  score: number
+  especificacoes?: string[]
+}
+
+type RespostaScannerApi = {
+  decisionBand: string
+  confidence: number
+  sugestao?: { titulo: string; categoria: string; especificacoes?: string[] } | null
+  candidates?: CandidatoScanner[]
+  orientacao?: string | null
+}
 
 type Spec = { chave: string; valor: string }
 type Rascunho = {
@@ -122,6 +189,9 @@ export default function AnunciarPage() {
   const [r, setR] = useState<Rascunho>(vazio)
   const [erros, setErros] = useState<Record<string, string>>({})
   const [localizando, setLocalizando] = useState(false)
+  const [escaneando, setEscaneando] = useState(false)
+  const [candidatosScanner, setCandidatosScanner] = useState<CandidatoScanner[]>([])
+  const [avisoScanner, setAvisoScanner] = useState<string | null>(null)
   const entradaFotos = useRef<HTMLInputElement>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
 
@@ -196,13 +266,110 @@ export default function AnunciarPage() {
     )
   }
 
+  function aplicarSugestaoScanner(sugestao: { titulo: string; categoria: string; especificacoes?: string[] }) {
+    const specsParsed: Spec[] = (sugestao.especificacoes ?? []).slice(0, 6).map((item, idx) => {
+      const sep = item.indexOf(':')
+      if (sep > 0) return { chave: item.slice(0, sep).trim(), valor: item.slice(sep + 1).trim() }
+      return { chave: `Detalhe ${idx + 1}`, valor: item.trim() }
+    })
+    setR((a) => ({
+      ...a,
+      titulo: sugestao.titulo || a.titulo,
+      categoria: categoriaDeScanner(sugestao.categoria) || a.categoria,
+      specs: specsParsed.length > 0 ? specsParsed : a.specs,
+    }))
+    setCandidatosScanner([])
+  }
+
+  async function analisarComScanner() {
+    const primeira = r.fotos[0]
+    if (!primeira || escaneando) return
+    setEscaneando(true)
+    setAvisoScanner(null)
+    setCandidatosScanner([])
+    try {
+      const form = new FormData()
+      form.append('file', primeira)
+      const media = await resultado(
+        cliente.POST('/api/v1/media', {
+          body: form as never,
+          bodySerializer: (b) => b as unknown as FormData,
+        }),
+      )
+      const res = await api<RespostaScannerApi>(
+        '/scanner/analyze',
+        { parse: (v: unknown) => v as RespostaScannerApi },
+        {
+          method: 'POST',
+          body: { mediaIds: [media.mediaId] },
+        },
+      )
+      if (res.decisionBand === 'AUTO_L5' && res.sugestao) {
+        aplicarSugestaoScanner(res.sugestao)
+        setAvisoScanner(`Peça identificada (${Math.round(res.confidence * 100)}% de confiança). Detalhes preenchidos na próxima etapa!`)
+      } else if (res.decisionBand === 'TOP3_HYPOTHESES' && res.candidates?.length) {
+        setCandidatosScanner(res.candidates.slice(0, 3))
+        setAvisoScanner('Encontramos algumas opções parecidas. Escolha uma abaixo ou preencha manualmente:')
+      } else if (res.decisionBand === 'LOW_QUALITY_RECAPTURE') {
+        setAvisoScanner(res.orientacao || 'A foto não ficou nítida para o Scanner. Tente outra foto ou preencha manualmente.')
+      } else if (res.decisionBand === 'MANUAL_CURATION') {
+        setAvisoScanner('Não identificamos o modelo exato. Continue para preencher os detalhes manualmente.')
+      } else {
+        setAvisoScanner('O Scanner está indisponível agora. Você pode preencher os detalhes normalmente.')
+      }
+    } catch (e) {
+      setAvisoScanner(mensagemDeErro(e, 'Não foi possível analisar a foto agora. Continue manualmente.'))
+    } finally {
+      setEscaneando(false)
+    }
+  }
+
   function usarLocalizacao() {
     if (!('geolocation' in navigator)) return setErros({ local: 'Seu navegador não informa a localização. Escolha uma cidade.' })
     setLocalizando(true)
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setLocalizando(false)
-        setR((a) => ({ ...a, lat: coords.latitude, lon: coords.longitude }))
+      async ({ coords }) => {
+        let cidade = ''
+        let estado = ''
+        let bairro = ''
+        try {
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords.latitude}&lon=${coords.longitude}&accept-language=pt-BR`,
+          )
+          if (resp.ok) {
+            const data = (await resp.json()) as {
+              address?: {
+                city?: string
+                town?: string
+                municipality?: string
+                village?: string
+                state?: string
+                'ISO3166-2-lvl4'?: string
+                suburb?: string
+                neighbourhood?: string
+              }
+            }
+            const addr = data.address
+            if (addr) {
+              cidade = addr.city || addr.town || addr.municipality || addr.village || ''
+              const iso = addr['ISO3166-2-lvl4']?.split('-')[1]
+              estado = ufDeEstado(iso) || ufDeEstado(addr.state)
+              bairro = addr.suburb || addr.neighbourhood || ''
+            }
+          }
+        } catch {
+          // Mantém só lat/lon se o reverse geocoding falhar
+        } finally {
+          setLocalizando(false)
+        }
+        setR((a) => ({
+          ...a,
+          lat: coords.latitude,
+          lon: coords.longitude,
+          cidade: cidade || a.cidade,
+          estado: estado || a.estado,
+          bairro: bairro || a.bairro,
+        }))
         setErros({})
       },
       () => {
@@ -279,6 +446,38 @@ export default function AnunciarPage() {
               </p>
             )}
             <CaixaInfo icon={<Info className="size-4" />}>Fotografe a peça inteira, a etiqueta com o modelo e, se houver, o defeito.</CaixaInfo>
+            {disponivel('scanner') && r.fotos.length > 0 && (
+              <div className="flex flex-col gap-3 rounded-md border border-brand-line bg-brand-subtle p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-14 font-semibold">Auto-preenchimento com Scanner IA</p>
+                    <p className="text-12 text-muted">Identifica o modelo e preenche título, categoria e especificações.</p>
+                  </div>
+                  <Button type="button" size="sm" loading={escaneando} icon={<ScanLine aria-hidden="true" className="size-4" />} onClick={analisarComScanner}>
+                    Identificar peça
+                  </Button>
+                </div>
+                {avisoScanner && <p className="text-13 text-fg">{avisoScanner}</p>}
+                {candidatosScanner.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {candidatosScanner.map((c) => (
+                      <button
+                        key={`${c.titulo}-${c.score}`}
+                        type="button"
+                        onClick={() => {
+                          aplicarSugestaoScanner(c)
+                          setAvisoScanner(`Selecionado: ${c.titulo}. Confira na próxima etapa!`)
+                        }}
+                        className="flex items-center justify-between rounded-md border border-line bg-surface px-3 py-2 text-left text-13 hover:border-brand"
+                      >
+                        <span className="font-semibold">{c.titulo}</span>
+                        <span className="text-12 text-muted">{Math.round(c.score * 100)}%</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
 

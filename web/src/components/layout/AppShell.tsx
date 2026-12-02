@@ -5,6 +5,7 @@ import { ArrowLeftRight, Bell, ChevronDown, CircleHelp, Gavel, Gauge, Handshake,
 import { useSair, useSessao } from '@/api/auth'
 import { useEncerrarSessaoLocal } from '@/api/conta'
 import { PAPEL_MODERADOR, useMeuPapel } from '@/api/garantia'
+import { useNotificacoes } from '@/api/negocios'
 import { useComparador } from '@/stores/comparador'
 import { avisar } from '@/stores/avisos'
 import { cn } from '@/lib/cn'
@@ -34,14 +35,37 @@ const institucional = [
   { to: '/privacidade', rotulo: 'Política de Privacidade' },
 ]
 
+function SinoNotificacoes() {
+  const { data } = useNotificacoes()
+  const naoLidas = (data?.pages.flatMap((p) => p.data) ?? []).filter((n) => !n.readAt).length
+  return (
+    <Link
+      to="/notificacoes"
+      aria-label={naoLidas > 0 ? `Notificações (${naoLidas} não lidas)` : 'Notificações'}
+      className="touch-target relative flex items-center justify-center rounded-md px-2 text-icon hover:bg-field hover:text-fg"
+    >
+      <Bell aria-hidden="true" className="size-5" />
+      {naoLidas > 0 && (
+        <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-11 font-bold leading-4 text-on-brand">
+          {naoLidas > 9 ? '9+' : naoLidas}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 function MenuUsuario() {
-  const { data: usuario } = useSessao()
+  const { data: usuario, isPending } = useSessao()
   const sair = useSair()
   const encerrarLocal = useEncerrarSessaoLocal()
   const navigate = useNavigate()
   const [confirmarSaida, setConfirmarSaida] = useState(false)
   const papel = useMeuPapel(Boolean(usuario))
   const comparando = useComparador((e) => e.ids.length)
+
+  if (isPending) {
+    return <div aria-hidden="true" className="h-9 w-28 animate-pulse rounded-md bg-raised" />
+  }
 
   if (!usuario) {
     return (
@@ -197,6 +221,7 @@ function Busca() {
 export function AppShell() {
   useFocoNaTroca()
   const { pathname } = useLocation()
+  const { data: usuario } = useSessao()
   // Com o navegador ocioso, baixa as telas da navegação principal: o primeiro toque nelas abre na hora.
   useEffect(() => preCarregarPrincipais(), [])
 
@@ -255,7 +280,8 @@ export function AppShell() {
           <div className="hidden flex-1 md:block">
             <Busca />
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            {usuario && <SinoNotificacoes />}
             <MenuUsuario />
           </div>
         </header>
