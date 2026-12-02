@@ -28,6 +28,20 @@ class AuthSession:
     email: str
 
 
+@dataclass(frozen=True)
+class MfaFactor:
+    id: str
+    status: str  # `verified` ou `unverified`
+    factor_type: str = "totp"
+
+
+@dataclass(frozen=True)
+class MfaEnrollment:
+    factor_id: str
+    secret: str
+    otpauth_url: str
+
+
 def _session(data: dict[str, Any]) -> AuthSession:
     return AuthSession(
         access_token=data["access_token"],
@@ -158,3 +172,34 @@ class SupabaseAuth:
 
     async def update_password(self, access_token: str, password: str) -> None:
         await self._call("PUT", "/user", body={"password": password}, token=access_token)
+
+    # ---------- segundo fator (TOTP do Supabase Auth, ADR-21) ----------
+
+    async def mfa_factors(self, access_token: str) -> list[MfaFactor]:
+        data = await self._call("GET", "/user", token=access_token)
+        return [
+            MfaFactor(f["id"], f["status"], f.get("factor_type", "totp"))
+            for f in data.get("factors") or []
+            if f.get("factor_type", "totp") == "totp"
+        ]
+
+    async def mfa_enroll(self, access_token: str, friendly_name: str) -> MfaEnrollment:
+        data = await self._call(
+            "POST", "/factors", token=access_token,
+            body={"factor_type": "totp", "friendly_name": friendly_name, "issuer": "Steely"},
+        )
+        totp = data["totp"]
+        return MfaEnrollment(data["id"], totp["secret"], totp["uri"])
+
+    async def mfa_verify(self, access_token: str, factor_id: str, code: str) -> AuthSession:
+        """Desafio e verificação do código. Devolve a sessão nova, já com o segundo fator."""
+        challenge = await self._call("POST", f"/factors/{factor_id}/challenge", token=access_token)
+        data = await self._call(
+            "POST", f"/factors/{factor_id}/verify", token=access_token,
+            body={"challenge_id": challenge["id"], "code": code},
+        )
+        return _session(data)
+
+    async def mfa_unenroll(self, access_token: str, factor_id: str) -> None:
+        """Exige sessão com o segundo fator (AAL2): use a que `mfa_verify` devolveu."""
+        await self._call("DELETE", f"/factors/{factor_id}", token=access_token)

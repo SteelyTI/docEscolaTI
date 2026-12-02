@@ -8,12 +8,14 @@ import hashlib
 import hmac
 import logging
 import re
+import secrets
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.errors import ProblemError
 from app.repositories.accounts import AccountProfile, AccountRepository, DuplicateAccount
+from app.repositories.security import InMemorySecurityStore, SecurityStore, hash_code
 from app.security.turnstile import CaptchaGate
 from app.services.base import Clock
 from app.services.supabase_auth import AuthProviderError, AuthSession, SupabaseAuth
@@ -51,6 +53,29 @@ class CodeSent:
 class SignedIn:
     session: AuthSession
     profile: AccountProfile
+
+
+@dataclass(frozen=True)
+class TwoFactorRequired:
+    """Senha certa, mas a conta tem 2FA: falta o código (`POST /auth/login/2fa`)."""
+
+    challenge_id: str
+    method: str = "APP"
+
+
+@dataclass
+class _Challenge:
+    signed: SignedIn
+    factor_id: str
+    expires_at: datetime
+    reactivate: bool
+    correlation_id: str
+    failures: int = 0
+
+
+CHALLENGE_MINUTES = 5
+MAX_2FA_FAILURES = 5
+_RECOVERY_SHAPE = re.compile(r"^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$")
 
 
 def only_digits(value: str) -> str:
@@ -132,12 +157,15 @@ class AuthService:
         accounts: AccountRepository,
         gate: CaptchaGate,
         clock: Clock,
+        security: SecurityStore | None = None,
     ) -> None:
         self.settings = settings
         self.provider = provider
         self.accounts = accounts
         self.gate = gate
         self.clock = clock
+        self.security: SecurityStore = security or InMemorySecurityStore()
+        self._challenges: dict[str, _Challenge] = {}
 
     @property
     def skips_email(self) -> bool:
@@ -278,18 +306,86 @@ class AuthService:
         await self.gate.attempts.reset(f"verify:{email}")
         return self._code_sent(email)
 
+    async def _totp_factor(self, session: AuthSession) -> str | None:
+        """Id do fator TOTP verificado, se a conta tem 2FA. Sem conseguir saber, recusa: pular o
+        segundo fator por causa de uma falha seria abrir a porta."""
+        try:
+            factors = await self.provider.mfa_factors(session.access_token)
+        except AuthProviderError as exc:
+            await self._drop(session)
+            raise _provider_problem(exc) from exc
+        return next((f.id for f in factors if f.status == "verified"), None)
+
+    def _challenge(
+        self, signed: SignedIn, factor_id: str, *, reactivate: bool, correlation_id: str
+    ) -> TwoFactorRequired:
+        now = self.clock()
+        self._challenges = {k: c for k, c in self._challenges.items() if c.expires_at > now}
+        challenge_id = secrets.token_urlsafe(24)
+        self._challenges[challenge_id] = _Challenge(
+            signed, factor_id, now + timedelta(minutes=CHALLENGE_MINUTES), reactivate,
+            correlation_id,
+        )
+        return TwoFactorRequired(challenge_id)
+
     async def login(
         self, identifier: str, password: str, captcha: str | None, ip: str, correlation_id: str
-    ) -> SignedIn:
+    ) -> SignedIn | TwoFactorRequired:
         session, key = await self._authenticate(identifier, password, captcha, ip)
         await self.gate.attempts.reset(key)
         signed = await self._signed_in(session)
+        factor = await self._totp_factor(session)
+        if factor:
+            return self._challenge(signed, factor, reactivate=False, correlation_id=correlation_id)
         await self.accounts.log_access(session.user_id, correlation_id)
         return signed
 
+    async def complete_two_factor(self, challenge_id: str, code: str) -> SignedIn:
+        """Segundo passo do login: código do app (6 números) ou de recuperação (XXXXX-XXXXX)."""
+        challenge = self._challenges.get(challenge_id)
+        if challenge is None or challenge.expires_at <= self.clock():
+            self._challenges.pop(challenge_id, None)
+            raise ProblemError(
+                401, "TWO_FACTOR_CHALLENGE_EXPIRED", "O tempo para digitar o código acabou. Entre de novo."
+            )
+        session = challenge.signed.session
+        code = code.strip()
+        final = None
+        if _RECOVERY_SHAPE.match(code):
+            if await self.security.use_recovery_code(
+                session.user_id, hash_code(code, self.settings.cpf_hash_pepper)
+            ):
+                final = session
+        elif re.fullmatch(r"\d{6}", code):
+            try:
+                final = await self.provider.mfa_verify(session.access_token, challenge.factor_id, code)
+            except AuthProviderError as exc:
+                if exc.status >= 500 or exc.status == 429:
+                    raise _provider_problem(exc) from exc
+        if final is None:
+            challenge.failures += 1
+            if challenge.failures >= MAX_2FA_FAILURES:
+                self._challenges.pop(challenge_id, None)
+                await self._drop(session)
+                raise ProblemError(
+                    401, "TWO_FACTOR_CHALLENGE_EXPIRED",
+                    "Muitas tentativas com código errado. Entre de novo.",
+                )
+            raise ProblemError(422, "CODE_INVALID", "Código incorreto ou já usado.")
+        self._challenges.pop(challenge_id, None)
+        if challenge.reactivate and not await self.accounts.reactivate(session.user_id):
+            await self._drop(final)
+            raise _bad_credentials()
+        if challenge.reactivate:
+            await self.accounts.log_access(
+                session.user_id, challenge.correlation_id, "ACCOUNT_REACTIVATED"
+            )
+        await self.accounts.log_access(session.user_id, challenge.correlation_id)
+        return SignedIn(final, challenge.signed.profile)
+
     async def reactivate(
         self, identifier: str, password: str, captcha: str | None, ip: str, correlation_id: str
-    ) -> SignedIn:
+    ) -> SignedIn | TwoFactorRequired:
         """Quem pediu a exclusão volta a usar a conta dentro da carência (STY010-RN04, ADR-07).
 
         A senha é conferida como no login. Conta ativa só entra; suspensa ou apagada é recusada
@@ -298,12 +394,23 @@ class AuthService:
         session, key = await self._authenticate(identifier, password, captcha, ip)
         profile = await self.accounts.profile(session.user_id)
         if profile is not None and profile.status == "PENDING_DELETION":
+            # Com 2FA, só a senha não basta para cancelar a exclusão: o código vem antes.
+            factor = await self._totp_factor(session)
+            if factor:
+                await self.gate.attempts.reset(key)
+                signed = SignedIn(session, profile)
+                return self._challenge(
+                    signed, factor, reactivate=True, correlation_id=correlation_id
+                )
             if not await self.accounts.reactivate(session.user_id):
                 await self._drop(session)
                 raise _bad_credentials()
             await self.accounts.log_access(session.user_id, correlation_id, "ACCOUNT_REACTIVATED")
         await self.gate.attempts.reset(key)
         signed = await self._signed_in(session)
+        factor = await self._totp_factor(session)
+        if factor:
+            return self._challenge(signed, factor, reactivate=False, correlation_id=correlation_id)
         await self.accounts.log_access(session.user_id, correlation_id)
         return signed
 

@@ -20,7 +20,7 @@ from app.core.config import API_PREFIX
 from app.core.correlation import current_correlation_id
 from app.core.errors import ProblemError
 from app.core.schemas import CamelModel
-from app.services.auth import AuthService, SignedIn, SignupData
+from app.services.auth import AuthService, SignedIn, SignupData, TwoFactorRequired
 
 REFRESH_COOKIE = "steely_refresh"
 COOKIE_PATH = f"{API_PREFIX}/auth"
@@ -83,6 +83,17 @@ class SessionOut(CamelModel):
 
 class LoginOut(SessionOut):
     status: Literal["AUTHENTICATED"] = "AUTHENTICATED"
+
+
+class TwoFactorOut(CamelModel):
+    status: Literal["TWO_FACTOR_REQUIRED"] = "TWO_FACTOR_REQUIRED"
+    challenge_id: str
+    method: Literal["APP"] = "APP"
+
+
+class TwoFactorBody(AuthBody):
+    challenge_id: str = Field(min_length=8, max_length=200)
+    code: str = Field(min_length=6, max_length=11)
 
 
 class CodeSentOut(CamelModel):
@@ -165,20 +176,41 @@ def _refresh_token(request: Request, body: RefreshBody | None) -> str | None:
 
 
 @router.post(
-    "/login", response_model=LoginOut, response_model_exclude_unset=True,
+    "/login", response_model=LoginOut | TwoFactorOut, response_model_exclude_unset=True,
     summary="Login por e-mail ou CPF",
+    description="Com 2FA ativo responde `200 {status: TWO_FACTOR_REQUIRED, challengeId, method}`; "
+    "o segundo passo é `POST /auth/login/2fa`.",
 )
 async def login(
     body: LoginBody, request: Request, response: Response, auth: Auth, captcha: Captcha = None
-) -> LoginOut:
+) -> LoginOut | TwoFactorOut:
     signed = await auth.login(
         body.identifier, body.password, captcha, _client_ip(request), current_correlation_id()
     )
+    if isinstance(signed, TwoFactorRequired):
+        response.headers["Cache-Control"] = "no-store"
+        return TwoFactorOut(
+            status="TWO_FACTOR_REQUIRED", challenge_id=signed.challenge_id, method=signed.method
+        )
     return LoginOut(status="AUTHENTICATED", **_start_session(request, response, signed))
 
 
 @router.post(
-    "/reactivate", response_model=LoginOut, response_model_exclude_unset=True,
+    "/login/2fa", response_model=LoginOut, response_model_exclude_unset=True,
+    summary="Segundo passo do login: código do app ou de recuperação",
+    description="`code`: 6 números do aplicativo ou um código de recuperação `XXXXX-XXXXX` "
+    "(vale uma vez). 422 `CODE_INVALID`; 401 `TWO_FACTOR_CHALLENGE_EXPIRED` depois de 5 minutos "
+    "ou 5 erros.",
+)
+async def login_two_factor(
+    body: TwoFactorBody, request: Request, response: Response, auth: Auth
+) -> LoginOut:
+    signed = await auth.complete_two_factor(body.challenge_id, body.code)
+    return LoginOut(status="AUTHENTICATED", **_start_session(request, response, signed))
+
+
+@router.post(
+    "/reactivate", response_model=LoginOut | TwoFactorOut, response_model_exclude_unset=True,
     summary="Cancela a exclusão da conta dentro da carência e entra",
     description="Mesma conferência do login (e-mail ou CPF e senha). Só vale para conta em "
     "exclusão que ainda está nos 30 dias; o login dessa conta responde "
@@ -186,10 +218,15 @@ async def login(
 )
 async def reactivate(
     body: LoginBody, request: Request, response: Response, auth: Auth, captcha: Captcha = None
-) -> LoginOut:
+) -> LoginOut | TwoFactorOut:
     signed = await auth.reactivate(
         body.identifier, body.password, captcha, _client_ip(request), current_correlation_id()
     )
+    if isinstance(signed, TwoFactorRequired):
+        response.headers["Cache-Control"] = "no-store"
+        return TwoFactorOut(
+            status="TWO_FACTOR_REQUIRED", challenge_id=signed.challenge_id, method=signed.method
+        )
     return LoginOut(status="AUTHENTICATED", **_start_session(request, response, signed))
 
 

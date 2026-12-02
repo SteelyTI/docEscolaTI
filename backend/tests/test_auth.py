@@ -74,6 +74,9 @@ class FakeAuth:
         email = access_token.removeprefix("access-")
         self.sessions = {k: v for k, v in self.sessions.items() if v != email}
 
+    async def mfa_factors(self, access_token):
+        return []
+
     async def verify_signup(self, email, code):
         if email not in self.users or code != "123456":
             raise AuthProviderError(403, "otp_expired")

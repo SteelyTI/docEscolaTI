@@ -26,6 +26,11 @@ class CurrentUser:
     email: str | None
     role: str
     claims: dict[str, Any] = field(repr=False)
+    token: str = field(default="", repr=False)  # o access token desta chamada
+
+    @property
+    def session_id(self) -> str | None:
+        return self.claims.get("session_id")
 
 
 @lru_cache
@@ -63,5 +68,5 @@ async def get_current_user(
     claims = await run_in_threadpool(decode_token, credentials.credentials, request.app.state.settings)
     return CurrentUser(
         id=claims["sub"], email=claims.get("email"), role=claims.get("role", "authenticated"),
-        claims=claims,
+        claims=claims, token=credentials.credentials,
     )

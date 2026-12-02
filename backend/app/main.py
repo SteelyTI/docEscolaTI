@@ -32,6 +32,7 @@ from app.repositories.notifications import PostgresNotificationRepository
 from app.repositories.ong import PostgresOngRepository
 from app.repositories.profiles import PostgresProfileDirectory
 from app.repositories.proposals import PostgresProposalRepository
+from app.repositories.security import PostgresSecurityStore
 from app.security.turnstile import (
     CaptchaGate,
     InMemoryLoginAttemptStore,
@@ -153,6 +154,7 @@ def create_app(
                 PostgresAccountRepository(pool),
                 app.state.captcha_gate,
                 clock,
+                security=PostgresSecurityStore(pool),
             )
         # Fotos órfãs + chaves de idempotência no banco (salvo se passado de fora em testes).
         cleaner = OrphanMediaCleaner(pool, storage)
