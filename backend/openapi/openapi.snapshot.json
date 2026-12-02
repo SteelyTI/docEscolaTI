@@ -1033,6 +1033,25 @@
         "title": "AuctionOut",
         "type": "object"
       },
+      "BadgeOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`recycler` (descartou em ecoponto) ou `donor` (doou a uma ONG)",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "BadgeOut",
+        "type": "object"
+      },
       "BidIn": {
         "additionalProperties": false,
         "properties": {
@@ -1120,6 +1139,20 @@
           "extended"
         ],
         "title": "BidResultOut",
+        "type": "object"
+      },
+      "Body_upload_avatar_api_v1_me_avatar_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_avatar_api_v1_me_avatar_post",
         "type": "object"
       },
       "Body_upload_fotos_anuncio_api_v1_anuncios__anuncio_id__fotos_post": {
@@ -3111,6 +3144,27 @@
         "title": "EsgMeOut",
         "type": "object"
       },
+      "EsgOut": {
+        "properties": {
+          "badges": {
+            "items": {
+              "$ref": "#/components/schemas/BadgeOut"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "kgAvoided": {
+            "title": "Kgavoided",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kgAvoided",
+          "badges"
+        ],
+        "title": "EsgOut",
+        "type": "object"
+      },
       "EvidenceCreated": {
         "properties": {
           "createdAt": {
@@ -4054,9 +4108,33 @@
             ],
             "title": "Bio"
           },
+          "coins": {
+            "default": 0,
+            "title": "Coins",
+            "type": "integer"
+          },
           "displayName": {
             "title": "Displayname",
             "type": "string"
+          },
+          "emailMasked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emailmasked"
+          },
+          "emailVerified": {
+            "default": true,
+            "title": "Emailverified",
+            "type": "boolean"
+          },
+          "esg": {
+            "$ref": "#/components/schemas/EsgOut"
           },
           "id": {
             "title": "Id",
@@ -4077,6 +4155,17 @@
             ],
             "title": "Membersince"
           },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
           "reputation": {
             "$ref": "#/components/schemas/ReputationOut"
           },
@@ -4091,17 +4180,29 @@
             ],
             "title": "Trustscore"
           },
+          "twoFactorEnabled": {
+            "default": false,
+            "title": "Twofactorenabled",
+            "type": "boolean"
+          },
           "verified": {
             "default": false,
             "title": "Verified",
             "type": "boolean"
+          },
+          "version": {
+            "description": "Muda a cada edição; volta em `PATCH` para detectar conflito",
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "displayName",
           "reputation",
-          "listings"
+          "esg",
+          "listings",
+          "version"
         ],
         "title": "MyProfileOut",
         "type": "object"
@@ -5426,6 +5527,57 @@
         "title": "Problem",
         "type": "object"
       },
+      "ProfileIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bio": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "displayName": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Displayname",
+            "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ignorado: a região vem de `/me/address`",
+            "title": "Region"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "displayName"
+        ],
+        "title": "ProfileIn",
+        "type": "object"
+      },
       "ProposalIn": {
         "additionalProperties": false,
         "properties": {
@@ -5665,6 +5817,17 @@
             ],
             "title": "Membersince"
           },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
           "reputation": {
             "$ref": "#/components/schemas/ReputationOut"
           },
@@ -5781,6 +5944,15 @@
               }
             ],
             "title": "Average"
+          },
+          "criteria": {
+            "description": "Sem nota por critério ainda: a avaliação é uma só",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Criteria",
+            "type": "array"
           },
           "deals": {
             "default": 0,
@@ -5969,6 +6141,29 @@
           "evidences"
         ],
         "title": "ReturnOut",
+        "type": "object"
+      },
+      "ReturnResponseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "REJECT",
+            "description": "Só recusa por enquanto: aceitar a devolução depende de decisão do banco",
+            "title": "Decision",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "message"
+        ],
+        "title": "ReturnResponseIn",
         "type": "object"
       },
       "ReviewIn": {
@@ -15996,6 +16191,120 @@
         ]
       }
     },
+    "/api/v1/me/avatar": {
+      "post": {
+        "description": "Campo `file`, imagem de até 5 MB. Vira WebP sem EXIF (ADR-11).",
+        "operationId": "upload_avatar_api_v1_me_avatar_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_avatar_api_v1_me_avatar_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Troca a foto do perfil",
+        "tags": [
+          "perfil"
+        ]
+      }
+    },
     "/api/v1/me/password": {
       "put": {
         "description": "422 `CURRENT_PASSWORD_INVALID`, 422 `PASSWORD_REUSED`, 422 `VALIDATION_ERROR` (senha fraca).",
@@ -16201,6 +16510,118 @@
           }
         ],
         "summary": "Meu perfil completo",
+        "tags": [
+          "perfil"
+        ]
+      },
+      "patch": {
+        "description": "`version` é a do último `GET`: se o perfil mudou em outro aparelho, 409 `CONFLICT`. Telefone ou e-mail na bio: 422 `PII_OR_CONTACT_DETECTED`.",
+        "operationId": "edit_profile_api_v1_me_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edita nome e bio",
         "tags": [
           "perfil"
         ]
@@ -22175,6 +22596,142 @@
           }
         ],
         "summary": "Acompanha a devolução: protocolo, prazo do vendedor, linha do tempo e evidências",
+        "tags": [
+          "devolucoes-disputas"
+        ]
+      }
+    },
+    "/api/v1/returns/{return_id}/respond": {
+      "post": {
+        "description": "Conta como a resposta do vendedor (PRM-30): para a revelia e leva o caso à análise. 403 `NOT_ORDER_SELLER`, 409 `RETURN_ALREADY_ANSWERED` e `RETURN_CLOSED`.",
+        "operationId": "responder_devolucao_api_v1_returns__return_id__respond_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "return_id",
+            "required": true,
+            "schema": {
+              "title": "Return Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnResponseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Vendedor recusa a devolução e justifica",
         "tags": [
           "devolucoes-disputas"
         ]
