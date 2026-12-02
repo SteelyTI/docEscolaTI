@@ -474,7 +474,21 @@ class Dispute:
     resolution_notes: str | None = None
     resolved_at: datetime | None = None
     escalation_request_deadline: datetime | None = None  # PRM-33: 10 dias após a decisão
+    seller_responded_at: datetime | None = None  # só a resposta do vendedor evita a revelia
     timeline: list[TimelineEvent] = field(default_factory=list)
+    # Contrato do app (EDTS-470): a devolução é uma disputa DEVOLUCAO com estes extras.
+    return_reason: str | None = None  # NAO_LIGA | SERIAL_DIVERGENTE | DEFEITO_NAO_INFORMADO
+    claim_type: str | None = None  # tipo da reclamação (tela 034)
+    desired_solution: str | None = None  # ESTORNO_TOTAL | TROCA
+    request_technician: bool = False
+    evidence_ids: tuple[str, ...] = ()  # ids opacos devolvidos pelo app (sem endpoint de mídia)
+    revelia: bool = False  # decidida por revelia do vendedor (PRM-30)
+
+    @property
+    def number(self) -> str:
+        """Protocolo legível, derivado do id (sem coluna própria no banco): GAR-… ou DSP-…"""
+        prefix = "GAR" if self.reason is DisputeReason.DEVOLUCAO else "DSP"
+        return f"{prefix}-{self.id.replace('-', '')[:6].upper()}"
 
 
 @dataclass

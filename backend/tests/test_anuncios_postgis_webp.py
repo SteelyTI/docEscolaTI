@@ -214,3 +214,70 @@ def test_cursor_busca_por_raio_e_comparador(client):
 def test_com_database_url_nunca_cai_na_memoria():
     app = create_app(Settings(_env_file=None, database_url="postgresql://u:p@localhost:1/db"))
     assert app.state.listings is None
+
+
+def test_busca_tem_limite_e_pagina(client):
+    for n in range(3):
+        _criar(client, "vendedor", f"Placa de vídeo {n}")
+    first = client.get(f"{BASE}/busca", params={"limit": 2}).json()
+    rest = client.get(f"{BASE}/busca", params={"limit": 2, "offset": 2}).json()
+    assert len(first) == 2 and len(rest) == 1
+    assert {i["id"] for i in first}.isdisjoint({i["id"] for i in rest})
+    assert client.get(f"{BASE}/busca", params={"limit": 0}).status_code == 422
+    assert client.get(f"{BASE}/busca", params={"limit": 101}).status_code == 422
+
+
+def test_titulo_e_descricao_com_contato_sao_recusados(client):
+    contact = "chama no 44 99988-7766"
+    refused = client.post(f"{BASE}/", headers=_auth("vendedor"), json=_novo(contact))
+    assert refused.status_code == 422 and refused.json()["code"] == "PII_OR_CONTACT_DETECTED"
+    anuncio = _criar(client, "vendedor", "Placa de vídeo RTX 3060 Ti 8GB")
+    edit = client.patch(
+        f"{BASE}/{anuncio['id']}", headers=_auth("vendedor"), json={"descricao": contact}
+    )
+    assert edit.status_code == 422 and edit.json()["code"] == "PII_OR_CONTACT_DETECTED"
+
+
+def test_foto_acima_de_10_mb_e_recusada_com_413(client):
+    anuncio = _criar(client, "vendedor", "Placa de vídeo com foto grande")
+    big = b"\0" * (10 * 1024 * 1024 + 1)
+    response = client.post(
+        f"{BASE}/{anuncio['id']}/fotos",
+        headers=_auth("vendedor"),
+        files=[("files", ("grande.jpg", big, "image/jpeg"))],
+    )
+    assert response.status_code == 413 and response.json()["code"] == "PAYLOAD_TOO_LARGE"
+
+
+def test_foto_larga_e_baixa_tambem_cabe_em_300_kb():
+    import os
+
+    from app.services.media_sanitizer import MAX_WEBP_BYTES, sanitize_to_webp_no_exif
+
+    noise = Image.frombytes("RGB", (1600, 380), os.urandom(1600 * 380 * 3))
+    buffer = io.BytesIO()
+    noise.save(buffer, format="PNG")
+    webp, width, height, _ = sanitize_to_webp_no_exif(buffer.getvalue())
+    assert len(webp) <= MAX_WEBP_BYTES and width <= 1600 and height <= 380
+
+
+def test_atualizacao_so_vale_na_situacao_esperada(app, client):
+    from app.core.errors import ProblemError
+
+    anuncio = _criar(client, "vendedor", "Placa de vídeo em negociação")
+    repo = app.state.listings
+    asyncio.run(repo.update(anuncio["id"], {"status": "RESERVADA"}))
+    with pytest.raises(ProblemError) as caught:
+        asyncio.run(
+            repo.update(anuncio["id"], {"status": "PAUSADA"}, allowed_status=("ATIVA", "PAUSADA"))
+        )
+    assert caught.value.status == 409 and caught.value.code == "OFFER_NOT_AVAILABLE"
+    assert asyncio.run(repo.get(anuncio["id"])).status == "RESERVADA"
+
+
+def test_comparador_recusa_ids_repetidos_e_preco_gigante(client):
+    anuncio = _criar(client, "vendedor", "Placa de vídeo para comparar")
+    repeated = client.get(f"{BASE}/comparador", params={"ids": f"{anuncio['id']},{anuncio['id']}"})
+    assert repeated.status_code == 422
+    huge = client.post(f"{BASE}/", headers=_auth("vendedor"), json=_novo("Placa", preco_centavos=10**20))
+    assert huge.status_code == 422

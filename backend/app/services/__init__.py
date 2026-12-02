@@ -14,6 +14,7 @@ from app.services.base import Clock, Context, utc_now
 from app.services.chat import ChatService, MemoryOfferLookup
 from app.services.commerce import Balances, MemoryBalances, MemorySales, Sales
 from app.services.complaints import ComplaintService
+from app.services.dispute_store import Cases, MemoryCases
 from app.services.disputes import DisputeService
 from app.services.gateway import SandboxGateway
 from app.services.meetups import MeetupService
@@ -68,6 +69,7 @@ class Services:
         self.profiles: ProfileDirectory = InMemoryProfileDirectory()
         self.deletions: DeletionRepository = InMemoryDeletionRepository(ctx.now)
         self.balances: Balances = MemoryBalances(self)
+        self.cases: Cases = MemoryCases(self.disputes)
         self.chat.has_order = lambda offer, buyer: self.sales.has_order(offer, buyer)
 
     async def run_request_jobs(self) -> None:

@@ -17,11 +17,21 @@ from app.domain.models import (
     Dispute,
     DisputeReason,
     DisputeStatus,
+    EscrowStatus,
+    OrderStatus,
     TechnicalReport,
+    TimelineEvent,
 )
 from app.services.base import Context, not_found
+from app.services.content_moderation import ensure_clean
 from app.services.notifications import NotificationService
 from app.services.orders import OrderService
+
+
+def is_open(dispute: Dispute) -> bool:
+    return dispute.status not in (
+        DisputeStatus.RESOLVIDA_COMPRADOR, DisputeStatus.RESOLVIDA_VENDEDOR, DisputeStatus.ENCERRADA,
+    )
 
 
 class DisputeService:
@@ -33,14 +43,37 @@ class DisputeService:
     # ---------- garantia e abertura de disputa ----------
 
     def abrir(
-        self, buyer_id: str, order_id: str, reason: DisputeReason, description: str
+        self,
+        buyer_id: str,
+        order_id: str,
+        reason: DisputeReason,
+        description: str,
+        *,
+        contract: bool = False,
+        field: str = "body.descricao",
+        extras: dict | None = None,
     ) -> Dispute:
+        """Abre garantia ou reclamação. `contract=True` usa os códigos de erro do app mobile
+        (ORDER_NOT_DELIVERED, WARRANTY_EXPIRED, RETURN_*), as rotas em português mantêm os seus."""
         order = self.orders.get(buyer_id, order_id)
         if order.buyer_id != buyer_id:
             raise ProblemError(403, "FORBIDDEN", "Só o comprador pode abrir garantia ou disputa.")
         if order.delivered_at is None:
+            if contract:
+                raise ProblemError(
+                    422, "ORDER_NOT_DELIVERED", "A garantia só começa depois da entrega confirmada."
+                )
             raise ProblemError(
                 409, "CONFLICT", "A garantia só começa a contar depois da entrega confirmada."
+            )
+        open_ones = [d for d in self.ctx.store.disputes.values() if d.order_id == order.id and is_open(d)]
+        if contract and open_ones:
+            if any(d.reason is DisputeReason.RECLAMACAO for d in open_ones):
+                raise ProblemError(409, "DISPUTE_ALREADY_OPEN", "Já existe uma disputa em aberto.")
+            if reason is DisputeReason.DEVOLUCAO:
+                raise ProblemError(409, "RETURN_ALREADY_OPEN", "Já existe uma devolução em aberto.")
+            raise ProblemError(
+                409, "RETURN_PENDING", "A devolução em aberto precisa ser decidida antes da disputa."
             )
         if order.has_open_dispute:
             raise ProblemError(409, "DISPUTE_ALREADY_OPEN", "Já existe uma disputa em aberto.")
@@ -49,22 +82,31 @@ class DisputeService:
         window_ends = order.delivered_at + timedelta(days=self.ctx.settings.custody_days)
         if now > window_ends:
             raise ProblemError(
-                422, "DISPUTE_WINDOW_EXPIRED",
+                422, "WARRANTY_EXPIRED" if contract else "DISPUTE_WINDOW_EXPIRED",
                 f"A garantia de {self.ctx.settings.custody_days} dias já terminou.",
             )
+        if (
+            order.status is not OrderStatus.IN_CUSTODY
+            or self.orders.escrow(order).status is not EscrowStatus.RETIDO
+        ):
+            # Pedido já decidido ou concluído: um novo pedido não teria o que decidir.
+            raise ProblemError(
+                409, "CONFLICT", "A garantia só pode ser pedida enquanto o valor está em custódia."
+            )
+        ensure_clean(description, field, buyer_id)
 
         store = self.ctx.store
         dispute = Dispute(
             id=store.new_id(), seq=store.next_seq(), order_id=order.id, buyer_id=order.buyer_id,
             seller_id=order.seller_id, opened_by=buyer_id, reason=reason, description=description,
             created_at=now, response_deadline=now + timedelta(days=self.ctx.settings.dispute_response_days),
+            **(extras or {}),
         )
         store.disputes[dispute.id] = dispute
         order.has_open_dispute = True
-        self.orders.add_event(
-            order, "DISPUTE_OPENED",
-            "Garantia solicitada" if reason is DisputeReason.DEVOLUCAO else "Reclamação aberta",
-        )
+        label = "Garantia solicitada" if reason is DisputeReason.DEVOLUCAO else "Reclamação aberta"
+        self.orders.add_event(order, "DISPUTE_OPENED", label)
+        dispute.timeline.append(TimelineEvent("OPENED", label, now))
         for user_id in (order.buyer_id, order.seller_id):
             self.notifications.notify(
                 user_id, "DISPUTE_OPENED", "Disputa aberta",
@@ -72,6 +114,57 @@ class DisputeService:
                 reference=("ORDER", order.id),
             )
         return dispute
+
+    def abrir_devolucao(
+        self,
+        buyer_id: str,
+        order_id: str,
+        *,
+        reason: str,
+        description: str,
+        serial_number: str,
+        evidence_ids: tuple[str, ...],
+    ) -> Dispute:
+        """`POST /orders/{id}/returns`: relato, série e vídeo são obrigatórios (ADR-06)."""
+        errors = []
+        if len(description.strip()) < 10:
+            errors.append({"field": "description", "message": "Descreva o problema (mín. 10 letras)."})
+        if not serial_number.strip():
+            errors.append({"field": "serialNumber", "message": "Informe o número de série."})
+        if not evidence_ids:
+            errors.append({"field": "evidenceIds", "message": "Envie o vídeo da evidência."})
+        if errors:
+            raise ProblemError(
+                422, "EVIDENCE_REQUIRED",
+                "Relato, número de série e vídeo são obrigatórios (STY031-RN03).", errors=errors,
+            )
+        dispute = self.abrir(
+            buyer_id, order_id, DisputeReason.DEVOLUCAO, description, contract=True,
+            field="body.description",
+            extras={"return_reason": reason, "evidence_ids": evidence_ids},
+        )
+        self._add_report(dispute, buyer_id, relato=description, serial=serial_number.strip())
+        return dispute
+
+    def abrir_reclamacao(
+        self,
+        buyer_id: str,
+        order_id: str,
+        *,
+        claim_type: str,
+        desired_solution: str,
+        description: str,
+        evidence_ids: tuple[str, ...],
+        request_technician: bool,
+    ) -> Dispute:
+        return self.abrir(
+            buyer_id, order_id, DisputeReason.RECLAMACAO, description, contract=True,
+            field="body.description",
+            extras={
+                "claim_type": claim_type, "desired_solution": desired_solution,
+                "evidence_ids": evidence_ids, "request_technician": request_technician,
+            },
+        )
 
     # ---------- consulta e acompanhamento ----------
 
@@ -83,11 +176,29 @@ class DisputeService:
             raise not_found("Disputa")
         return dispute
 
-    def list_for(self, user_id: str, status: DisputeStatus | None) -> list[Dispute]:
+    def list_for(
+        self, user_id: str, status: DisputeStatus | None, *,
+        reason: DisputeReason | None = None, order_id: str | None = None,
+    ) -> list[Dispute]:
         return [
             d for d in self.ctx.store.disputes.values()
             if user_id in (d.buyer_id, d.seller_id) and (status is None or d.status is status)
+            and (reason is None or d.reason is reason)
+            and (order_id is None or d.order_id == order_id)
         ]
+
+    def get_as(self, user_id: str, dispute_id: str, reason: DisputeReason) -> Dispute:
+        """Detalhe pelo contrato do app: devolução e reclamação têm rotas e 404 próprios."""
+        dispute = self.ctx.store.disputes.get(dispute_id)
+        if dispute is None or dispute.reason is not reason or user_id not in (
+            dispute.buyer_id, dispute.seller_id,
+        ):
+            code = "RETURN_NOT_FOUND" if reason is DisputeReason.DEVOLUCAO else "DISPUTE_NOT_FOUND"
+            raise ProblemError(404, code, "Registro não encontrado.")
+        return dispute
+
+    def reports_of(self, dispute_id: str) -> list[TechnicalReport]:
+        return [r for r in self.ctx.store.technical_reports if r.dispute_id == dispute_id]
 
     def fila_arbitragem(self) -> list[Dispute]:
         """Disputas pendentes de decisão (fila da mesa)."""
@@ -121,23 +232,65 @@ class DisputeService:
                 "complemente o pedido.",
             )
 
+        ensure_clean(relato, "body.relato", user_id)
+        report = self._add_report(
+            dispute, user_id, relato=relato, video=video_url,
+            serial=serial_number_informed, photos=tuple(photo_urls),
+        )
+        dispute.status = DisputeStatus.EM_ANALISE_TECNICA
         order = self.ctx.store.orders[dispute.order_id]
+        self.orders.add_event(order, "TECHNICAL_REPORT_SUBMITTED", "Laudo técnico enviado")
+        dispute.timeline.append(TimelineEvent("REPORT_SUBMITTED", "Laudo técnico enviado", report.created_at))
+        return report
+
+    def _add_report(
+        self, dispute: Dispute, user_id: str, *, relato: str = "", video: str = "",
+        serial: str = "", photos: tuple[str, ...] = (),
+    ) -> TechnicalReport:
+        store = self.ctx.store
+        order = store.orders[dispute.order_id]
         offer = self.orders.offers.get(order.offer_id)
         matches = (
-            None if not offer.serial_number
-            else serial_number_informed.strip() == offer.serial_number.strip()
+            None if not (serial and offer.serial_number)
+            else serial.strip() == offer.serial_number.strip()
         )
-
-        store = self.ctx.store
+        now = self.ctx.now()
         report = TechnicalReport(
             id=store.new_id(), seq=store.next_seq(), dispute_id=dispute.id, submitted_by=user_id,
-            relato=relato, video_url=video_url, serial_number_informed=serial_number_informed,
-            serial_number_matches=matches, photo_urls=tuple(photo_urls), created_at=self.ctx.now(),
+            relato=relato, video_url=video, serial_number_informed=serial,
+            serial_number_matches=matches, photo_urls=photos, created_at=now,
         )
         store.technical_reports.append(report)
+        dispute.updated_at = now
+        if user_id == dispute.seller_id and dispute.seller_responded_at is None:
+            dispute.seller_responded_at = now  # a resposta do vendedor (PRM-30)
+        return report
+
+    def add_evidence(
+        self, user_id: str, dispute_id: str, *, kind: str, tag: str | None,
+        text: str | None, url: str | None,
+    ) -> TechnicalReport:
+        """`POST /disputes/{id}/evidences`: vira um laudo (vídeo, foto, série ou relato)."""
+        dispute = self.ctx.store.disputes.get(dispute_id)
+        if (
+            dispute is None or dispute.reason is not DisputeReason.RECLAMACAO
+            or user_id not in (dispute.buyer_id, dispute.seller_id)
+        ):
+            raise ProblemError(404, "DISPUTE_NOT_FOUND", "Disputa não encontrada.")
+        if not is_open(dispute):
+            raise ProblemError(409, "DISPUTE_CLOSED", "Esta disputa já foi decidida.")
+        if kind == "TEXT" and tag != "SERIAL":
+            ensure_clean(text, "body.text", user_id)
+        if kind == "VIDEO":
+            report = self._add_report(dispute, user_id, video=url or "")
+        elif kind == "PHOTO":
+            report = self._add_report(dispute, user_id, photos=(url or "",))
+        elif tag == "SERIAL":
+            report = self._add_report(dispute, user_id, serial=text or "")
+        else:
+            report = self._add_report(dispute, user_id, relato=text or "")
         dispute.status = DisputeStatus.EM_ANALISE_TECNICA
-        dispute.updated_at = self.ctx.now()
-        self.orders.add_event(order, "TECHNICAL_REPORT_SUBMITTED", "Laudo técnico enviado")
+        dispute.timeline.append(TimelineEvent("EVIDENCE_ADDED", "Evidência enviada", report.created_at))
         return report
 
     def laudos(self, user_id: str, dispute_id: str) -> list[TechnicalReport]:
@@ -165,6 +318,9 @@ class DisputeService:
             raise ProblemError(422, "MODERATOR_ID_REQUIRED", "Informe o moderador responsável.")
 
         order = self.ctx.store.orders[dispute.order_id]
+        self.orders.ensure_resolvable(
+            order, outcome is ArbitrationOutcome.REFUND_BUYER, dispute.escalation_level
+        )
         decision_type = ArbitrationDecisionType.REVELIA if is_revelia else ArbitrationDecisionType.MODERADOR
         store = self.ctx.store
         now = self.ctx.now()
@@ -204,6 +360,12 @@ class DisputeService:
             else DisputeStatus.RESOLVIDA_VENDEDOR
         )
         dispute.resolution_notes = decision.reason
+        dispute.revelia = decision.decision_type is ArbitrationDecisionType.REVELIA
+        dispute.timeline.append(TimelineEvent(
+            "DECIDED",
+            "Decidida por revelia do vendedor" if dispute.revelia else "Decisão da mesa de arbitragem",
+            now,
+        ))
         dispute.resolved_at = now
         dispute.updated_at = now
         dispute.escalation_request_deadline = now + timedelta(
@@ -211,9 +373,9 @@ class DisputeService:
         )
 
         if decision.outcome is ArbitrationOutcome.REFUND_BUYER:
-            self.orders.resolve_refund(order)
+            self.orders.resolve_refund(order, dispute.escalation_level)
         else:
-            self.orders.resolve_release_early(order)
+            self.orders.resolve_release_early(order, dispute.escalation_level)
         return decision
 
     def decisao(self, dispute_id: str) -> ArbitrationDecision | None:
@@ -227,7 +389,12 @@ class DisputeService:
         now = self.ctx.now()
         for dispute in self.ctx.store.disputes.values():
             if (
-                dispute.status not in (DisputeStatus.ABERTA, DisputeStatus.EM_MEDIACAO)
+                dispute.status not in (
+                    DisputeStatus.ABERTA, DisputeStatus.EM_MEDIACAO,
+                    DisputeStatus.EM_ANALISE_TECNICA,
+                )
+                or dispute.escalation_level > 1
+                or dispute.seller_responded_at is not None
                 or dispute.response_deadline > now
                 or dispute.id in self.ctx.store.arbitration_decisions
             ):
@@ -256,5 +423,6 @@ class DisputeService:
         dispute.escalation_request_deadline = None
         dispute.updated_at = self.ctx.now()
         del self.ctx.store.arbitration_decisions[dispute.id]
+        dispute.timeline.append(TimelineEvent("ESCALATED", "Escalada ao segundo nível", dispute.updated_at))
         self.orders.add_event(order, "DISPUTE_ESCALATED", "Escalado para o segundo nível de atendimento")
         return dispute

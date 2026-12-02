@@ -42,7 +42,7 @@ class ArbitrationDecisionOut(CamelModel):
     summary="Fila de disputas pendentes de decisão (mesa de arbitragem)",
 )
 async def fila(_: Moderator, services: Svc):
-    return [dispute_out(d) for d in services.disputes.fila_arbitragem()]
+    return [dispute_out(d) for d in await services.cases.fila_arbitragem()]
 
 
 @router.post(
@@ -51,7 +51,7 @@ async def fila(_: Moderator, services: Svc):
     dependencies=[Idempotent],
 )
 async def decidir(dispute_id: str, body: DecisionIn, moderator: Moderator, services: Svc):
-    decision = services.disputes.decidir(
+    decision = await services.cases.decidir(
         moderator.id, dispute_id, body.outcome, body.motivo, body.rubrica
     )
     return ArbitrationDecisionOut.model_validate(decision)
@@ -62,5 +62,5 @@ async def decidir(dispute_id: str, body: DecisionIn, moderator: Moderator, servi
     summary="Status da decisão e das aprovações da disputa",
 )
 async def get_decisao(dispute_id: str, _: Moderator, services: Svc):
-    decision = services.disputes.decisao(dispute_id)
+    decision = await services.cases.decisao(dispute_id)
     return ArbitrationDecisionOut.model_validate(decision) if decision else None

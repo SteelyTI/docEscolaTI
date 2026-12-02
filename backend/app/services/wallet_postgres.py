@@ -411,3 +411,51 @@ class PostgresBalances:
             return await self._brl_movement(
                 conn, user, EntryType.WITHDRAWAL, "Saque para conta simulada", -amount_cents
             )
+
+
+async def return_discount_coins(
+    conn: asyncpg.Connection, ctx: Context, user: uuid.UUID, order_id: uuid.UUID, coins: int
+) -> None:
+    """Estorno por disputa: as moedas usadas como desconto voltam num lote novo (ADR-10)."""
+    if coins <= 0:
+        return
+    entry = await _coin_entry(
+        conn, user, EntryType.ADMIN_ADJUSTMENT, order_id, f"dispute_coin_refund:{order_id}",
+        available=coins,
+    )
+    if entry is None:
+        return
+    await conn.execute(
+        "UPDATE public.wallets SET available_balance = available_balance + $2,"
+        " last_activity_at = now(), updated_at = now() WHERE user_id = $1",
+        user,
+        coins,
+    )
+    await conn.execute(
+        "INSERT INTO public.coin_fifo_lots"
+        " (ledger_id, user_id, initial_amount, remaining_amount, expires_at)"
+        " VALUES ($1, $2, $3, $3, $4)",
+        entry,
+        user,
+        coins,
+        ctx.now() + timedelta(days=ctx.settings.coin_lot_days),
+    )
+
+
+async def cancel_cashback(
+    conn: asyncpg.Connection, user: uuid.UUID, order_id: uuid.UUID, coins: int
+) -> None:
+    """O cashback bloqueado na entrega não é liberado quando a disputa estorna (ADR-03)."""
+    if coins <= 0:
+        return
+    entry = await _coin_entry(
+        conn, user, EntryType.CASHBACK_CANCEL, order_id, f"cashback_cancel:{order_id}",
+        pending=-coins,
+    )
+    if entry is not None:
+        await conn.execute(
+            "UPDATE public.wallets SET pending_balance = pending_balance - $2,"
+            " updated_at = now() WHERE user_id = $1",
+            user,
+            coins,
+        )

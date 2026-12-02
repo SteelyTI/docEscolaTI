@@ -33,7 +33,12 @@ from app.schemas.anuncio import (
     AnuncioStatsResponse,
     AnuncioUpdateRequest,
 )
-from app.services.media_sanitizer import MAX_PHOTOS_PER_LISTING, sanitize_to_webp_no_exif
+from app.services.content_moderation import ensure_clean
+from app.services.media_sanitizer import (
+    MAX_PHOTOS_PER_LISTING,
+    ImageTooLargeError,
+    sanitize_to_webp_no_exif,
+)
 from app.services.storage import OFFERS_BUCKET
 
 router = APIRouter(prefix="/anuncios", tags=["anúncios"])
@@ -86,6 +91,9 @@ def _not_found(anuncio_id: str) -> ProblemError:
 # pertencem a uma negociação; removida não existe mais.
 EDITABLE = ("ATIVA", "PAUSADA")
 
+# Cada foto enviada: acima disso nem é lida (o resultado final tem até 300 KB).
+MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024
+
 
 def _require_status(item: Listing, allowed: tuple[str, ...], action: str) -> None:
     if item.status not in allowed:
@@ -121,6 +129,8 @@ async def _require_owner(repo: ListingRepository, anuncio_id: str, user_id: str)
 async def criar_anuncio(
     payload: AnuncioCreateRequest, current_user: User, repo: Listings
 ) -> AnuncioResponse:
+    ensure_clean(payload.titulo, "body.titulo", current_user.id)
+    ensure_clean(payload.descricao, "body.descricao", current_user.id)
     data = payload.model_dump()
     data["categoria"] = _category(payload.categoria)
     data["estado"] = payload.estado.upper()
@@ -163,6 +173,8 @@ async def buscar_anuncios_postgis(
     lat: Annotated[float | None, Query(ge=-90.0, le=90.0)] = None,
     lon: Annotated[float | None, Query(ge=-180.0, le=180.0)] = None,
     raio_km: Annotated[float, Query(ge=1.0, le=250.0)] = 25.0,
+    limit: Annotated[int, Query(ge=1, le=100, description="Itens por página")] = 50,
+    offset: Annotated[int, Query(ge=0, le=10_000, description="Itens a pular")] = 0,
 ) -> list[AnuncioResponse]:
     filters = SearchFilters(
         q=q.strip() if q else None,
@@ -173,6 +185,8 @@ async def buscar_anuncios_postgis(
         lat=lat,
         lon=lon,
         raio_km=raio_km,
+        limit=limit,
+        offset=offset,
     )
     return [_to_response(i) for i in await repo.search(filters)]
 
@@ -195,7 +209,7 @@ async def comparar_anuncios(
     repo: Listings,
     ids: Annotated[str, Query(description="Lista de 2 a 4 IDs separados por vírgula")],
 ) -> AnuncioComparadorResponse:
-    id_list = [i.strip() for i in ids.split(",") if i.strip()]
+    id_list = list(dict.fromkeys(i.strip() for i in ids.split(",") if i.strip()))
     if len(id_list) < 2 or len(id_list) > 4:
         raise ProblemError(
             422, "VALIDATION_ERROR", "Informe entre 2 e 4 IDs de anúncios para comparar."
@@ -230,7 +244,10 @@ async def editar_anuncio(
 ) -> AnuncioResponse:
     item = await _require_owner(repo, anuncio_id, current_user.id)
     _require_status(item, EDITABLE, "editar")
-    return _to_response(await repo.update(anuncio_id, payload.model_dump(exclude_none=True)))
+    ensure_clean(payload.titulo, "body.titulo", current_user.id)
+    ensure_clean(payload.descricao, "body.descricao", current_user.id)
+    changes = payload.model_dump(exclude_none=True)
+    return _to_response(await repo.update(anuncio_id, changes, allowed_status=EDITABLE))
 
 
 @router.post(
@@ -239,7 +256,9 @@ async def editar_anuncio(
 async def pausar_anuncio(anuncio_id: str, current_user: User, repo: Listings) -> AnuncioResponse:
     item = await _require_owner(repo, anuncio_id, current_user.id)
     _require_status(item, EDITABLE, "pausar")
-    return _to_response(await repo.update(anuncio_id, {"status": "PAUSADA"}))
+    return _to_response(
+        await repo.update(anuncio_id, {"status": "PAUSADA"}, allowed_status=EDITABLE)
+    )
 
 
 @router.post(
@@ -248,7 +267,9 @@ async def pausar_anuncio(anuncio_id: str, current_user: User, repo: Listings) ->
 async def reativar_anuncio(anuncio_id: str, current_user: User, repo: Listings) -> AnuncioResponse:
     item = await _require_owner(repo, anuncio_id, current_user.id)
     _require_status(item, EDITABLE, "reativar")
-    return _to_response(await repo.update(anuncio_id, {"status": "ATIVA"}))
+    return _to_response(
+        await repo.update(anuncio_id, {"status": "ATIVA"}, allowed_status=EDITABLE)
+    )
 
 
 @router.delete(
@@ -259,7 +280,7 @@ async def reativar_anuncio(anuncio_id: str, current_user: User, repo: Listings) 
 async def excluir_anuncio(anuncio_id: str, current_user: User, repo: Listings) -> dict[str, str]:
     item = await _require_owner(repo, anuncio_id, current_user.id)
     _require_status(item, EDITABLE, "excluir")
-    await repo.update(anuncio_id, {"status": "REMOVIDA"})
+    await repo.update(anuncio_id, {"status": "REMOVIDA"}, allowed_status=EDITABLE)
     return {"id": anuncio_id, "status": "REMOVIDA"}
 
 
@@ -285,9 +306,19 @@ async def upload_fotos_anuncio(
 
     uploads: list[PhotoUpload] = []
     for index, upload in enumerate(files):
-        raw = await upload.read()
+        # Lê um byte a mais que o limite só para saber se passou, sem carregar o resto.
+        raw = await upload.read(MAX_PHOTO_UPLOAD_BYTES + 1)
+        if len(raw) > MAX_PHOTO_UPLOAD_BYTES:
+            raise ProblemError(
+                413, "PAYLOAD_TOO_LARGE",
+                f"Cada foto pode ter até {MAX_PHOTO_UPLOAD_BYTES // (1024 * 1024)} MB.",
+            )
         try:
             webp, width, height, sha256_hex = sanitize_to_webp_no_exif(raw)
+        except ImageTooLargeError as exc:
+            raise ProblemError(
+                422, "VALIDATION_ERROR", "Não foi possível reduzir uma das fotos a 300 KB."
+            ) from exc
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             raise ProblemError(
                 422, "VALIDATION_ERROR", "Um dos arquivos não é uma imagem válida."

@@ -38,6 +38,7 @@ from app.services import Services, demo_seed
 from app.services.auth import AuthService
 from app.services.base import Clock, utc_now
 from app.services.chat import ListingOfferLookup
+from app.services.disputes_postgres import PostgresCases
 from app.services.orphan_media import OrphanMediaCleaner
 from app.services.sales_postgres import PostgresSales
 from app.services.storage import SupabaseStorage
@@ -52,7 +53,12 @@ SWEEP_SECONDS = 60
 async def _sweep_database(services: Services, extra_jobs: tuple = ()) -> None:
     """Prazos de negociação, encontro e custódia no banco; faz o papel do `pg_cron` (ADR-16)."""
     while True:
-        for job in (services.proposals.expire_due, services.sales.run_jobs, *extra_jobs):
+        for job in (
+            services.proposals.expire_due,
+            services.sales.run_jobs,
+            services.cases.sweep_revelia,
+            *extra_jobs,
+        ):
             try:
                 await job()
             except Exception:  # uma falha não pode encerrar a varredura
@@ -111,6 +117,7 @@ def create_app(
             services.gateway,
             services.meetups,
         )
+        services.cases = PostgresCases(pool, services.ctx, services.notifications)
         if settings.supabase_publishable_key and settings.supabase_url:
             # Contas no banco: o contador de falhas também passa a ser persistente (ADR-21).
             app.state.captcha_gate.attempts = login_attempts or PostgresLoginAttemptStore(pool)
