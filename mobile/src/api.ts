@@ -58,7 +58,7 @@ export function renovarToken(){
 
 export async function sessaoExpirou(){
   if(aoExpirar) await aoExpirar()
-  else await limparAparelho()
+  else await limparAparelho({guardarFila: true})
   router.replace('/login')
 }
 

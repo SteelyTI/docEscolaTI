@@ -65,7 +65,7 @@ function tocar(a: any){
 }
 
 function detalheDoMeu(a: any){
-  return {id: a.id, title: a.title, priceCents: a.priceCents, category: a.category, operationalState: a.operationalState, status: a.status, neighborhood: a.neighborhood, distanceKm: null, boostedUntil: a.boostedUntil, inAuction: a.inAuction, sellerId: a.sellerId, description: a.description, specs: a.specs || [], photos: a.photos || [], auctionId: a.auctionId, views: a.views, createdAt: a.createdAt, hasSchedule: a.hasSchedule, seller: {id: 'u1', displayName: conta.displayName, verified: false, trustScore: null, average: null, reviews: 0}}
+  return {id: a.id, title: a.title, priceCents: a.priceCents, category: a.category, operationalState: a.operationalState, status: a.status, neighborhood: a.neighborhood, distanceKm: null, boostedUntil: a.boostedUntil, inAuction: a.inAuction, sellerId: a.sellerId, description: a.description, specs: a.specs || [], photos: a.photos || [], auctionId: a.auctionId, views: a.views, createdAt: a.createdAt, seller: {id: 'u1', displayName: conta.displayName, verified: false, trustScore: null, average: null, reviews: 0}}
 }
 
 let vitrine: any[] = []

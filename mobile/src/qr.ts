@@ -10,6 +10,8 @@ export const KID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/
 export const VALIDADE_MAXIMA = 24 * 60 * 60
 export const INTERVALO_BUSCA = 60 * 1000
 export const TEMPO_BUSCA = 5000
+export const KID_MOCK_FIXO = '5f1d3c9a7b2e4d60'
+export const CHAVE_MOCK_FIXA = 'JMOklPoimWJmRLllqRMtp5z+ZxUf3ELeYAzwkJfbgkc='
 
 export const MENSAGENS: any = {
   QR_FORMATO: 'Esse código não é um QR de entrega do Steely.',
@@ -94,11 +96,19 @@ export function esquecerChave(){
   ultimaBusca = 0
 }
 
+export function chaveDoMock(kid: string, chave?: string){
+  if(__DEV__) return false
+  return kid == KID_MOCK_FIXO || chave == CHAVE_MOCK_FIXA
+}
+
 async function carregarGuardadas(){
   const mapa: any = await lerChavesPublicas()
+  const novas: any = {}
   for(const kid of Object.keys(mapa)){
-    if(!chaves[kid]) chaves[kid] = deBase64(mapa[kid])
+    if(chaveDoMock(kid, mapa[kid])) continue
+    novas[kid] = chaves[kid] || deBase64(mapa[kid])
   }
+  chaves = novas
 }
 
 async function buscarChaveNova(){
@@ -117,13 +127,19 @@ async function buscarChaveNova(){
   const dados = await res.json().catch(()=> ({}))
   if(!res.ok || !dados.publicKey) return true
   const kid = dados.keyId
-  if(!kid || !KID_VALIDO.test(kid) || chaves[kid]) return true
-  await salvarChavePublica(dados.publicKey, kid)
-  chaves[kid] = deBase64(dados.publicKey)
+  if(!kid || !KID_VALIDO.test(kid) || chaveDoMock(kid, dados.publicKey)) return true
+  try{
+    await salvarChavePublica(dados.publicKey, kid)
+  }catch(e: any){
+    if(e && e.code == 'QR_KEY_CONFLICT') return true
+    throw e
+  }
+  chaves = {[kid]: deBase64(dados.publicKey)}
   return true
 }
 
 export async function pegarChave(kid: string){
+  if(chaveDoMock(kid)) throw erroQr('QR_KEY_UNKNOWN')
   if(chaves[kid]) return chaves[kid]
   await carregarGuardadas()
   if(chaves[kid]) return chaves[kid]

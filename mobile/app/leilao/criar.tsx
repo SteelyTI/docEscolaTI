@@ -67,13 +67,16 @@ export default function CriarLeilao(){
       return
     }
     try{
-      const res = await chamar('/offers/' + idAnuncio)
+      const res = await chamar('/offers/me')
       const dados = await lerResposta(res)
+      const meu = res.ok && dados.data ? dados.data.find((a: any)=> a.id == idAnuncio) : null
       if(!res.ok){
         setErro(dados.detail || 'erro ao abrir o anúncio')
+      }else if(!meu){
+        setErro('Anúncio não encontrado.')
       }else{
-        setAnuncio(dados)
-        setTitulo(dados.title || '')
+        setAnuncio(meu)
+        setTitulo(meu.title || '')
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')

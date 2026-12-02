@@ -5,15 +5,17 @@ import Constants from 'expo-constants'
 import { URL_API } from './config'
 import { lerAccess } from './secureStorage'
 
+export const TAMANHO_ID = 64
+
 const ROTAS = [
-  /^\/conversa\/[\w-]+$/,
-  /^\/proposta\/[\w-]+$/,
+  /^\/conversa\/[\w-]{1,64}$/,
+  /^\/proposta\/[\w-]{1,64}$/,
   /^\/propostas$/,
-  /^\/leilao\/[\w-]+$/,
-  /^\/detalhes\/[\w-]+$/,
-  /^\/anuncios\/[\w-]+$/,
+  /^\/leilao\/[\w-]{1,64}$/,
+  /^\/detalhes\/[\w-]{1,64}$/,
+  /^\/anuncios\/[\w-]{1,64}$/,
   /^\/anuncios$/,
-  /^\/vendedor\/[\w-]+$/,
+  /^\/vendedor\/[\w-]{1,64}$/,
   /^\/notificacoes$/,
   /^\/chat$/,
   /^\/perfil\/seguranca$/,
@@ -39,6 +41,10 @@ export function idDoProjeto(){
   return eas && eas.projectId ? eas.projectId : undefined
 }
 
+export function idValido(id: any){
+  return typeof id == 'string' && id.length <= TAMANHO_ID && /^[\w-]+$/.test(id)
+}
+
 export function rotaValida(url: any){
   if(typeof url != 'string' || !url) return null
   let rota = url.trim()
@@ -56,7 +62,7 @@ export function rotaDoAviso(aviso: any){
   const tipo = aviso.referenceType
   const id = aviso.referenceId
   if(tipo == 'PROPOSAL') return '/propostas'
-  if(typeof id != 'string' || !/^[\w-]+$/.test(id)) return null
+  if(!idValido(id)) return null
   if(tipo == 'ORDER') return '/pedidos/' + id
   if(tipo == 'MEETUP') return '/encontro/' + id
   if(tipo == 'CHAT') return '/conversa/' + id
@@ -130,7 +136,7 @@ export async function esquecerAparelho(){
 export function abrirAviso(resposta: any){
   try{
     const dados = resposta && resposta.notification ? resposta.notification.request.content.data || {} : {}
-    if(dados.notificationId) pedir('/notifications/' + dados.notificationId + '/read', {method: 'POST'}).catch(()=>{})
+    if(idValido(dados.notificationId)) pedir('/notifications/' + dados.notificationId + '/read', {method: 'POST'}).catch(()=>{})
     const rota = rotaValida(dados.url || dados.route)
     router.push((rota || '/notificacoes') as any)
   }catch(e){

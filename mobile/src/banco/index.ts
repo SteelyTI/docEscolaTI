@@ -259,8 +259,9 @@ export async function tirarVencidos(){
   })
 }
 
-export async function zerarBanco(){
-  const passos = [...TABELAS.map(t => 'DELETE FROM ' + t), 'DELETE FROM sync_info', 'DROP TABLE IF EXISTS mapa_cache']
+export async function zerarBanco(manterFila = false){
+  const tabelas = manterFila ? TABELAS.filter(t => t != 'pending_mutations' && t != 'qr_lidos') : TABELAS
+  const passos = [...tabelas.map(t => 'DELETE FROM ' + t), 'DELETE FROM sync_info', 'DROP TABLE IF EXISTS mapa_cache']
   await escrever(async (db: any)=>{
     let primeiroErro: any = null
     for(const sql of passos){

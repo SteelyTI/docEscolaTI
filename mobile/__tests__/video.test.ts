@@ -7,7 +7,7 @@ jest.mock('expo-image-picker', ()=> ({
 }))
 
 jest.mock('expo-file-system', ()=> ({
-  File: function(){ return {size: 0} },
+  File: function(uri: string){ return {uri: uri, size: 0} },
 }))
 
 class FormDataDoApp {
@@ -92,7 +92,7 @@ describe('envio do video', ()=>{
     const partes = chamada[1].body.getParts()
     expect(partes).toEqual(expect.arrayContaining([
       expect.objectContaining({string: 'DISPUTE_EVIDENCE'}),
-      expect.objectContaining({uri: 'file://defeito.mp4', type: 'video/mp4'}),
+      expect.objectContaining({uri: 'file://defeito.mp4'}),
     ]))
     expect(corpoDoVideo(arquivo, enviado)).toEqual({kind: 'VIDEO', mediaId: enviado.mediaId, url: enviado.url, sizeBytes: 5 * MB, durationMs: 18000})
   })

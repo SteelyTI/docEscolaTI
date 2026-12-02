@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, ActivityIndicator } from 'react-native'
 import { useState, useRef } from 'react'
 import * as Crypto from 'expo-crypto'
+import { File } from 'expo-file-system'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import Topo from '../../src/Topo'
@@ -31,7 +32,7 @@ export default function Revisao(){
   async function enviarFoto(f: any){
     if(f.mediaId) return f.mediaId
     const form = new FormData()
-    form.append('file', {uri: f.uri, name: f.id + '.webp', type: 'image/webp'} as any)
+    form.append('file', new File(f.uri) as any)
     const res = await chamar('/media', {method: 'POST', body: form}, false)
     const dados = await lerResposta(res)
     if(!res.ok) throw {code: dados.code || 'ERRO_UPLOAD', message: dados.detail || 'erro ao enviar a foto, tente de novo'}
