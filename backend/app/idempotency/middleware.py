@@ -49,6 +49,8 @@ PROTECTED_POST_PATTERNS = [
     re.compile(rf"^{API_PREFIX}/denuncias/?$"),
     re.compile(rf"^{API_PREFIX}/lgpd/solicitar-exclusao/?$"),
     re.compile(rf"^{API_PREFIX}/denuncias/[^/]+/(decisao|sancao)/?$"),
+    re.compile(rf"^{API_PREFIX}/ong/requests/[^/]+/donations/?$"),
+    re.compile(rf"^{API_PREFIX}/ong/donations/[^/]+/confirm-delivery/?$"),
 ]
 
 
