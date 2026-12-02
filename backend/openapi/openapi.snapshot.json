@@ -7623,15 +7623,35 @@
     },
     "/api/v1/checkout/preview": {
       "get": {
+        "description": "`offerId` é obrigatório. `proposalId` (opcional) confirma que o valor mostrado é o da proposta aceita: se ela não vale mais, responde `409 PROPOSAL_NOT_ACCEPTED` em vez de mostrar o preço cheio do anúncio.",
         "operationId": "checkout_preview_api_v1_checkout_preview_get",
         "parameters": [
           {
             "in": "query",
-            "name": "offer_id",
+            "name": "offerId",
             "required": true,
             "schema": {
-              "title": "Offer Id",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Offerid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proposalId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Proposalid"
             }
           }
         ],

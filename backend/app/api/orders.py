@@ -1,12 +1,14 @@
 """Checkout e pedidos (telas 027 a 031)."""
 
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import Field
 
 from app.api.deps import Cursor, Idempotent, Limit, Svc, User
 from app.api.meetups import MeetupOut
+from app.core.errors import ProblemError
 from app.core.schemas import CamelModel, Page, RequestModel, paginate
 from app.domain.models import (
     CustodyReleaseStatus,
@@ -109,9 +111,23 @@ def order_out(view: OrderView) -> OrderOut:
     )
 
 
-@router.get("/checkout/preview", response_model=CheckoutPreview, summary="Resumo do pagamento")
-async def checkout_preview(offer_id: str, user: User, services: Svc):
+@router.get(
+    "/checkout/preview", response_model=CheckoutPreview, summary="Resumo do pagamento",
+    description="`offerId` é obrigatório. `proposalId` (opcional) confirma que o valor mostrado é "
+    "o da proposta aceita: se ela não vale mais, responde `409 PROPOSAL_NOT_ACCEPTED` em vez "
+    "de mostrar o preço cheio do anúncio.",
+)
+async def checkout_preview(
+    user: User,
+    services: Svc,
+    offer_id: Annotated[str, Query(alias="offerId", min_length=1, max_length=64)],
+    proposal_id: Annotated[str | None, Query(alias="proposalId", max_length=64)] = None,
+):
     quote = await services.sales.quote(user.id, offer_id)
+    if proposal_id is not None and proposal_id != quote.proposal_id:
+        raise ProblemError(
+            409, "PROPOSAL_NOT_ACCEPTED", "Essa proposta não vale mais para este anúncio."
+        )
     return CheckoutPreview(
         offer_id=quote.offer_id, offer_title=quote.offer_title, proposal_id=quote.proposal_id,
         amount_cents=quote.amount_cents,
