@@ -66,8 +66,7 @@ async function chamarMock(caminho: string, metodo: string, body: any, cabecalho:
 }
 
 async function criarGarantia(pedido = 'o2', chave = 'k-gar-1'){
-  const ev = await chamarMock('/orders/' + pedido + '/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv1', url: 'https://exemplo.invalid/disputes-laudos/mv1.mp4', sizeBytes: 5 * MB, durationMs: 21000})
-  return chamarMock('/orders/' + pedido + '/returns', 'POST', {reason: 'NAO_LIGA', description: 'Liga, mas reinicia o PC em jogos.', serialNumber: 'SN-NVME-A71K', evidenceIds: [ev.dados.id]}, {'Idempotency-Key': chave})
+  return chamarMock('/orders/' + pedido + '/returns', 'POST', {reason: 'NAO_LIGA', description: 'Liga, mas reinicia o PC em jogos.', serialNumber: 'SN-NVME-A71K', evidenceIds: ['mv1']}, {'Idempotency-Key': chave})
 }
 
 async function preencherGarantia(descricao = 'Liga, mas reinicia o PC durante jogos pesados.'){
@@ -103,24 +102,31 @@ it('pede garantia valida no pedido entregue e vai para o protocolo', async ()=>{
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar solicitação'}))
   await waitFor(()=> expect(mockReplace).toHaveBeenCalled(), {timeout: 3000})
   globalThis.FormData = FormDataOriginal
-  const pedido = pegarPedido('o2')
-  expect(mockReplace).toHaveBeenCalledWith('/garantia/acompanhar/' + pedido.returnId)
+  expect(mockReplace).toHaveBeenCalledWith('/garantia/acompanhar/r321')
   const midia = espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/media'))
   expect(midia.length).toBe(1)
   const partes = (midia[0][1] as any).body.getParts()
   expect(partes).toEqual(expect.arrayContaining([expect.objectContaining({uri: 'file://defeito.mp4', type: 'video/mp4'})]))
-  const evidencia = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/evidences'))
-  const corpo = JSON.parse((evidencia as any)[1].body)
-  expect(corpo.url).toMatch(/^https:\/\/.*disputes-laudos/)
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/warranty') || String(c[0]).endsWith('/o2/evidences'))).toBe(false)
+  const pedido = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/returns'))
+  const corpo = JSON.parse((pedido as any)[1].body)
+  expect(corpo.evidenceIds).toEqual([expect.stringMatching(/^m\d+$/)])
+  expect(corpo.serialNumber).toBe('SN-NVME-A71K')
   expect(JSON.stringify(corpo)).not.toContain('file://')
+  const g = await chamarMock('/returns/r321', 'GET', null)
+  expect(g.dados.status).toBe('AGUARDANDO_VENDEDOR')
+  expect(g.dados.evidences.map((e: any)=> e.tag)).toEqual(['RELATO', 'SERIAL'])
   espiao.mockRestore()
 })
 
 it('evidencia com o video ainda no aparelho e recusada pelo servidor', async ()=>{
-  const r = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', uri: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
+  const r = await chamarMock('/disputes/d142/evidences', 'POST', {kind: 'VIDEO', uri: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
   expect(r.status).toBe(422)
-  const local = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'm1', url: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
+  const local = await chamarMock('/disputes/d142/evidences', 'POST', {kind: 'VIDEO', mediaId: 'm1', url: 'file://v.mp4', sizeBytes: 5 * MB, durationMs: 21000})
   expect(local.status).toBe(422)
+  expect(local.dados.code).toBe('VALIDATION_ERROR')
+  expect((await chamarMock('/orders/o2/evidences', 'POST', {kind: 'TEXT', text: 'oi'})).status).toBe(501)
+  expect((await chamarMock('/orders/o2/warranty', 'GET', null)).status).toBe(501)
 })
 
 it('garantia fora do prazo nao deixa pedir', async ()=>{
@@ -163,7 +169,7 @@ it('barra video grande demais no app e no servidor', async ()=>{
   await fireEvent.press(await screen.findByRole('button', {name: 'Adicionar vídeo'}))
   expect(await screen.findByText('O vídeo passa de 50 MB. Escolha um menor.')).toBeTruthy()
   expect(screen.queryByText(/Vídeo · 0:18/)).toBeNull()
-  const r = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv2', url: 'https://exemplo.invalid/disputes-laudos/mv2.mp4', sizeBytes: 60 * MB, durationMs: 20000})
+  const r = await chamarMock('/disputes/d142/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv2', url: 'https://exemplo.invalid/disputes-laudos/mv2.mp4', sizeBytes: 60 * MB, durationMs: 20000})
   expect(r.status).toBe(413)
   expect(r.dados.code).toBe('EVIDENCE_TOO_LARGE')
 })
@@ -175,7 +181,7 @@ it('recusa relato com telefone ou e-mail', async ()=>{
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar solicitação'}))
   expect(await screen.findByText('Tire telefone, e-mail ou endereço do relato.', {}, {timeout: 3000})).toBeTruthy()
   expect(mockReplace).not.toHaveBeenCalled()
-  expect(pegarPedido('o2').returnId).toBeNull()
+  expect((await chamarMock('/returns/r321', 'GET', null)).dados.code).toBe('RETURN_NOT_FOUND')
 })
 
 it('nao envia duas vezes com toque duplo', async ()=>{
@@ -195,7 +201,8 @@ it('nao envia duas vezes com toque duplo', async ()=>{
 it('acompanha o protocolo com prazo do vendedor e linha do tempo', async ()=>{
   const r = await criarGarantia()
   expect(r.status).toBe(201)
-  expect(r.dados.protocol).toMatch(/^GAR-\d{4}$/)
+  expect(r.dados.protocol).toBe('GAR-R321')
+  expect(r.dados.orderId).toBe('o2')
   expect(r.dados.status).toBe('AGUARDANDO_VENDEDOR')
   mockParams = {id: r.dados.id}
   await render(<Acompanhar/>)
@@ -204,11 +211,12 @@ it('acompanha o protocolo com prazo do vendedor e linha do tempo', async ()=>{
   expect(screen.getByText(/O vendedor tem até \d\d\/\d\d para responder/)).toBeTruthy()
   expect(screen.getByText('Sem resposta em 3 dias, a devolução é deferida a você.')).toBeTruthy()
   expect(screen.getByText('Solicitação enviada')).toBeTruthy()
-  expect(screen.getByText('Vendedor notificado')).toBeTruthy()
   expect(screen.getByText(/Aguardando · prazo até/)).toBeTruthy()
   expect(screen.getByText('Após aceite ou revelia')).toBeTruthy()
   expect(screen.getByText('R$ 310')).toBeTruthy()
-  expect(screen.getByText('Vídeo · 0:21')).toBeTruthy()
+  expect(screen.getByText('SSD NVMe 1TB')).toBeTruthy()
+  expect(screen.getByText('Vídeo')).toBeTruthy()
+  expect(screen.getByText('Relato')).toBeTruthy()
   expect(screen.getByText('Nº de série')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', {name: 'Ver pedido'}))
   expect(mockPush).toHaveBeenCalledWith('/pedidos/o2')
@@ -225,8 +233,7 @@ it('sem resposta em 3 dias a devolucao e deferida por revelia', async ()=>{
 })
 
 it('mesma chave de idempotencia devolve o mesmo resultado', async ()=>{
-  const ev0 = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv3', url: 'https://exemplo.invalid/disputes-laudos/mv3.mp4', sizeBytes: 5 * MB, durationMs: 21000})
-  const pedido = {reason: 'NAO_LIGA', description: 'Liga, mas reinicia o PC em jogos.', serialNumber: 'SN-NVME-A71K', evidenceIds: [ev0.dados.id]}
+  const pedido = {reason: 'NAO_LIGA', description: 'Liga, mas reinicia o PC em jogos.', serialNumber: 'SN-NVME-A71K', evidenceIds: ['mv3']}
   const a = await chamarMock('/orders/o2/returns', 'POST', pedido, {'Idempotency-Key': 'k-igual'})
   const b = await chamarMock('/orders/o2/returns', 'POST', pedido, {'Idempotency-Key': 'k-igual'})
   expect(a.status).toBe(201)
@@ -239,9 +246,12 @@ it('mesma chave de idempotencia devolve o mesmo resultado', async ()=>{
   expect(sem.status).toBe(400)
 
   const corpo = {type: 'PRODUTO_DIFERENTE', desiredSolution: 'ESTORNO_TOTAL', description: 'O número de série não é o do anúncio.', evidenceIds: [], requestTechnician: false}
-  const ev = await chamarMock('/orders/o4/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv4', url: 'https://exemplo.invalid/disputes-laudos/mv4.mp4', sizeBytes: MB, durationMs: 9000})
+  const pendente = await chamarMock('/orders/o2/disputes', 'POST', {...corpo, evidenceIds: ['mv5']}, {'Idempotency-Key': 'k-pend'})
+  expect(pendente.status).toBe(409)
+  expect(pendente.dados.code).toBe('RETURN_PENDING')
   responderGarantia(a.dados.id, false)
-  const ev2 = await chamarMock('/orders/o2/evidences', 'POST', {kind: 'VIDEO', mediaId: 'mv5', url: 'https://exemplo.invalid/disputes-laudos/mv5.mp4', sizeBytes: MB, durationMs: 9000})
+  expect((await chamarMock('/returns/' + a.dados.id, 'GET', null)).dados.status).toBe('RECUSADA')
+  const ev2 = {dados: {id: 'mv5'}}
   const d1 = await chamarMock('/orders/o2/disputes', 'POST', {...corpo, evidenceIds: [ev2.dados.id]}, {'Idempotency-Key': 'k-disp'})
   const d2 = await chamarMock('/orders/o2/disputes', 'POST', {...corpo, evidenceIds: [ev2.dados.id]}, {'Idempotency-Key': 'k-disp'})
   expect(d1.status).toBe(201)
@@ -249,7 +259,6 @@ it('mesma chave de idempotencia devolve o mesmo resultado', async ()=>{
   const d3 = await chamarMock('/orders/o2/disputes', 'POST', {...corpo, description: 'Outro texto qualquer aqui.', evidenceIds: [ev2.dados.id]}, {'Idempotency-Key': 'k-disp'})
   expect(d3.status).toBe(422)
   expect(d3.dados.code).toBe('IDEMPOTENCY_KEY_REUSED')
-  expect(ev.status).toBe(201)
 })
 
 it('abre disputa no pedido em custodia e marca o pedido', async ()=>{
@@ -266,17 +275,19 @@ it('abre disputa no pedido em custodia e marca o pedido', async ()=>{
   await fireEvent.changeText(screen.getByLabelText('Número de série'), 'SN-NVME-B22X')
   await fireEvent(screen.getByLabelText('Pedir laudo de Técnico Parceiro'), 'valueChange', true)
   await fireEvent.press(screen.getByRole('button', {name: 'Abrir disputa'}))
-  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/disputa/d143'), {timeout: 3000})
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/disputa/d321'), {timeout: 3000})
   const pedido = pegarPedido('o2')
   expect(pedido.status).toBe('IN_CUSTODY')
   expect(pedido.disputeId).toBeUndefined()
   const doPedido = await chamarMock('/disputes?orderId=o2', 'GET', null)
-  expect(doPedido.dados.data.map((x: any)=> x.id)).toEqual(['d143'])
-  const d = await chamarMock('/disputes/d143', 'GET', null)
-  expect(d.dados.number).toBe('0143')
+  expect(doPedido.dados.data.map((x: any)=> x.id)).toEqual(['d321'])
+  const d = await chamarMock('/disputes/d321', 'GET', null)
+  expect(d.dados.number).toBe('DSP-D321')
+  expect(d.dados.type).toBe('PRODUTO_DIFERENTE')
   expect(d.dados.desiredSolution).toBe('TROCA')
-  expect(d.dados.technicianRequested).toBe(true)
-  expect(d.dados.evidences.map((e: any)=> e.label)).toEqual(['Relato', 'Vídeo', 'Nº de série'])
+  expect(d.dados.requestTechnician).toBe(true)
+  expect(d.dados.evidenceIds).toEqual([expect.stringMatching(/^m\d+$/)])
+  expect(d.dados.evidences.map((e: any)=> e.kind + ':' + e.tag).sort()).toEqual(['TEXT:SERIAL', 'VIDEO:null'])
 })
 
 it('disputa obrigatoria mostra os erros dos campos', async ()=>{
@@ -302,17 +313,18 @@ it('nao abre disputa duplicada no mesmo pedido', async ()=>{
 it('lista as disputas e filtra pelo pedido', async ()=>{
   const todas = await chamarMock('/disputes', 'GET', null)
   expect(todas.status).toBe(200)
-  expect(todas.dados.data).toEqual([expect.objectContaining({id: 'd142', number: '0142', orderId: 'o4', status: 'EM_MEDIACAO'})])
+  expect(todas.dados.data).toEqual([{id: 'd142', number: 'DSP-D142', orderId: 'o4', status: 'EM_MEDIACAO', createdAt: expect.any(String)}])
   expect((await chamarMock('/disputes?orderId=o4', 'GET', null)).dados.data.length).toBe(1)
   expect((await chamarMock('/disputes?orderId=o2', 'GET', null)).dados.data.length).toBe(0)
-  const garantia = await chamarMock('/orders/o4/warranty', 'GET', null)
-  expect(garantia.dados.disputeId).toBe('d142')
+  await criarGarantia()
+  expect((await chamarMock('/disputes', 'GET', null)).dados.data.length).toBe(1)
+  expect((await chamarMock('/disputes/r321', 'GET', null)).dados.code).toBe('DISPUTE_NOT_FOUND')
 })
 
 it('mostra o detalhe da disputa 0142', async ()=>{
   mockParams = {id: 'd142'}
   await render(<Disputa/>)
-  expect(await screen.findByText('Disputa nº 0142')).toBeTruthy()
+  expect(await screen.findByText('Disputa nº DSP-D142')).toBeTruthy()
   expect(screen.getByText('Mediação · nível 1')).toBeTruthy()
   expect(screen.getByText('Fonte 650W 80 Plus')).toBeTruthy()
   expect(screen.getByText('R$ 270')).toBeTruthy()
@@ -324,8 +336,8 @@ it('mostra o detalhe da disputa 0142', async ()=>{
   expect(screen.getByText('Estorno ou liberação')).toBeTruthy()
   expect(screen.getByText('Número de série diferente do anúncio')).toBeTruthy()
   expect(screen.getByText('Item conforme o anunciado')).toBeTruthy()
-  expect(screen.getByText('Vídeo · 0:28')).toBeTruthy()
-  expect(screen.getByText('Chat do pedido')).toBeTruthy()
+  expect(screen.getByText('Vídeo')).toBeTruthy()
+  expect(screen.getByText('Nº de série')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', {name: 'Ver mensagens'}))
   expect(mockPush).toHaveBeenCalledWith('/chat')
 })
@@ -343,11 +355,11 @@ it('envia nova evidencia de relato e de video na disputa', async ()=>{
   await fireEvent.changeText(screen.getByLabelText('Nova evidência por escrito'), 'O vendedor mandou outra placa, a caixa é diferente.')
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar relato'}))
   expect(await screen.findByText('Evidência enviada ao moderador.', {}, {timeout: 3000})).toBeTruthy()
-  expect(screen.getAllByText('Relato').length).toBe(2)
+  expect(screen.getAllByText('Relato').length).toBe(3)
 
   await fireEvent.press(screen.getByRole('button', {name: 'Enviar evidência'}))
   await fireEvent.press(screen.getByRole('button', {name: 'Escolher vídeo'}))
-  expect(await screen.findByText('Vídeo · 0:18', {}, {timeout: 3000})).toBeTruthy()
+  await waitFor(()=> expect(screen.getAllByText('Vídeo').length).toBe(2), {timeout: 3000})
 
   const r = await chamarMock('/disputes/d142/evidences', 'POST', {kind: 'TEXT', text: 'me liga no fulano@email.com'})
   expect(r.status).toBe(422)
@@ -422,7 +434,7 @@ it('abrir disputa reusa a chave depois de cair a rede e troca quando o corpo mud
   await screen.findByText('Sem conexão. A disputa não foi aberta.', {}, {timeout: 3000})
   await fireEvent(screen.getByLabelText('Pedir laudo de Técnico Parceiro'), 'valueChange', true)
   await fireEvent.press(screen.getByRole('button', {name: 'Abrir disputa'}))
-  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/disputa/d143'), {timeout: 3000})
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/disputa/d321'), {timeout: 3000})
   const chaves = chavesDe(espiao, '/disputes')
   expect(chaves.length).toBe(3)
   expect(chaves[1]).toBe(chaves[0])
@@ -448,7 +460,7 @@ it('acompanhar garantia com erro ao atualizar mantem o protocolo na tela', async
 it('disputa com erro ao atualizar mantem os dados e sem dados deixa tentar de novo', async ()=>{
   mockParams = {id: 'd142'}
   let tela = await render(<Disputa/>)
-  expect(await screen.findByText('Disputa nº 0142')).toBeTruthy()
+  expect(await screen.findByText('Disputa nº DSP-D142')).toBeTruthy()
   let espiao = jest.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('rede'))
   await puxar('disputa')
   expect(await screen.findByText('Não deu para atualizar. Puxe para tentar de novo.')).toBeTruthy()
@@ -461,7 +473,7 @@ it('disputa com erro ao atualizar mantem os dados e sem dados deixa tentar de no
   expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
   espiao.mockRestore()
   await fireEvent.press(screen.getByRole('button', {name: 'Tentar de novo'}))
-  expect(await screen.findByText('Disputa nº 0142', {}, {timeout: 3000})).toBeTruthy()
+  expect(await screen.findByText('Disputa nº DSP-D142', {}, {timeout: 3000})).toBeTruthy()
   await tela.unmount()
 })
 
@@ -479,7 +491,23 @@ it('escolher video na disputa nao abre o seletor duas vezes', async ()=>{
   expect(galeria).toHaveBeenCalledTimes(1)
   soltar()
   await primeiro
-  expect(await screen.findByText('Vídeo · 0:18', {}, {timeout: 3000})).toBeTruthy()
+  await waitFor(()=> expect(screen.getAllByText('Vídeo').length).toBe(2), {timeout: 3000})
   expect(galeria).toHaveBeenCalledTimes(1)
+  await tela.unmount()
+})
+
+it('avisa quando o servidor recusa o video no envio de midia', async ()=>{
+  mockParams = {id: 'o2'}
+  const tela = await render(<Garantia/>)
+  await preencherGarantia()
+  const original = globalThis.fetch
+  const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/media')) return new Response(JSON.stringify({code: 'VALIDATION_ERROR', detail: 'O arquivo não é uma imagem válida.'}), {status: 422})
+    return original(url, opcoes)
+  })
+  await fireEvent.press(screen.getByRole('button', {name: 'Enviar solicitação'}))
+  expect(await screen.findByText('O servidor ainda não recebe vídeo como evidência. Tente de novo mais tarde.', {}, {timeout: 3000})).toBeTruthy()
+  expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/returns'))).toBe(false)
+  espiao.mockRestore()
   await tela.unmount()
 })

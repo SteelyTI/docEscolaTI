@@ -654,19 +654,22 @@ describe('QR guardado, pin e qr_lidos (revisao EDTS-445)', ()=>{
 })
 
 describe('serial nas evidencias do mock de disputa', ()=>{
-  const { rotasDisputas } = require('../src/mockDisputas')
+  const { rotasDisputas, resetarDisputas } = require('../src/mockDisputas')
 
-  async function evidencia(texto: string){
-    const res = await rotasDisputas('/orders/o4/evidences', 'POST', {kind: 'TEXT', tag: 'SERIAL', text: texto}, {Authorization: 'Bearer access-mock-1'})
+  beforeEach(()=> resetarDisputas())
+
+  async function evidencia(tag: string, texto: string){
+    const res = await rotasDisputas('/disputes/d142/evidences', 'POST', {kind: 'TEXT', tag: tag, text: texto}, {Authorization: 'Bearer access-mock-1'})
     return res.status
   }
 
   it('serial no formato certo passa mesmo com numeros', async ()=>{
-    expect(await evidencia('SN-2023-4471-889')).toBe(201)
+    expect(await evidencia('SERIAL', 'SN-2023-4471-889')).toBe(201)
   })
 
-  it('texto com tag SERIAL fora do formato passa pela checagem de dados pessoais', async ()=>{
-    expect(await evidencia('liga 44 99999-1234')).toBe(422)
-    expect(await evidencia('fulano@email.com')).toBe(422)
+  it('so o relato passa pela checagem de dados pessoais, como no backend da PR 65', async ()=>{
+    expect(await evidencia('RELATO', 'liga 44 99999-1234')).toBe(422)
+    expect(await evidencia('RELATO', 'fulano@email.com')).toBe(422)
+    expect(await evidencia('SERIAL', 'liga 44 99999-1234')).toBe(201)
   })
 })
