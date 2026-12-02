@@ -14,6 +14,7 @@ from app.domain.models import (
     Currency,
     DepositMethod,
     EntryCategory,
+    EntryType,
     LedgerEntry,
     Meetup,
     Order,
@@ -56,6 +57,12 @@ class StatementEntry:
     @property
     def seq(self) -> int:
         return self.entry.seq
+
+
+class Rewards(Protocol):
+    async def scanner_reward(self, user_id: str, email: str | None, offer_id: str) -> int:
+        """Moedas por publicar com o Scanner IA. Idempotente por anúncio; respeita os tetos
+        (ADR-10) e devolve quanto foi creditado (0 se já creditou ou o teto foi atingido)."""
 
 
 class Balances(Protocol):
@@ -298,3 +305,19 @@ class MemorySales:
             and o.status is not OrderStatus.CANCELLED
             for o in self.services.ctx.store.orders.values()
         )
+
+
+class MemoryRewards:
+    def __init__(self, services: "Services") -> None:
+        self.services = services
+        self._granted: set[str] = set()
+
+    async def scanner_reward(self, user_id: str, email: str | None, offer_id: str) -> int:
+        amount = self.services.ctx.settings.scanner_reward_coins
+        if offer_id in self._granted or amount <= 0:
+            return 0
+        self._granted.add(offer_id)
+        entry = self.services.wallet.earn_coins(
+            user_id, amount, EntryType.SCANNER_REWARD, "Recompensa do Scanner IA"
+        )
+        return entry.delta_available if entry else 0

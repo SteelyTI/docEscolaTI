@@ -98,12 +98,13 @@ async def _coin_entry(
     *,
     available: int = 0,
     pending: int = 0,
+    reference_type: str = "ORDER",
 ) -> uuid.UUID | None:
     """Lança no extrato de moedas. `None` se esta chave já foi lançada."""
     return await conn.fetchval(
         "INSERT INTO public.coin_ledger (user_id, entry_type, delta_available, delta_pending,"
         " reference_type, reference_id, idempotency_key, request_hash, created_at)"
-        " VALUES ($1, $2::text::public.coin_entry_type, $3, $4, 'ORDER', $5, $6, $7,"
+        " VALUES ($1, $2::text::public.coin_entry_type, $3, $4, $8, $5, $6, $7,"
         "         clock_timestamp())"
         " ON CONFLICT (user_id, entry_type, idempotency_key) DO NOTHING RETURNING id",
         user,
@@ -113,6 +114,7 @@ async def _coin_entry(
         order_id,
         key,
         _hash(f"{key}:{available}:{pending}"),
+        reference_type,
     )
 
 
@@ -459,3 +461,45 @@ async def cancel_cashback(
             user,
             coins,
         )
+
+
+class PostgresRewards:
+    """Moedas de recompensa. Cada uma é lançada uma vez só, pela chave de idempotência."""
+
+    def __init__(self, pool: asyncpg.Pool, ctx: Context) -> None:
+        self.pool = pool
+        self.ctx = ctx
+
+    async def scanner_reward(self, user_id: str, email: str | None, offer_id: str) -> int:
+        user, offer = user_uuid(user_id), uuid.UUID(offer_id)
+        coins = self.ctx.settings.scanner_reward_coins
+        async with self.pool.acquire() as conn, conn.transaction():
+            await ensure_wallets(conn, user, email)
+            await conn.execute("SELECT 1 FROM public.wallets WHERE user_id = $1 FOR UPDATE", user)
+            day = self.ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            cap = min(
+                self.ctx.settings.coin_daily_cap - await _earned_since(conn, user, day),
+                self.ctx.settings.coin_monthly_cap
+                - await _earned_since(conn, user, day.replace(day=1)),
+            )
+            granted = max(0, min(coins, cap))
+            if not granted:
+                return 0
+            entry = await _coin_entry(
+                conn, user, EntryType.SCANNER_REWARD, offer, f"scanner_reward:{offer}",
+                available=granted, reference_type="OFFER",
+            )
+            if entry is None:  # já creditado para este anúncio
+                return 0
+            await conn.execute(
+                "UPDATE public.wallets SET available_balance = available_balance + $2,"
+                " last_activity_at = now(), updated_at = now() WHERE user_id = $1",
+                user, granted,
+            )
+            await conn.execute(
+                "INSERT INTO public.coin_fifo_lots"
+                " (ledger_id, user_id, initial_amount, remaining_amount, expires_at)"
+                " VALUES ($1, $2, $3, $3, $4)",
+                entry, user, granted, self.ctx.now() + timedelta(days=self.ctx.settings.coin_lot_days),
+            )
+        return granted
