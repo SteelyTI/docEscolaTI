@@ -119,3 +119,21 @@ it('sem internet mostra erro', async ()=>{
   expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
   globalThis.fetch = original
 })
+
+it('manda a posicao como lat e lon, que e o nome do backend', async ()=>{
+  const original = globalThis.fetch
+  const urls: string[] = []
+  globalThis.fetch = jest.fn(async (url: any, opcoes: any)=>{
+    urls.push(String(url))
+    return original(url, opcoes)
+  }) as any
+  await render(<Buscar/>)
+  await waitFor(()=> expect(require('expo-location').getCurrentPositionAsync).toHaveBeenCalled())
+  await new Promise(r => setTimeout(r, 0))
+  await buscar('placa')
+  await screen.findByText('Placa de vídeo 6GB')
+  const busca = urls.find(u => u.includes('/offers/search')) || ''
+  expect(busca).toContain('&lat=-23.42&')
+  expect(busca).toContain('&lon=-51.933')
+  globalThis.fetch = original
+})

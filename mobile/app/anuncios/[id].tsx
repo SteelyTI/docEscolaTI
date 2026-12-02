@@ -20,7 +20,7 @@ export default function EditarAnuncio(){
   const [preco, setPreco] = useState('')
   const [estado, setEstado] = useState('')
   const [status, setStatus] = useState('')
-  const [versao, setVersao] = useState(1)
+  const [versao, setVersao] = useState<any>(null)
 
   const [erros, setErros] = useState<any>({})
   const [erroApi, setErroApi] = useState('')
@@ -36,17 +36,20 @@ export default function EditarAnuncio(){
     setCarregando(true)
     setErroCarregar('')
     try{
-      const res = await chamar('/offers/' + id)
-      const a = await lerResposta(res)
+      const res = await chamar('/offers/me')
+      const dados = await lerResposta(res)
+      const a = res.ok ? (dados.data || []).find((x: any)=> x.id == id) : null
       if(!res.ok){
-        setErroCarregar(a.detail || 'erro ao carregar o anuncio')
+        setErroCarregar(dados.detail || 'erro ao carregar o anuncio')
+      }else if(!a){
+        setErroCarregar('Anúncio não encontrado')
       }else{
         setTitulo(a.title || '')
         setDescricao(a.description || '')
         setPreco(reais(a.priceCents || 0))
         setEstado(a.operationalState || '')
         setStatus(a.status)
-        setVersao(a.version || 1)
+        setVersao(a.version == null ? null : a.version)
       }
     }catch(e){
       setErroCarregar('Sem conexão. Confira a internet.')
@@ -80,7 +83,7 @@ export default function EditarAnuncio(){
           description: descricao.trim(),
           priceCents: cents,
           operationalState: estado,
-          version: versao,
+          version: versao == null ? undefined : versao,
         })
       })
       const dados = await lerResposta(res)
@@ -131,7 +134,7 @@ export default function EditarAnuncio(){
 
         {status == 'ATIVA' ? (
           <View style={styles.aviso}>
-            <Text style={styles.textoaviso}>Ao salvar, o anúncio passa pela moderação automática de novo antes de voltar para a busca.</Text>
+            <Text style={styles.textoaviso}>Ao salvar, o título e a descrição passam pela checagem automática de dados pessoais. O anúncio continua na busca.</Text>
           </View>
         ) : null}
 

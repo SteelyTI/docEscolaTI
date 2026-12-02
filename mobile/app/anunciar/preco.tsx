@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, Switch, Modal } from 'react-native'
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, Switch, Modal, ActivityIndicator } from 'react-native'
+import * as Location from 'expo-location'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -21,6 +22,24 @@ export default function Preco(){
   const [referencia, setReferencia] = useState<any>(null)
   const [erros, setErros] = useState<any>({})
   const [confirmar, setConfirmar] = useState(false)
+  const [salvo, setSalvo] = useState<any>(null)
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(()=>{
+    let ativo = true
+    async function lerEndereco(){
+      try{
+        const res = await chamar('/me/address')
+        const dados = await lerResposta(res)
+        if(!ativo || !res.ok) return
+        setSalvo(dados)
+        setAnuncio((a: any)=> ({...a, bairro: a.bairro || dados.neighborhood || '', cidade: a.cidade || dados.city || '', uf: a.uf || dados.state || ''}))
+      }catch(e){
+      }
+    }
+    lerEndereco()
+    return ()=>{ ativo = false }
+  },[])
 
   useEffect(()=>{
     let ativo = true
@@ -51,15 +70,53 @@ export default function Preco(){
     return Math.abs(anuncio.precoCents - meio) / meio >= 0.5
   }
 
-  function continuar(){
+  async function acharPosicao(texto: string){
+    try{
+      const achados = await Location.geocodeAsync(texto)
+      return (achados || []).find((a: any)=> a && Number.isFinite(a.latitude) && Number.isFinite(a.longitude)) || null
+    }catch(e){
+      return null
+    }
+  }
+
+  async function guardarEndereco(){
+    const bairro = anuncio.bairro.trim()
+    const cidade = anuncio.cidade.trim()
+    const uf = anuncio.uf.trim().toUpperCase()
+    if(salvo && salvo.neighborhood == bairro && salvo.city == cidade && salvo.state == uf) return ''
+    const lugar = await acharPosicao(bairro + ', ' + cidade + ' - ' + uf + ', Brasil') || await acharPosicao(cidade + ' - ' + uf + ', Brasil')
+    if(!lugar) return 'Não achamos esse bairro. Confira a cidade e a UF.'
+    try{
+      const res = await chamar('/me/address', {method: 'PUT', body: JSON.stringify({neighborhood: bairro, city: cidade, state: uf, latitude: lugar.latitude, longitude: lugar.longitude})})
+      const dados = await lerResposta(res)
+      if(!res.ok) return dados.detail || 'erro ao salvar o bairro'
+      setSalvo(dados)
+      return ''
+    }catch(e){
+      return 'Sem conexão. Tente de novo.'
+    }
+  }
+
+  async function continuar(){
+    if(salvando) return
     const e: any = {}
     if(!anuncio.precoCents || anuncio.precoCents <= 0) e.preco = 'Campo obrigatório'
     if(!anuncio.entrega) e.entrega = 'Campo obrigatório'
     if(!anuncio.bairro.trim()) e.bairro = 'Campo obrigatório'
+    if(!anuncio.cidade.trim()) e.cidade = 'Campo obrigatório'
+    else if(!/^[A-Za-z]{2}$/.test(anuncio.uf.trim())) e.cidade = 'Informe a UF com 2 letras'
     if(anuncio.aceitaPropostas && textoMinimo.trim() && !anuncio.precoMinimoCents) e.minimo = 'Mínimo inválido'
     if(anuncio.aceitaPropostas && anuncio.precoMinimoCents && anuncio.precoCents && anuncio.precoMinimoCents > anuncio.precoCents) e.minimo = 'O mínimo não pode ser maior que o preço'
     setErros(e)
     if(Object.keys(e).length > 0) return
+
+    setSalvando(true)
+    const falha = await guardarEndereco()
+    setSalvando(false)
+    if(falha){
+      setErros({bairro: falha})
+      return
+    }
 
     if(divergente()){
       setConfirmar(true)
@@ -165,16 +222,42 @@ export default function Preco(){
             style={styles.inputbairro}
             value={anuncio.bairro}
             onChangeText={(t)=> setAnuncio({...anuncio, bairro: t})}
-            placeholder="Zona 7, Maringá – PR"
+            placeholder="Bairro, ex.: Zona 7"
             placeholderTextColor={cores.placeholder}
             accessibilityLabel="Localização aproximada"
-            maxLength={60}
+            maxLength={120}
           />
         </View>
         {erros.bairro ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erros.bairro}</Text> : null}
+        <View style={[styles.linha, {gap:8}]}>
+          <View style={[styles.campo, {flex:1}, erros.cidade ? {borderColor:cores.vermelho} : null]}>
+            <TextInput
+              style={styles.inputbairro}
+              value={anuncio.cidade}
+              onChangeText={(t)=> setAnuncio({...anuncio, cidade: t})}
+              placeholder="Cidade"
+              placeholderTextColor={cores.placeholder}
+              accessibilityLabel="Cidade"
+              maxLength={100}
+            />
+          </View>
+          <View style={[styles.campo, {width:72}, erros.cidade ? {borderColor:cores.vermelho} : null]}>
+            <TextInput
+              style={styles.inputbairro}
+              value={anuncio.uf}
+              onChangeText={(t)=> setAnuncio({...anuncio, uf: t.toUpperCase()})}
+              placeholder="UF"
+              placeholderTextColor={cores.placeholder}
+              accessibilityLabel="UF"
+              autoCapitalize="characters"
+              maxLength={2}
+            />
+          </View>
+        </View>
+        {erros.cidade ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erros.cidade}</Text> : null}
         <View style={[styles.linha, {marginTop:8}]}>
           <Ionicons name="eye-outline" size={14} color={cores.cinza}/>
-          <Text style={styles.textodica}>Os compradores veem só o bairro, nunca o seu endereço.</Text>
+          <Text style={styles.textodica}>Os compradores veem só o bairro, nunca o seu endereço. Ele vale para todos os seus anúncios.</Text>
         </View>
 
       </ScrollView>
@@ -183,8 +266,8 @@ export default function Preco(){
         <TouchableOpacity style={styles.botaovoltar} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar">
           <Text style={styles.textovoltar}>Voltar</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.botao} onPress={continuar} accessibilityRole="button" accessibilityLabel="Continuar">
-          <Text style={styles.textobotao}>Continuar</Text>
+        <TouchableOpacity style={styles.botao} onPress={continuar} disabled={salvando} accessibilityRole="button" accessibilityLabel="Continuar" accessibilityState={{busy: salvando}}>
+          {salvando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Continuar</Text>}
         </TouchableOpacity>
       </View>
 

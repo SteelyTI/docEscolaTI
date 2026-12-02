@@ -52,19 +52,38 @@ it('nao pausa com encontro agendado (STY019 RN01)', async ()=>{
   await fireEvent.press(screen.getByRole('button', {name: 'Pausar Processador 6 núcleos + cooler'}))
   await fireEvent.changeText(screen.getByLabelText('Motivo da pausa'), 'Vou viajar')
   await fireEvent.press(screen.getByRole('button', {name: 'Confirmar pausa'}))
-  expect(await screen.findByText(/encontro agendado/)).toBeTruthy()
+  expect(await screen.findByText(/pedido em andamento/)).toBeTruthy()
 })
 
-it('reabrir pausado manda pra analise de novo (STY019 RN05)', async ()=>{
+it('reabrir pausado volta para ativo, como no backend', async ()=>{
   await abrir()
   await fireEvent.press(screen.getByRole('button', {name: 'Reabrir Kit memória 16GB DDR4'}))
   await fireEvent.press(screen.getByRole('button', {name: 'Confirmar reabertura'}))
-  await waitFor(()=> expect(screen.getAllByText('Em análise').length).toBeGreaterThan(1))
+  await waitFor(()=> expect(screen.getByRole('button', {name: 'Pausar Kit memória 16GB DDR4'})).toBeTruthy())
+})
+
+it('reabrir sem corpo e com preco novo manda um PATCH depois', async ()=>{
+  const original = globalThis.fetch
+  const chamadas: any[] = []
+  globalThis.fetch = jest.fn(async (url: any, opcoes: any = {})=>{
+    chamadas.push({url: String(url), metodo: opcoes.method, body: opcoes.body})
+    return original(url, opcoes)
+  }) as any
+  await abrir()
+  await fireEvent.press(screen.getByRole('button', {name: 'Reabrir Kit memória 16GB DDR4'}))
+  await fireEvent.changeText(screen.getByLabelText('Preço'), '240')
+  await fireEvent.press(screen.getByRole('button', {name: 'Confirmar reabertura'}))
+  await waitFor(()=> expect(screen.getByText('R$ 240')).toBeTruthy())
+  const reabrir = chamadas.find(c => c.url.endsWith('/offers/a3/reactivate'))
+  expect(reabrir.body).toBeUndefined()
+  const patch = chamadas.find(c => c.url.endsWith('/offers/a3') && c.metodo == 'PATCH')
+  expect(JSON.parse(patch.body).priceCents).toBe(24000)
+  globalThis.fetch = original
 })
 
 it('removido pela moderacao nao tem botao de reabrir (STY019 RN04)', async ()=>{
   await abrir()
-  expect(screen.getByText('Removido pela moderação: Fotos de outro anúncio')).toBeTruthy()
+  expect(screen.getByText('Removido pela moderação.')).toBeTruthy()
   expect(screen.queryByRole('button', {name: 'Reabrir Fonte 500W'})).toBeNull()
 })
 
@@ -80,4 +99,9 @@ it('excluir tira o anuncio da lista', async ()=>{
   await fireEvent.press(screen.getByRole('button', {name: 'Excluir Kit memória 16GB DDR4'}))
   await fireEvent.press(screen.getByRole('button', {name: 'Sim, excluir'}))
   await waitFor(()=> expect(screen.queryByText('Kit memória 16GB DDR4')).toBeNull())
+})
+
+it('sem pausedAt conta os dias pelo updatedAt', async ()=>{
+  await abrir()
+  expect(screen.getByText('Pausado há 3 dias · encerra sozinho com 30 dias')).toBeTruthy()
 })

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native'
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, ActivityIndicator, Image } from 'react-native'
 import { useState, useEffect } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -93,19 +93,30 @@ export default function Detalhes(){
   const meu = usuario && vendedor.id == usuario.id
   const ativo = a.status == 'ATIVA'
   const estado = (ESTADOS.find(e => e.valor == a.operationalState) || {texto: a.operationalState}).texto
+  const fotos = (a.photos || []).filter((f: any)=> typeof f == 'string' && f.startsWith('http'))
+  let reputacao = vendedor.reviews ? String(vendedor.average).replace('.', ',') + ' (' + vendedor.reviews + ' avaliações)' : 'Sem avaliações ainda'
+  if(vendedor.trustScore != null) reputacao = 'Trust Score ' + vendedor.trustScore + '% · ' + reputacao
 
   return (
     <View style={styles.container}>
       <Topo/>
       <ScrollView contentContainerStyle={{padding:24, gap:16, paddingBottom:40}}>
-        <View style={styles.foto}>
-          <Ionicons name="hardware-chip-outline" size={56} color={cores.verde}/>
-        </View>
+        {fotos.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
+            {fotos.map((f: string, i: number)=>(
+              <Image key={i} source={{uri: f}} style={[styles.foto, {width: fotos.length == 1 ? 327 : 260}]} accessibilityLabel={'Foto ' + (i + 1) + ' de ' + fotos.length}/>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.foto}>
+            <Ionicons name="hardware-chip-outline" size={56} color={cores.verde}/>
+          </View>
+        )}
 
         {!ativo ? (
           <View style={styles.aviso}>
             <Ionicons name="pause-circle-outline" size={16} color={cores.cinza}/>
-            <Text style={[styles.caption, {flex:1}]}>Esse anúncio está pausado pelo vendedor. Dá para ver, mas não dá para negociar agora.</Text>
+            <Text style={[styles.caption, {flex:1}]}>{a.status == 'PAUSADA' ? 'Esse anúncio está pausado pelo vendedor.' : a.status == 'RESERVADA' ? 'Esse anúncio está reservado para outro comprador.' : 'Esse anúncio não está mais à venda.'} Dá para ver, mas não dá para negociar agora.</Text>
           </View>
         ) : null}
 
@@ -147,7 +158,7 @@ export default function Detalhes(){
           </View>
         ) : null}
 
-        <TouchableOpacity style={styles.card} onPress={()=> router.push('/vendedor/' + vendedor.id)} accessibilityRole="button" accessibilityLabel={'Ver perfil de ' + vendedor.displayName + ', Trust Score ' + vendedor.trustScore + '%'}>
+        <TouchableOpacity style={styles.card} onPress={()=> router.push('/vendedor/' + vendedor.id)} accessibilityRole="button" accessibilityLabel={'Ver perfil de ' + vendedor.displayName + ', ' + reputacao}>
           <View style={[styles.linha, {gap:12}]}>
             <View style={styles.avatar}>
               <Ionicons name="person-outline" size={22} color={cores.branco}/>
@@ -157,7 +168,7 @@ export default function Detalhes(){
                 <Text style={styles.nome}>{vendedor.displayName}</Text>
                 {vendedor.verified ? <Ionicons name="shield-checkmark" size={14} color={cores.verde}/> : null}
               </View>
-              <Text style={styles.caption}>Trust Score {vendedor.trustScore}% · {String(vendedor.average).replace('.', ',')} ({vendedor.reviews} avaliações)</Text>
+              <Text style={styles.caption}>{reputacao}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={cores.cinza}/>
           </View>
