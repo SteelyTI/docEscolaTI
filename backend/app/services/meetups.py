@@ -110,6 +110,17 @@ class MeetupService:
         notices.meetup_cancelled(self.notifications, order, user_id)
         return meetup
 
+    def check_in(self, user_id: str, meetup_id: str, *, checked_in_at: datetime | None) -> Meetup:
+        """Registra a chegada de quem chama. Repetir não muda a hora já registrada."""
+        meetup, order = self._get(user_id, meetup_id)
+        rules.ensure_can_check_in(self.ctx.settings, meetup, self.ctx.now())
+        mine = "buyer_checked_in_at" if user_id == order.buyer_id else "seller_checked_in_at"
+        if getattr(meetup, mine) is None:
+            setattr(meetup, mine, self.ctx.now())  # hora do servidor; a do aparelho não vale
+            self.orders.add_event(order, "MEETUP_CHECKED_IN", "Chegada registrada")
+            notices.meetup_checked_in(self.notifications, order, user_id)
+        return meetup
+
     def ensure_buyer_may_cancel(self, user_id: str, order: Order) -> None:
         rules.ensure_buyer_may_cancel(
             self.ctx.settings, self._active_code(order.id), user_id, order.buyer_id,

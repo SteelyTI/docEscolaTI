@@ -87,6 +87,15 @@ def meetup_cancelled(
     )
 
 
+def meetup_checked_in(notifications: NotificationService, order: Order, user_id: str) -> None:
+    other = order.seller_id if user_id == order.buyer_id else order.buyer_id
+    notifications.notify(
+        other, "MEETUP_CHECKED_IN", "A outra pessoa chegou",
+        f"Pedido {order.number}: a outra parte já está no local do encontro.",
+        reference=_order(order),
+    )
+
+
 def meetup_expired(notifications: NotificationService, order: Order) -> None:
     notifications.notify(
         order.buyer_id, "MEETUP_EXPIRED", "Agendamento expirado",

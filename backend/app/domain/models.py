@@ -338,6 +338,8 @@ class Meetup:
     safe_point_id: str | None = None
     notes: str | None = None
     status: MeetupStatus = MeetupStatus.PENDENTE
+    buyer_checked_in_at: datetime | None = None
+    seller_checked_in_at: datetime | None = None
 
 
 @dataclass

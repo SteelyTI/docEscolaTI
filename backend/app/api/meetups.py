@@ -46,6 +46,17 @@ class MeetupConfirmIn(RequestModel):
     accept_unsafe_place: bool = False
 
 
+class CheckInsOut(CamelModel):
+    buyer: datetime | None = None
+    seller: datetime | None = None
+
+
+class CheckInIn(RequestModel):
+    checked_in_at: AwareDatetime | None = Field(
+        None, description="Hora do aparelho; só informativa, o servidor registra a própria hora"
+    )
+
+
 class MeetupOut(CamelModel):
     id: str
     order_id: str
@@ -56,6 +67,15 @@ class MeetupOut(CamelModel):
     status: MeetupStatus
     confirm_by: datetime
     notes: str | None = None
+    check_ins: CheckInsOut = Field(default_factory=CheckInsOut)
+
+
+def meetup_out(meetup) -> "MeetupOut":
+    out = MeetupOut.model_validate(meetup)
+    out.check_ins = CheckInsOut(
+        buyer=meetup.buyer_checked_in_at, seller=meetup.seller_checked_in_at
+    )
+    return out
 
 
 class QrCodeOut(CamelModel):
@@ -112,7 +132,7 @@ async def create_meetup(order_id: str, body: MeetupIn, user: User, services: Svc
         place_address=place.address if place else None,
         accept_unsafe_place=body.accept_unsafe_place, notes=body.notes,
     )
-    return MeetupOut.model_validate(meetup)
+    return meetup_out(meetup)
 
 
 @router.get(
@@ -121,7 +141,7 @@ async def create_meetup(order_id: str, body: MeetupIn, user: User, services: Svc
     "sem ter o pedido em mãos.",
 )
 async def get_meetup(meetup_id: str, user: User, services: Svc):
-    return MeetupOut.model_validate(await services.sales.get_meetup(user.id, meetup_id))
+    return meetup_out(await services.sales.get_meetup(user.id, meetup_id))
 
 
 @router.post(
@@ -135,7 +155,7 @@ async def confirm_meetup(
         user.id, meetup_id,
         accept_unsafe_place=body.accept_unsafe_place if body else False,
     )
-    return MeetupOut.model_validate(meetup)
+    return meetup_out(meetup)
 
 
 @router.post(
@@ -143,7 +163,22 @@ async def confirm_meetup(
     summary="Cancelar ou recusar encontro",
 )
 async def cancel_meetup(meetup_id: str, user: User, services: Svc):
-    return MeetupOut.model_validate(await services.sales.cancel_meetup(user.id, meetup_id))
+    return meetup_out(await services.sales.cancel_meetup(user.id, meetup_id))
+
+
+@router.post(
+    "/meetups/{meetup_id}/check-in", response_model=MeetupOut, dependencies=[Idempotent],
+    summary="Registrar chegada no encontro (\"Cheguei\")",
+    description="Comprador ou vendedor, com o encontro confirmado e dentro da janela de "
+    "tolerância. A hora gravada é a do servidor; repetir não a altera.",
+)
+async def check_in(
+    meetup_id: str, user: User, services: Svc, body: CheckInIn | None = None
+):
+    meetup = await services.sales.check_in(
+        user.id, meetup_id, checked_in_at=body.checked_in_at if body else None
+    )
+    return meetup_out(meetup)
 
 
 @router.post(
