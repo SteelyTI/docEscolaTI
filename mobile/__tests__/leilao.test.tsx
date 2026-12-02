@@ -61,6 +61,17 @@ it('lance abaixo do minimo mostra o erro do servidor', async ()=>{
   expect(await screen.findByText('O lance mínimo agora é R$ 910.')).toBeTruthy()
 })
 
+it('depois de um erro do servidor o proximo lance usa outra chave', async ()=>{
+  mockParams = {id: 'lv4'}
+  await render(<Leilao/>)
+  await fireEvent.changeText(await screen.findByLabelText('Valor do seu lance'), '900')
+  await fireEvent.press(screen.getByRole('button', {name: 'Dar lance'}))
+  await screen.findByText('O lance mínimo agora é R$ 910.')
+  lanceDeOutro('lv4', 95000)
+  await fireEvent.press(screen.getByRole('button', {name: 'Dar lance'}))
+  expect(await screen.findByText('Alguém deu um lance antes. O lance atual é R$ 950. Confira e tente de novo.')).toBeTruthy()
+})
+
 it('pede captcha no terceiro lance seguido e reenvia com o token', async ()=>{
   mockParams = {id: 'lv4'}
   await render(<Leilao/>)
@@ -167,7 +178,7 @@ it('leilao que nao existe mostra erro', async ()=>{
   expect(await screen.findByText('Esse leilão não existe ou foi cancelado.')).toBeTruthy()
 })
 
-it('mock: lance nos ultimos 3 min prorroga o fim em 3 min, ate 10 vezes', async ()=>{
+it('mock: lance nos ultimos 3 min prorroga o fim em 3 min e, como no backend, ainda sem teto', async ()=>{
   const antes = await (await respostaMock('/auctions/lv12', 'GET', null)).json()
   expect(antes.antiSniping).toEqual({enabled: true, windowSeconds: 180, extensionSeconds: 180, maxExtensions: 10})
   const r = await lance('lv12', 5000, 'k1')
@@ -179,8 +190,15 @@ it('mock: lance nos ultimos 3 min prorroga o fim em 3 min, ate 10 vezes', async 
   mudarProrrogacoes('lv12', 10)
   const ultimo = await lance('lv12', 5000, 'k-p11')
   expect(ultimo.status).toBe(201)
-  expect(ultimo.dados.extended).toBe(false)
-  expect(ultimo.dados.auction.extensions).toBe(10)
+  expect(ultimo.dados.extended).toBe(true)
+  expect(ultimo.dados.auction.extensions).toBe(11)
+})
+
+it('leilao prorrogado mais de 10 vezes nao promete o teto', async ()=>{
+  mudarProrrogacoes('lv4', 12)
+  mockParams = {id: 'lv4'}
+  await render(<Leilao/>)
+  expect(await screen.findByText('Lance nos últimos 3 min prorroga o fim em +3 min. Já foi prorrogado 12 vezes.')).toBeTruthy()
 })
 
 it('mock: encerrado 409, chave repetida devolve o mesmo lance e sem chave 400', async ()=>{
@@ -219,7 +237,12 @@ it('cria leilao a partir do meu anuncio e nao deixa dar lance nele', async ()=>{
   const r = await lance('la1', 120000, 'k9')
   expect(r.status).toBe(422)
   expect(r.dados.code).toBe('OWN_AUCTION')
-  expect((await (await respostaMock('/auctions', 'POST', {offerId: 'a1', title: 'Placa de vídeo de novo', startingPriceCents: 100, minIncrementCents: 500, startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 86400000).toISOString()})).json()).code).toBe('AUCTION_ALREADY_EXISTS')
+  const outro = {offerId: 'a1', title: 'Placa de vídeo de novo', startingPriceCents: 100, minIncrementCents: 500, startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 86400000).toISOString()}
+  expect((await respostaMock('/auctions', 'POST', outro)).status).toBe(400)
+  expect((await (await respostaMock('/auctions', 'POST', outro, {'Idempotency-Key': 'k10'})).json()).code).toBe('AUCTION_ALREADY_EXISTS')
+  const criado = await (await respostaMock('/auctions/la1', 'GET', null)).json()
+  expect(criado.title).toBe('Placa de vídeo genérica 8GB')
+  expect(criado.antiSniping.enabled).toBe(true)
 })
 
 it('anuncio com encontro agendado nao pode virar leilao', async ()=>{
