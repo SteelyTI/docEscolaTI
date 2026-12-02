@@ -294,8 +294,8 @@ export default function Leilao(){
       if(token) h['X-Turnstile-Token'] = token
       const res = await chamar('/auctions/' + leilao.id + '/bids', {method: 'POST', headers: h, body: JSON.stringify({amountCents: centavos, lastSeenBid: leilao.currentPriceCents})})
       const dados = await lerResposta(res)
+      if(res.ok || (res.status >= 400 && res.status < 500 && res.status != 401 && res.status != 403 && res.status != 408 && res.status != 429 && dados.code != 'IDEMPOTENCY_IN_PROGRESS')) chave.current = ''
       if(res.ok){
-        chave.current = ''
         setValor('')
         setLeilao(dados.auction)
         setAviso(dados.extended ? 'Lance aceito! Ele entrou no fim e o leilão foi prorrogado.' : 'Lance aceito! Você está na frente.')
@@ -304,7 +304,6 @@ export default function Leilao(){
         if(__DEV__) setCaptcha(true)
         else setErroLance('Depois de 3 lances seguidos precisamos confirmar que você é humano. Dê esse lance pelo site por enquanto.')
       }else if(dados.code == 'BID_OUTDATED'){
-        chave.current = ''
         if(dados.auction) setLeilao(dados.auction)
         setErroLance('Alguém deu um lance antes. O lance atual é R$ ' + reais(dados.auction ? dados.auction.currentPriceCents : 0) + '. Confira e tente de novo.')
         await buscar().catch(()=> null)
@@ -404,7 +403,7 @@ export default function Leilao(){
             <Ionicons name={leilao.winner && leilao.winner.isMe ? 'trophy-outline' : 'flag-outline'} size={18} color={leilao.winner && leilao.winner.isMe ? cores.verde : cores.cinza}/>
             <View style={{flex:1, gap:2}}>
               <Text style={styles.rotulo}>{leilao.winner && leilao.winner.isMe ? 'Você venceu o leilão!' : 'Leilão encerrado'}</Text>
-              <Text style={styles.caption}>{leilao.winner ? (leilao.winner.isMe ? 'Confirme a retirada em até 48 h para não perder o item.' : 'Vencedor: ' + leilao.winner.displayName + ' com R$ ' + reais(leilao.winner.amountCents) + '.') : 'Ninguém deu lance.'}</Text>
+              <Text style={styles.caption}>{leilao.winner ? (leilao.winner.isMe ? (leilao.awaitingPickup ? 'Confirme a retirada em até 48 h para não perder o item.' : 'Valor final R$ ' + reais(leilao.winner.amountCents) + '.') : 'Vencedor: ' + leilao.winner.displayName + ' com R$ ' + reais(leilao.winner.amountCents) + '.' + (leilao.awaitingPickup ? ' Aguardando a retirada.' : '')) : 'Ninguém deu lance.'}</Text>
             </View>
           </View>
         ) : (
@@ -417,7 +416,7 @@ export default function Leilao(){
         {!encerrado && sniping.enabled ? (
           <View style={styles.aviso}>
             <Ionicons name="timer-outline" size={16} color={cores.cinza}/>
-            <Text style={[styles.caption, {flex:1}]}>Lance nos últimos {duracao(sniping.windowSeconds)} prorroga o fim em +{duracao(sniping.extensionSeconds)}{sniping.maxExtensions ? ', até ' + sniping.maxExtensions + ' vezes' : ''}.{leilao.extensions > 0 ? ' Já foi prorrogado ' + (leilao.extensions == 1 ? '1 vez.' : leilao.extensions + ' vezes.') : ''}</Text>
+            <Text style={[styles.caption, {flex:1}]}>Lance nos últimos {duracao(sniping.windowSeconds)} prorroga o fim em +{duracao(sniping.extensionSeconds)}{sniping.maxExtensions && leilao.extensions < sniping.maxExtensions ? ', até ' + sniping.maxExtensions + ' vezes' : ''}.{leilao.extensions > 0 ? ' Já foi prorrogado ' + (leilao.extensions == 1 ? '1 vez.' : leilao.extensions + ' vezes.') : ''}</Text>
           </View>
         ) : null}
 

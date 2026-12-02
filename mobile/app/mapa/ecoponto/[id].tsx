@@ -1,27 +1,18 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, TextInput, Linking, KeyboardAvoidingView, Platform } from 'react-native'
-import { useState, useEffect, useRef } from 'react'
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Linking } from 'react-native'
+import { useState, useEffect } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Clipboard from 'expo-clipboard'
-import { chamar, lerResposta } from '../../../src/api'
 import { linkRota } from '../../../src/mapa'
+import { buscarEcopontos } from '../ecopontos'
 import { cores, fontes } from '../../../src/cores'
 
 const NOMES: any = {ECOPONTO: 'Ecoponto oficial', PARCEIRO: 'Parceiro de logística reversa', ONG: 'ONG com pedido de doação'}
-
-function novaChave(){
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c)=>{
-    const r = Math.random() * 16 | 0
-    const v = c == 'x' ? r : (r & 0x3 | 0x8)
-    return v.toString(16)
-  })
-}
 
 export default function Ecoponto(){
   const router = useRouter()
   const params: any = useLocalSearchParams()
   const id = Array.isArray(params.id) ? params.id[0] : params.id
-  const chave = useRef<any>(null)
 
   const [ponto, setPonto] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
@@ -29,11 +20,7 @@ export default function Ecoponto(){
   const [tentativa, setTentativa] = useState(0)
   const [copiado, setCopiado] = useState(false)
   const [avisoCopiar, setAvisoCopiar] = useState('')
-  const [itens, setItens] = useState<string[]>([])
-  const [peso, setPeso] = useState('')
-  const [enviando, setEnviando] = useState(false)
-  const [erroDescarte, setErroDescarte] = useState('')
-  const [feito, setFeito] = useState<any>(null)
+  const [avisoRota, setAvisoRota] = useState('')
 
   useEffect(()=>{
     let ativo = true
@@ -46,11 +33,15 @@ export default function Ecoponto(){
         return
       }
       try{
-        const res = await chamar('/ecopoints/' + id)
-        const dados = await lerResposta(res)
+        const r = await buscarEcopontos()
         if(!ativo) return
-        if(res.ok) setPonto(dados)
-        else setErro(dados.detail || 'erro ao carregar o ponto')
+        if(r.erro){
+          setErro(r.erro)
+        }else{
+          const achado = r.lista.find((p: any)=> p.id == id)
+          if(achado) setPonto(achado)
+          else setErro('Esse ponto saiu da base ou foi desativado.')
+        }
       }catch(e){
         if(ativo) setErro('Sem conexão. Confira a internet.')
       }
@@ -66,18 +57,6 @@ export default function Ecoponto(){
     return ()=> clearTimeout(t)
   }, [copiado])
 
-  function marcar(i: string){
-    chave.current = null
-    setErroDescarte('')
-    setItens(lista => lista.includes(i) ? lista.filter(x => x != i) : [...lista, i])
-  }
-
-  function mudarPeso(t: string){
-    chave.current = null
-    setErroDescarte('')
-    setPeso(t)
-  }
-
   async function copiar(){
     setAvisoCopiar('')
     try{
@@ -90,44 +69,13 @@ export default function Ecoponto(){
   }
 
   function rota(){
+    setAvisoRota('')
     const url = linkRota(ponto)
     if(!url){
-      setErroDescarte('Esse ponto está sem coordenadas para a rota.')
+      setAvisoRota('Esse ponto está sem coordenadas para a rota.')
       return
     }
-    Linking.openURL(url).catch(()=> setErroDescarte('Não deu para abrir o app de mapas.'))
-  }
-
-  const kg = Number(peso.replace(',', '.'))
-  const pesoOk = peso.trim() != '' && Number.isFinite(kg) && kg > 0 && kg <= 50
-  let validacao = ''
-  if(itens.length == 0) validacao = 'Marque pelo menos um item.'
-  else if(peso.trim() == '') validacao = 'Informe o peso estimado em kg.'
-  else if(!pesoOk) validacao = 'O peso estimado vai de 0,1 a 50 kg.'
-  const podeConfirmar = !validacao && !enviando
-
-  async function confirmar(){
-    if(!podeConfirmar) return
-    setEnviando(true)
-    setErroDescarte('')
-    if(!chave.current) chave.current = novaChave()
-    try{
-      const res = await chamar('/ecopoints/' + ponto.id + '/disposals', {
-        method: 'POST',
-        headers: {'Idempotency-Key': chave.current},
-        body: JSON.stringify({items: itens, estimatedKg: kg}),
-      })
-      const dados = await lerResposta(res)
-      if(res.ok){
-        setFeito(dados)
-        chave.current = null
-      }else{
-        setErroDescarte(dados.detail || 'erro ao confirmar o descarte')
-      }
-    }catch(e){
-      setErroDescarte('Sem conexão. Tente de novo quando tiver internet.')
-    }
-    setEnviando(false)
+    Linking.openURL(url).catch(()=> setAvisoRota('Não deu para abrir o app de mapas.'))
   }
 
   const topo = (
@@ -168,18 +116,18 @@ export default function Ecoponto(){
   }
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS == 'ios' ? 'padding' : undefined}>
+    <View style={styles.container}>
       {topo}
       <ScrollView contentContainerStyle={{paddingHorizontal:24, paddingBottom:24, gap:14}}>
         <View style={{gap:4}}>
           <Text style={styles.nome}>{ponto.name}</Text>
-          <Text style={styles.caption}>{NOMES[ponto.type] || ponto.type}</Text>
+          <Text style={styles.caption}>{NOMES[ponto.type] || ponto.type}{ponto.responsibleEntity ? ' · ' + ponto.responsibleEntity : ''}</Text>
         </View>
 
         <View style={styles.card}>
           <View style={styles.linha}>
             <Ionicons name="location-outline" size={16} color={cores.verde}/>
-            <Text style={[styles.texto, {flex:1}]}>{ponto.address}</Text>
+            <Text style={[styles.texto, {flex:1}]}>{ponto.address}{ponto.city ? ' · ' + ponto.city + (ponto.state ? '/' + ponto.state : '') : ''}</Text>
             <TouchableOpacity onPress={copiar} accessibilityRole="button" accessibilityLabel="Copiar endereço" hitSlop={10}>
               <Ionicons name="copy-outline" size={16} color={cores.verde}/>
             </TouchableOpacity>
@@ -188,9 +136,14 @@ export default function Ecoponto(){
           {avisoCopiar ? <Text style={styles.erro} accessibilityLiveRegion="polite">{avisoCopiar}</Text> : null}
           <View style={styles.linha}>
             <Ionicons name="time-outline" size={16} color={cores.verde}/>
-            <Text style={[styles.texto, {flex:1}]}>{ponto.openingHours}</Text>
-            <Text style={[styles.caption, {color: ponto.isOpenNow ? cores.verde : cores.cinza}]}>{ponto.isOpenNow ? 'Aberto agora' : 'Fechado agora'}</Text>
+            <Text style={[styles.texto, {flex:1}]}>{ponto.openingHours || 'Horário não informado'}</Text>
           </View>
+          {ponto.contactInfo ? (
+            <View style={styles.linha}>
+              <Ionicons name="call-outline" size={16} color={cores.verde}/>
+              <Text style={[styles.texto, {flex:1}]}>{ponto.contactInfo}</Text>
+            </View>
+          ) : null}
           {ponto.mailIn ? (
             <View style={styles.linha}>
               <Ionicons name="mail-outline" size={16} color={cores.verde}/>
@@ -209,29 +162,18 @@ export default function Ecoponto(){
           ))}
         </View>
 
-        <Text style={styles.secao}>Confirmar descarte</Text>
-        {feito ? (
-          <View style={styles.info}>
-            <Ionicons name="leaf-outline" size={16} color={cores.verdeEsg}/>
-            <Text style={styles.small} accessibilityLiveRegion="polite">Descarte confirmado! Você ganhou {feito.coinsEarned} moedas.</Text>
-          </View>
-        ) : (
-          <View style={{gap:10}}>
-            <Text style={styles.caption}>O que você levou?</Text>
-            <View style={[styles.linha, {flexWrap:'wrap', gap:8}]}>
-              {ponto.acceptedItems.map((i: string)=> (
-                <TouchableOpacity key={i} style={[styles.chip, itens.includes(i) && styles.chipon]} onPress={()=> marcar(i)} accessibilityRole="button" accessibilityLabel={'Item ' + i} accessibilityState={{selected: itens.includes(i)}}>
-                  <Text style={[styles.textochip, itens.includes(i) && {color:cores.verde}]}>{i}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <TextInput style={styles.campo} value={peso} onChangeText={mudarPeso} keyboardType="decimal-pad" placeholder="Peso estimado (kg)" placeholderTextColor={cores.placeholder} accessibilityLabel="Peso estimado em kg"/>
-            {erroDescarte ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erroDescarte}</Text> : validacao ? <Text style={styles.caption} accessibilityLiveRegion="polite">{validacao}</Text> : null}
-            <TouchableOpacity style={[styles.botao, !podeConfirmar && {opacity:0.6}]} onPress={confirmar} disabled={!podeConfirmar} accessibilityRole="button" accessibilityLabel="Confirmar descarte" accessibilityState={{disabled: !podeConfirmar, busy: enviando}}>
-              {enviando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Confirmar descarte</Text>}
-            </TouchableOpacity>
-          </View>
-        )}
+        <Text style={styles.secao}>O que recebe</Text>
+        <View style={[styles.linha, {flexWrap:'wrap', gap:8}]}>
+          {(ponto.acceptedItems || []).map((i: string)=> (
+            <View key={i} style={styles.tag}><Text style={styles.textotag}>{i}</Text></View>
+          ))}
+        </View>
+
+        <View style={styles.info}>
+          <Ionicons name="leaf-outline" size={16} color={cores.verdeEsg}/>
+          <Text style={styles.small}>O Steely ainda não registra o descarte em ecoponto. Levar a peça ajuda o planeta, mas por enquanto não dá moedas nem entra no seu impacto ESG.</Text>
+        </View>
+        {avisoRota ? <Text style={styles.erro} accessibilityLiveRegion="polite">{avisoRota}</Text> : null}
       </ScrollView>
 
       <View style={styles.rodape}>
@@ -240,7 +182,7 @@ export default function Ecoponto(){
           <Text style={styles.textobotao}>Ver rota</Text>
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   )
 }
 
@@ -257,10 +199,8 @@ const styles = StyleSheet.create({
   caption:        {fontFamily:fontes.texto, fontSize:13, color:cores.cinza},
   aviso:          {fontFamily:fontes.texto, fontSize:13, color:cores.verdeEsg},
   erro:           {fontFamily:fontes.texto, fontSize:13, color:cores.vermelho},
-  chip:           {minHeight:44, paddingHorizontal:14, borderRadius:999, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo, alignItems:'center', justifyContent:'center'},
-  chipon:         {borderColor:cores.verde, backgroundColor:cores.verdeFraco},
-  textochip:      {fontFamily:fontes.textoMedio, fontSize:13, color:cores.branco},
-  campo:          {minHeight:49, paddingHorizontal:16, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo, color:cores.branco, fontFamily:fontes.texto, fontSize:15},
+  tag:            {height:26, paddingHorizontal:10, borderRadius:999, backgroundColor:cores.cinzaFraco, alignItems:'center', justifyContent:'center'},
+  textotag:       {fontFamily:fontes.textoMedio, fontSize:12, color:cores.branco},
   info:           {flexDirection:'row', gap:10, padding:12, borderRadius:12, borderWidth:1, borderColor:cores.verdeForte, backgroundColor:cores.verdeMedio},
   small:          {flex:1, fontFamily:fontes.texto, fontSize:13, color:cores.verdeEsg},
   vazio:          {alignItems:'center', gap:12, marginTop:40, paddingHorizontal:24},

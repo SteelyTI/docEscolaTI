@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, ActivityIn
 import { useState, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { chamar, lerResposta } from '../../src/api'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
@@ -39,6 +39,7 @@ export default function Seguranca(){
   const [dados, setDados] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
+  const [indisponivel, setIndisponivel] = useState(false)
 
   const [modal, setModal] = useState<any>(null)
   const [codigos, setCodigos] = useState<string[]>([])
@@ -52,6 +53,7 @@ export default function Seguranca(){
       const res = await chamar('/me/security')
       const d = await lerResposta(res)
       if(res.ok) setDados(d)
+      else if(semRota(res, d)) setIndisponivel(true)
       else setErro(d.detail || 'erro ao carregar a segurança da conta')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -67,6 +69,7 @@ export default function Seguranca(){
     pedido.current++
     setEnviando(false)
     setModal(null)
+    setCodigos([])
     setErroModal('')
   }
 
@@ -82,6 +85,8 @@ export default function Seguranca(){
         if(res.ok){
           setCodigos(d.codes || [])
           setModal({tipo: 'mostrarcodigos'})
+        }else if(semRota(res, d)){
+          setErroModal(AINDA_NAO + '.')
         }else if(d.code == 'TWO_FACTOR_DISABLED'){
           setErroModal('Ative a verificação em duas etapas primeiro.')
         }else{
@@ -97,7 +102,7 @@ export default function Seguranca(){
           carregar()
         }else{
           const d = await lerResposta(res)
-          setErroModal(d.detail || 'Não deu pra encerrar a sessão.')
+          setErroModal(semRota(res, d) ? AINDA_NAO + '.' : d.detail || 'Não deu pra encerrar a sessão.')
         }
       }
 
@@ -110,7 +115,7 @@ export default function Seguranca(){
           router.replace('/login')
         }else{
           const d = await lerResposta(res)
-          setErroModal(d.detail || 'Não deu pra sair dos aparelhos.')
+          setErroModal(semRota(res, d) ? AINDA_NAO + '.' : d.detail || 'Não deu pra sair dos aparelhos.')
         }
       }
     }catch(e){
@@ -122,6 +127,52 @@ export default function Seguranca(){
 
   if(carregando){
     return <View style={styles.container}><ActivityIndicator color={cores.verde} style={{marginTop:80}}/></View>
+  }
+
+  if(indisponivel){
+    return (
+      <View style={styles.container}>
+        <View style={styles.topo}>
+          <TouchableOpacity style={styles.botaoicone} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
+            <Ionicons name="chevron-back" size={16} color={cores.branco}/>
+          </TouchableOpacity>
+          <Text style={styles.titulotopo}>Segurança</Text>
+          <View style={{width:32}}/>
+        </View>
+
+        <ScrollView contentContainerStyle={{padding:24, gap:16}}>
+          <View style={[styles.banner, {backgroundColor:cores.card, borderColor:cores.borda}]}>
+            <View style={[styles.tilebanner, {backgroundColor:cores.cinzaFraco}]}>
+              <Ionicons name="time-outline" size={22} color={cores.cinza}/>
+            </View>
+            <View style={{flex:1, gap:2}}>
+              <Text style={styles.titulobanner}>{AINDA_NAO}</Text>
+              <Text style={styles.small}>O servidor ainda não tem 2FA, troca de senha pelo app nem lista de sessões.</Text>
+            </View>
+          </View>
+
+          <Text style={styles.grupo}>ACESSO</Text>
+          <View style={[styles.card, {opacity:0.5}]}>
+            {['Verificação em duas etapas', 'Alterar senha', 'Códigos de recuperação', 'Sessões ativas'].map((t, i)=>(
+              <View key={t}>
+                {i > 0 ? <View style={styles.divisor}/> : null}
+                <View style={styles.item} accessible accessibilityLabel={t + ', ainda não disponível'}>
+                  <View style={{flex:1}}>
+                    <Text style={styles.titulo}>{t}</Text>
+                    <Text style={styles.caption}>{AINDA_NAO}</Text>
+                  </View>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          <TouchableOpacity onPress={()=> router.push('/perfil/excluir')} style={styles.excluir} accessibilityRole="button" accessibilityLabel="Solicitar exclusão da conta">
+            <Text style={styles.textovermelho}>Solicitar exclusão da conta</Text>
+            <Ionicons name="chevron-forward" size={16} color={cores.vermelho}/>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+    )
   }
 
   if(erro || !dados){
@@ -246,7 +297,7 @@ export default function Seguranca(){
         </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={!!modal} transparent animationType="slide" onRequestClose={fechar}>
+      <Modal visible={!!modal} transparent animationType="slide" onRequestClose={fechar} testID="modalseguranca">
         <View style={styles.fundomodal}>
           <View style={styles.caixamodal}>
             {modal && modal.tipo == 'mostrarcodigos' ? (

@@ -27,7 +27,7 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 
 | Assunto | Fontes | O que o app faz |
 |---|---|---|
-| Estado de funcionamento | RF-05/RF-19: 5 estados. Banco: `condition` com NOVO, SEMINOVO, USADO e DEFEITO_SUCATA. | Mostra os 5 estados e manda `operationalState`. **Falta uma coluna no banco.** |
+| Estado de funcionamento | RF-05/RF-19: 5 estados. Banco: `condition` com NOVO, SEMINOVO, USADO e DEFEITO_SUCATA, e `operational_state` na migration 0022 (PR #72). | Mostra os 5 estados e manda `operationalState`. |
 | Tipo de oferta | RF-05: Peça Avulsa ou PC Montado. Banco: PECA, MAQUINA e LOTE. | PECA e MAQUINA. Lote fica para outra tarefa. |
 | Situação dos dados | RB-04: HDD, SSD, NVMe e PC montado. | É pedida quando a categoria é Armazenamento ou o tipo é PC Montado. |
 | Risco químico | RB-02. | Bloqueia o avanço e indica um Ecoponto. |
@@ -47,23 +47,37 @@ O que o app faz quando as fontes não batem ou não dizem nada. Cada linha pode 
 
 Não têm protótipo (o GUIA marca "a fazer"). Seguem STY019, STYG e o diagrama de estados.
 
-- **Status:** o banco não tem EM_TRIAGEM, EXPIRADA, CANCELADA, `version` nem `paused_at`. O app usa esses campos porque o diagrama de estados usa.
-- **Pausa e reabertura:** pausar é bloqueado com encontro agendado ou leilão (RN01). Removido pela moderação não reabre (RN04). Reabrir volta para a triagem (RN05). Depois de 30 dias aparece "Criar novo com estes dados" (RN06). A RN02 e a RN06 falam em "prazo máximo" sem dar o número, e o diagrama de estados usa o parâmetro PRM-15 sem valor; os 30 dias foram escolha minha (em `app/anuncios/index.tsx`) e precisam ser trocados ali quando o prazo for definido.
+- **Status:** EM_TRIAGEM, EXPIRADA e CANCELADA entram na migration 0022 (PR #72). O banco não tem `version` nem `paused_at`: o backend calcula a `version` pelo `updated_at`.
+- **Pausa e reabertura:** pausar é bloqueado com encontro agendado ou leilão (RN01). Removido pela moderação não reabre (RN04). A RN05 manda reabrir voltar para a triagem, mas o backend da PR #71 volta direto para `ATIVA`, e o app segue o backend. Depois de 30 dias aparece "Criar novo com estes dados" (RN06). A RN02 e a RN06 falam em "prazo máximo" sem dar o número, e o diagrama de estados usa o parâmetro PRM-15 sem valor; os 30 dias foram escolha minha (em `app/anuncios/index.tsx`) e precisam ser trocados ali quando o prazo for definido.
 - **Edição:** manda `version`. Se der conflito, mostra "Ver versão atual" (STYG RN07).
 
-## Rotas que o app espera
+## Rotas que o app espera x backend
 
-O backend ainda não tem essas rotas. Enquanto isso o app usa o mock (`src/mock.ts`, ligado por `EXPO_PUBLIC_USAR_MOCK`). O mock segue o padrão da API: `/api/v1`, camelCase, `priceCents` e erros RFC 9457 com `code`.
+Prefixo `/api/v1`, camelCase, centavos e erros RFC 9457 com `code`. O mock (`src/mock.ts`, ligado por `EXPO_PUBLIC_USAR_MOCK=sim`) imita o backend da PR #75 (`feat/EDTS-381-campos-e-limpeza-de-fotos`), que é o topo da pilha #71 → #73 → #77 → #75. Nada disso está no `main`.
 
-| Método | Rota | Uso |
-|---|---|---|
-| POST | `/media` | Envia uma foto e devolve `mediaId`. |
-| POST | `/scanner/analyze` | `{mediaIds}` → `decisionBand`, `confidence` e sugestões. |
-| GET | `/offers/price-reference?category=&title=` | `{minCents, maxCents}`. |
-| POST | `/offers` | Cria o anúncio. Erros: OFFER_LIMIT_REACHED e PII_OR_CONTACT_DETECTED. |
-| GET | `/offers/me` | Lista os anúncios do vendedor. |
-| GET e PATCH | `/offers/{id}` | Lê e edita, com `version`. Erro: OFFER_VERSION_CONFLICT. |
-| POST | `/offers/{id}/pause`, `/reactivate` e `/cancel` | STY019 e STYG. |
+| Método | Rota | Corpo ou query | Erros que o app trata | Backend hoje |
+|---|---|---|---|---|
+| POST | `/media` | multipart com `file`; devolve `{mediaId, url}` (201) | 413 `PAYLOAD_TOO_LARGE`, 422 `VALIDATION_ERROR` (pelo `detail`) | PR #73 (`feat/EDTS-381-criar-e-editar-anuncio`). Vira WebP sem EXIF; até 40 fotos soltas por pessoa. |
+| POST | `/scanner/analyze` | `{mediaIds}` | sem a rota, cai em "Scanner indisponível" | Não existe em nenhuma branch. Depende do backend. |
+| GET | `/offers/price-reference?category=&title=` | — | sem a rota, o card de referência some | Não existe em nenhuma branch; cai no `GET /offers/{id}` e dá 404. Depende do backend. |
+| GET | `/me/address` | devolve `{neighborhood, city, state, latitude, longitude}` | 404 `NOT_FOUND` (ainda sem endereço) | PR #77 (`feat/EDTS-381-endereco-do-vendedor`). |
+| PUT | `/me/address` | `{neighborhood, city, state, latitude, longitude}`; campo a mais dá 422 | 422 `VALIDATION_ERROR` (fora do Brasil, UF errada), 422 `PII_OR_CONTACT_DETECTED` | PR #77. Arredonda a posição para 2 casas (cerca de 1 km, RB-06). |
+| POST | `/offers` | `title`, `category` (nome ou código), `operationalState`, `priceCents`, `mediaIds` (1 a 6), `sellerDeclarationAccepted`, `usageTime`, `specs`, `description`, `offerType`, `model`, `serialNumber`, `dataStatus`, `hazardousMaterial`, `allowsProposals`, `minPriceCents`, `deliveryMethod`, `neighborhood` (ignorado), `defectMediaIds`, `fieldOrigin`, `usedScanner`, com `Idempotency-Key`; campo a mais dá 422 | 422 `OFFER_LIMIT_REACHED`, 422 `PII_OR_CONTACT_DETECTED`, 422 `ADDRESS_REQUIRED`, 422 `VALIDATION_ERROR` | PR #73, com `deliveryMethod`, `fieldOrigin` e `usedScanner` na PR #75. Sai `ATIVA` na hora (não passa por `EM_TRIAGEM`). A localização vem do `/me/address`, nunca do corpo. |
+| GET | `/offers/me` | devolve `MyOfferOut` com `version` | — | PR #71 (`feat/EDTS-415-offers-no-formato-do-app`). Não traz `pausedAt`, `closedAt` nem `moderationReason`. |
+| GET | `/offers/{id}` | devolve o detalhe, sem `version` e sem `hasSchedule` | 404 `NOT_FOUND` | PR #71. |
+| PATCH | `/offers/{id}` | `{title, description, priceCents, operationalState, version}`; campo a mais dá 422 | 409 `OFFER_VERSION_CONFLICT`, 409 `OFFER_INVALID_STATUS`, 422 `PII_OR_CONTACT_DETECTED` | PR #73. Não muda o status. `version` é opcional. |
+| POST | `/offers/{id}/pause` | `{reason}` | 409 `OFFER_INVALID_STATUS`, 409 `OFFER_HAS_SCHEDULE`, 409 `OFFER_IN_AUCTION` | PR #71. |
+| POST | `/offers/{id}/reactivate` | sem corpo | 409 `OFFER_INVALID_STATUS`, 422 `OFFER_LIMIT_REACHED` | PR #71. Volta direto para `ATIVA`. Não recebe preço nem estado: o app manda um `PATCH` logo depois quando a pessoa muda algum dos dois. |
+| POST | `/offers/{id}/cancel` | sem corpo | 409 `OFFER_INVALID_STATUS`, 409 `OFFER_HAS_ACTIVE_LINKS` | PR #71. |
+
+Ligação com o backend integrado (01/12):
+
+- **Endereço do vendedor.** O `POST /offers` dá 422 `ADDRESS_REQUIRED` sem o endereço aproximado. Na etapa Preço e entrega, o app lê o `GET /me/address` e preenche bairro, cidade e UF. Ao continuar, se o endereço mudou ou não existe, acha a posição do bairro pelo `geocodeAsync` do aparelho e manda o `PUT /me/address`. Se a publicação ainda voltar com `ADDRESS_REQUIRED`, a revisão mostra "Cadastrar bairro", que volta para essa etapa.
+- **Editar.** O `GET /offers/{id}` não traz `version`, então a edição lê o anúncio do `GET /offers/me`, que traz. Se a `version` não vier, o app não manda o campo.
+- **Meus anúncios.** Sem `pausedAt` e `closedAt`, a contagem de dias usa o `updatedAt`. Sem `moderationReason`, aparece só "Removido pela moderação.". O backend devolve `REMOVIDA` na lista, mas responde 404 nas ações dele.
+- **Criar leilão.** O `GET /offers/{id}` não traz `hasSchedule` (só o `/offers/me` traz). A tela `app/leilao/criar.tsx` e o `src/mockLeilao.ts` são de outra área e ainda leem esse campo; por isso o mock continua mandando `hasSchedule` no detalhe do próprio anúncio, mesmo sem o backend mandar. Quando o leilão passar a ler o `/offers/me`, esse campo sai do mock.
+- **Rotas que faltam no backend.** `GET /offers/price-reference`, `POST /scanner/analyze` e `GET /offers/map` (mapa, de outra área) não existem em nenhuma branch. O app continua funcionando sem elas, mas dependem do backend (Thiago).
+- **Categorias.** O backend aceita 10 categorias; o app passou a mostrar também Cooler, Ventoinha e Outros.
 
 ## Revisão do ECC (react-reviewer)
 
@@ -74,4 +88,4 @@ Corrigido depois, na auditoria de 01/12, com teste: o `POST /offers` agora manda
 ## Fica para depois
 
 - Dois toques rápidos em "Continuar" podem empilhar a mesma tela duas vezes, e a lista pode receber respostas fora de ordem ao recarregar. Não aparecem no uso normal.
-- O banco não aceita mídia antes de a oferta existir (`offer_media.offer_id` é NOT NULL). O backend vai precisar de upload temporário ou mudar essa coluna.
+- O banco aceita mídia antes de a oferta existir desde a migration 0022 (PR #72), e a 0023 (PR #74) limpa as fotos órfãs. As duas ainda não estão no `main`.

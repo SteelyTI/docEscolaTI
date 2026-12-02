@@ -9,7 +9,7 @@ import { resetarMock, respostaMock } from '../src/mock'
 import { mudarHorarioEncontro, mudarStatusEncontro } from '../src/mockEncontro'
 import { esquecerLugar } from '../src/mapa'
 import { abrirBanco, buscar, listar, salvar, zerarBanco } from '../src/banco'
-import { statusEncontro, arredondar, lerEncontro, salvarEncontro, enfileirarCheckIn, linkMaps, meuPapel, montarEncontro, diasLivres, horariosDoDia, TOLERANCIA_MINUTOS, MARGEM_CACHE } from '../src/encontro'
+import { statusEncontro, arredondar, lerEncontro, salvarEncontro, enfileirarCheckIn, linkMaps, meuPapel, montarEncontro, acharConversa, juntarConversa, diasLivres, horariosDoDia, TOLERANCIA_MINUTOS, MARGEM_CACHE } from '../src/encontro'
 import { enviarFila, baixarMudancas } from '../src/sincronizar'
 
 const mockPush = jest.fn()
@@ -228,7 +228,20 @@ describe('regras locais', ()=>{
     const pedido = {id: 'o9', number: 'STY-1', buyerId: 'c1', sellerId: 'u1'}
     expect(meuPapel(pedido, {id: 'u1'})).toBe('SELLER')
     expect(meuPapel(pedido, {id: 'c1'})).toBe('BUYER')
-    expect(montarEncontro(m, pedido, {id: 'u1'})).toEqual(expect.objectContaining({orderCode: 'STY-1', role: 'SELLER', chatId: null}))
+    expect(montarEncontro(m, pedido, {id: 'u1'})).toEqual(expect.objectContaining({orderCode: 'STY-1', role: 'SELLER', chatId: null, buyerId: 'c1'}))
+  })
+
+  it('acha a conversa do pedido pelo anuncio e pelo comprador', ()=>{
+    const lista = [
+      {id: 't2', offer: {id: 'a1'}, buyerId: 'c1', other: {id: 'c1', displayName: 'Marina C.'}},
+      {id: 't3', offer: {id: 'a1'}, buyerId: 'c2', other: {id: 'c2', displayName: 'Pedro A.'}},
+    ]
+    const e = {offerId: 'a1', buyerId: 'c2', counterpartName: '', chatId: null}
+    expect(acharConversa(lista, e).id).toBe('t3')
+    expect(juntarConversa(e, acharConversa(lista, e))).toEqual(expect.objectContaining({counterpartName: 'Pedro A.', chatId: 't3'}))
+    expect(juntarConversa(e, null)).toBe(e)
+    expect(juntarConversa(e, {id: 't9'}).counterpartName).toBe('')
+    expect(acharConversa(lista, {offerId: 'v1'})).toBeNull()
   })
 
   it('papel sai do buyerId e do sellerId, nao de um role que venha no pedido', ()=>{
@@ -457,7 +470,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id, pedido: 'o1'}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText(/^Aguardando o vendedor confirmar até/)).toBeTruthy()
+    expect(await screen.findByText(/^Aguardando Lucas M\. confirmar até/)).toBeTruthy()
     expect(screen.getByText('Aguardando vendedor')).toBeTruthy()
     expect(screen.queryByRole('button', {name: 'Confirmar encontro'})).toBeNull()
     expect(screen.queryByRole('button', {name: 'Cheguei'})).toBeNull()
@@ -472,7 +485,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: 'mt1', pedido: 'o5'}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText('O comprador pediu este encontro')).toBeTruthy()
+    expect(await screen.findByText('Marina C. pediu este encontro')).toBeTruthy()
     expect(screen.getByRole('button', {name: 'Recusar encontro'})).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', {name: 'Confirmar encontro'}))
     expect(await screen.findByText('Encontro confirmado. Avisamos o comprador.')).toBeTruthy()
@@ -502,7 +515,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     })
     mockParams = {id: 'mt1'}
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText('O comprador pediu este encontro')).toBeTruthy()
+    expect(await screen.findByText('Marina C. pediu este encontro')).toBeTruthy()
     expect(chamadas(espiao, '/orders?role=VENDEDOR&status=AWAITING_MEETUP&limit=100').length).toBe(1)
     expect(chamadas(espiao, '/orders?role=COMPRADOR').length).toBe(0)
     await tela.unmount()
@@ -547,8 +560,12 @@ describe('tela 027 acompanhar encontro', ()=>{
     await tela.unmount()
   })
 
-  it('sem chatId o comprador abre a conversa pelo anuncio e o vendedor nao ve o botao', async ()=>{
+  it('sem a conversa o comprador abre o chat pelo anuncio e o vendedor nao ve o botao', async ()=>{
     const m = await criarEncontro()
+    const espiao = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, opcoes: any)=>{
+      if(String(url).includes('/chats')) return new Response(JSON.stringify({detail: 'erro'}), {status: 500, headers: {'Content-Type': 'application/json'}})
+      return original(url, opcoes)
+    })
     mockParams = {id: m.id, pedido: 'o1'}
     const tela = await render(<Encontro/>)
     await fireEvent.press(await screen.findByRole('button', {name: 'Abrir chat'}))
@@ -560,6 +577,16 @@ describe('tela 027 acompanhar encontro', ()=>{
     await screen.findByText('O comprador pediu este encontro')
     expect(screen.queryByRole('button', {name: 'Abrir chat'})).toBeNull()
     await outra.unmount()
+    espiao.mockRestore()
+  })
+
+  it('nome e chat da outra pessoa vem da conversa do pedido', async ()=>{
+    mockParams = {id: 'mt1', pedido: 'o5'}
+    const tela = await render(<Encontro/>)
+    expect(await screen.findByText('Marina C. pediu este encontro')).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', {name: 'Abrir chat'}))
+    expect(mockPush).toHaveBeenCalledWith('/conversa/t2')
+    await tela.unmount()
   })
 
   it('pedido sem esse encontro mostra erro', async ()=>{
@@ -683,7 +710,7 @@ describe('tela 027 acompanhar encontro', ()=>{
     mockParams = {id: m.id}
     const espiao = jest.spyOn(globalThis, 'fetch')
     const tela = await render(<Encontro/>)
-    expect(await screen.findByText('Você chegou ao ponto')).toBeTruthy()
+    expect(await screen.findByText('Você chegou ao ponto', {}, {timeout: 4000})).toBeTruthy()
     const chamada: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/check-in'))
     expect(chamada[1].headers['Idempotency-Key']).toBe('chave-da-fila')
     expect((await listar('pending_mutations')).length).toBe(0)

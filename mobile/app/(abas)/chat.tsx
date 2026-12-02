@@ -15,8 +15,13 @@ function quando(data: string){
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0')
 }
 
-function outraParte(c: any, eu: string){
+function papelDaOutraParte(c: any, eu: string){
   return c.buyerId == eu ? 'Vendedor' : 'Comprador'
+}
+
+function outraParte(c: any, eu: string){
+  if(c.other && c.other.displayName) return c.other.displayName
+  return papelDaOutraParte(c, eu)
 }
 
 function previa(c: any, eu: string){
@@ -98,7 +103,7 @@ export default function Chat(){
           contentContainerStyle={{paddingHorizontal:24, paddingBottom:120, gap:10}}
           refreshControl={<RefreshControl refreshing={atualizando} onRefresh={()=>{ setAtualizando(true); carregar() }} tintColor={cores.verde}/>}
           renderItem={({item})=>(
-            <TouchableOpacity style={styles.item} onPress={()=> router.push('/conversa/' + item.id)} accessibilityRole="button" accessibilityLabel={'Conversa com o ' + outraParte(item, eu).toLowerCase() + ' sobre ' + item.offer.title + (item.unreadCount > 0 ? ', ' + item.unreadCount + ' não lidas' : '')}>
+            <TouchableOpacity style={styles.item} onPress={()=> router.push('/conversa/' + item.id)} accessibilityRole="button" accessibilityLabel={'Conversa com o ' + papelDaOutraParte(item, eu).toLowerCase() + (item.other && item.other.displayName ? ' ' + item.other.displayName : '') + ' sobre ' + item.offer.title + (item.unreadCount > 0 ? ', ' + item.unreadCount + ' não lidas' : '')}>
               <View style={styles.avatar}>
                 <Ionicons name="person-outline" size={20} color={cores.branco}/>
               </View>

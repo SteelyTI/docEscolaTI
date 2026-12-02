@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { chamar, lerResposta } from '../../src/api'
 import { reais } from '../../src/RascunhoContext'
-import { escolherVideo, enviarVideo, corpoDoVideo, duracaoTexto } from '../../src/video'
+import { escolherVideo, enviarVideo, corpoDoVideo } from '../../src/video'
 import { cores, fontes } from '../../src/cores'
 
 const SITUACOES: any = {
@@ -18,6 +18,39 @@ const SITUACOES: any = {
 }
 
 const ENCERRADAS = ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA']
+
+const TIPOS: any = {
+  PRODUTO_DIFERENTE: 'Produto diferente do anunciado',
+  SERIAL_DIVERGENTE: 'Número de série diferente do anúncio',
+  DEFEITO_NAO_INFORMADO: 'Defeito não informado no anúncio',
+  NAO_FUNCIONA: 'Não liga ou trava',
+}
+
+function rotulo(e: any){
+  if(e.kind == 'VIDEO') return 'Vídeo'
+  if(e.kind == 'PHOTO') return 'Foto'
+  if(e.tag == 'SERIAL') return 'Nº de série'
+  return 'Relato'
+}
+
+function passo(chave: string, titulo: string, status: string, at: any, prazo: any, dica: string){
+  return {key: chave, title: titulo, status: status, at: at, deadline: prazo, hint: dica}
+}
+
+function doVendedor(d: any){
+  return (d.evidences || []).filter((e: any)=> e.submittedBy == d.sellerId)
+}
+
+function passos(d: any){
+  const defesa = doVendedor(d)[0]
+  const decidida = ENCERRADAS.indexOf(d.status) >= 0
+  return [
+    passo('ABERTA', 'Disputa aberta', 'FEITO', d.createdAt, null, ''),
+    defesa ? passo('DEFESA', 'Defesa do vendedor', 'FEITO', defesa.createdAt, null, '') : passo('DEFESA', 'Defesa do vendedor', decidida ? 'FEITO' : 'ATUAL', null, decidida ? null : d.moderatorDeadline, 'Sem resposta'),
+    passo('ANALISE', 'Análise do moderador', decidida ? 'FEITO' : defesa ? 'ATUAL' : 'PENDENTE', null, null, defesa ? 'Em andamento · nível ' + d.escalationLevel : 'Depois da defesa ou da revelia'),
+    passo('DECISAO', 'Decisão e estorno', decidida ? 'FEITO' : 'PENDENTE', d.resolvedAt, null, 'Estorno ou liberação'),
+  ]
+}
 
 function dois(n: number){
   return String(n).padStart(2, '0')
@@ -45,7 +78,7 @@ function subtitulo(p: any){
 }
 
 function selo(d: any){
-  if(d.status == 'EM_MEDIACAO') return 'Mediação · nível ' + d.level
+  if(d.status == 'EM_MEDIACAO') return 'Mediação · nível ' + d.escalationLevel
   return SITUACOES[d.status] || d.status
 }
 
@@ -55,6 +88,7 @@ export default function DetalheDisputa(){
   const id = Array.isArray(params.id) ? params.id[0] : params.id
 
   const [disputa, setDisputa] = useState<any>(null)
+  const [pedido, setPedido] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
   const [atualizando, setAtualizando] = useState(false)
   const [erro, setErro] = useState('')
@@ -77,6 +111,10 @@ export default function DetalheDisputa(){
       const res = await chamar('/disputes/' + id)
       const dados = await lerResposta(res)
       if(res.ok){
+        try{
+          const resPedido = await chamar('/orders/' + dados.orderId)
+          if(resPedido.ok) setPedido(await lerResposta(resPedido))
+        }catch(e){}
         setDisputa(dados)
         setErro('')
       }else setErro(res.status == 404 ? 'Essa disputa não existe ou não é sua.' : (dados.detail || 'Não deu para abrir a disputa.'))
@@ -106,7 +144,8 @@ export default function DetalheDisputa(){
       const res = await chamar('/disputes/' + id + '/evidences', {method: 'POST', body: JSON.stringify(corpo)})
       const dados = await lerResposta(res)
       if(res.ok){
-        setDisputa((d: any)=> ({...d, evidences: [...d.evidences, dados]}))
+        const nova = {id: dados.id, kind: dados.kind || corpo.kind, tag: corpo.tag || null, text: corpo.text || null, url: corpo.url || null, submittedBy: null, createdAt: dados.createdAt}
+        setDisputa((d: any)=> ({...d, evidences: [...(d.evidences || []), nova]}))
         setTexto('')
         setModal(false)
         setAviso('Evidência enviada ao moderador.')
@@ -158,7 +197,7 @@ export default function DetalheDisputa(){
       setErroModal('Escreva pelo menos 10 letras.')
       return
     }
-    mandar({kind: 'TEXT', text: texto.trim()})
+    mandar({kind: 'TEXT', tag: 'RELATO', text: texto.trim()})
   }
 
   const topo = (
@@ -200,6 +239,9 @@ export default function DetalheDisputa(){
 
   const d = disputa
   const encerrada = ENCERRADAS.indexOf(d.status) >= 0
+  const linha = passos(d)
+  const resposta = doVendedor(d).find((e: any)=> e.kind == 'TEXT' && e.tag != 'SERIAL')
+  const respondeu = doVendedor(d).length > 0
 
   return (
     <View style={styles.container}>
@@ -213,11 +255,13 @@ export default function DetalheDisputa(){
               <Text style={styles.textoselo}>{selo(d)}</Text>
             </View>
           </View>
-          <Text style={styles.titulogrande} numberOfLines={2}>{d.order.title}</Text>
-          <View style={styles.linhaentre}>
-            <Text style={styles.caption}>Pedido nº {d.order.code}</Text>
-            <Text style={styles.preco}>R$ {reais(d.order.amountCents)}</Text>
-          </View>
+          {pedido ? <Text style={styles.titulogrande} numberOfLines={2}>{pedido.offerTitle}</Text> : null}
+          {pedido ? (
+            <View style={styles.linhaentre}>
+              <Text style={styles.caption}>Pedido nº {pedido.number}</Text>
+              <Text style={styles.preco}>R$ {reais(pedido.amountCents)}</Text>
+            </View>
+          ) : null}
         </View>
 
         {!encerrada ? (
@@ -228,8 +272,8 @@ export default function DetalheDisputa(){
         ) : null}
 
         <View style={styles.card}>
-          {d.timeline.map((p: any, i: number)=>{
-            const ultimo = i == d.timeline.length - 1
+          {linha.map((p: any, i: number)=>{
+            const ultimo = i == linha.length - 1
             return (
               <View key={p.key} style={styles.passo} accessible accessibilityLabel={p.title + ', ' + (p.status == 'FEITO' ? 'concluído' : p.status == 'ATUAL' ? 'em andamento' : 'pendente')}>
                 <View style={{alignItems:'center'}}>
@@ -253,14 +297,14 @@ export default function DetalheDisputa(){
 
         <View style={styles.alegacao}>
           <Text style={styles.caption}>Você alega</Text>
-          <Text style={styles.titulo}>{d.typeLabel}</Text>
+          <Text style={styles.titulo}>{TIPOS[d.type] || d.type}</Text>
         </View>
         <View style={{gap:4}}>
           <Text style={styles.caption}>Vendedor responde</Text>
-          <Text style={[styles.titulo, !d.sellerResponse && {color:cores.cinza}]}>{d.sellerResponse || 'Ainda não respondeu'}</Text>
+          <Text style={[styles.titulo, !respondeu && {color:cores.cinza}]}>{resposta ? resposta.text : respondeu ? 'Enviou evidências' : 'Ainda não respondeu'}</Text>
         </View>
 
-        {d.technicianRequested ? (
+        {d.requestTechnician ? (
           <View style={styles.aviso}>
             <Ionicons name="construct-outline" size={16} color={cores.cinza}/>
             <Text style={[styles.caption, {flex:1}]}>Você pediu laudo de Técnico Parceiro.</Text>
@@ -268,9 +312,12 @@ export default function DetalheDisputa(){
         ) : null}
 
         <View style={styles.chips}>
-          {d.evidences.map((e: any)=> (
-            <View key={e.id} style={styles.chip}>
-              <Text style={styles.textochip}>{e.kind == 'VIDEO' && e.durationMs ? e.label + ' · ' + duracaoTexto(e.durationMs) : e.label}</Text>
+          <View style={styles.chip}>
+            <Text style={styles.textochip}>Relato</Text>
+          </View>
+          {(d.evidences || []).map((e: any, i: number)=> (
+            <View key={i + '-' + e.id} style={styles.chip}>
+              <Text style={styles.textochip}>{rotulo(e)}</Text>
             </View>
           ))}
         </View>

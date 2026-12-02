@@ -2,7 +2,8 @@ import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, Activi
 import { useState, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { chamar, lerResposta } from '../../src/api'
+import QRCode from 'react-native-qrcode-svg'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 export default function DoisFatores(){
@@ -13,16 +14,20 @@ export default function DoisFatores(){
   const [chave, setChave] = useState<any>(null)
   const [codigo, setCodigo] = useState('')
   const [senha, setSenha] = useState('')
+  const [verSenha, setVerSenha] = useState(false)
+  const [ativou, setAtivou] = useState(false)
   const [codigos, setCodigos] = useState<string[]>([])
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [desligou, setDesligou] = useState(false)
+  const [indisponivel, setIndisponivel] = useState(false)
 
   async function carregar(){
     try{
       const res = await chamar('/me/security')
       const d = await lerResposta(res)
       if(res.ok) setAtivo(!!(d.twoFactor && d.twoFactor.enabled))
+      else if(semRota(res, d)) setIndisponivel(true)
       else setErro(d.detail || 'erro ao carregar a verificação em duas etapas')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -41,6 +46,7 @@ export default function DoisFatores(){
       const res = await chamar('/me/2fa/setup', {method: 'POST', body: JSON.stringify({method: 'APP'})})
       const d = await lerResposta(res)
       if(res.ok) setChave(d)
+      else if(semRota(res, d)) setErro(AINDA_NAO + '.')
       else setErro(d.detail || 'Não deu pra começar a configuração.')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -59,9 +65,13 @@ export default function DoisFatores(){
       const res = await chamar('/me/2fa/enable', {method: 'POST', body: JSON.stringify({code: codigo})})
       const d = await lerResposta(res)
       if(res.ok){
+        setAtivo(true)
+        setAtivou(true)
         setCodigos(d.codes || [])
         setChave(null)
         setCodigo('')
+      }else if(semRota(res, d)){
+        setErro(AINDA_NAO + '.')
       }else{
         setErro(d.detail || 'Código inválido.')
       }
@@ -89,7 +99,7 @@ export default function DoisFatores(){
         setAtivo(false)
       }else{
         const d = await lerResposta(res)
-        setErro(d.detail || 'Não deu pra desligar.')
+        setErro(semRota(res, d) ? AINDA_NAO + '.' : d.detail || 'Não deu pra desligar.')
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -113,6 +123,16 @@ export default function DoisFatores(){
 
   if(carregando){
     conteudo = <ActivityIndicator color={cores.verde} style={{marginTop:40}}/>
+  }else if(indisponivel){
+    conteudo = (
+      <>
+        <Text style={styles.titulo}>{AINDA_NAO}</Text>
+        <Text style={styles.texto} accessibilityLiveRegion="polite">O servidor ainda não tem verificação em duas etapas. Quando tiver, ela aparece aqui.</Text>
+        <TouchableOpacity style={styles.botao} onPress={()=> router.back()} accessibilityRole="button">
+          <Text style={styles.textobotao}>Voltar</Text>
+        </TouchableOpacity>
+      </>
+    )
   }else if(ativo === null){
     conteudo = (
       <>
@@ -122,16 +142,24 @@ export default function DoisFatores(){
         </TouchableOpacity>
       </>
     )
-}else if(codigos.length > 0){
-    conteudo = (
+  }else if(ativou){
+    conteudo = codigos.length > 0 ? (
       <>
         <Text style={styles.titulo}>Verificação ativada</Text>
         <Text style={styles.texto}>Guarde estes códigos de recuperação. Eles aparecem só agora e servem pra entrar se você perder o celular.</Text>
         <View style={styles.codigos}>
           {codigos.map(c => <Text key={c} style={styles.codigo}>{c}</Text>)}
         </View>
-        <TouchableOpacity style={styles.botao} onPress={()=> router.back()} accessibilityRole="button">
+        <TouchableOpacity style={styles.botao} onPress={()=>{ setCodigos([]); router.back() }} accessibilityRole="button">
           <Text style={styles.textobotao}>Já guardei</Text>
+        </TouchableOpacity>
+      </>
+    ) : (
+      <>
+        <Text style={styles.titulo}>Verificação ativada</Text>
+        <Text style={styles.texto}>A partir de agora o login pede o código do aplicativo autenticador. Os códigos de recuperação podem ser gerados na tela de segurança.</Text>
+        <TouchableOpacity style={styles.botao} onPress={()=> router.back()} accessibilityRole="button">
+          <Text style={styles.textobotao}>Voltar pra segurança</Text>
         </TouchableOpacity>
       </>
     )
@@ -151,7 +179,12 @@ export default function DoisFatores(){
         <Text style={styles.titulo}>Desligar verificação</Text>
         <Text style={styles.texto}>Pra desligar, confirme sua senha e um código do aplicativo autenticador.</Text>
         <Text style={styles.rotulo}>Senha atual</Text>
-        <TextInput style={styles.input} value={senha} onChangeText={setSenha} secureTextEntry autoCapitalize="none" accessibilityLabel="Senha atual"/>
+        <View style={styles.linhasenha}>
+          <TextInput style={[styles.input, {flex:1, borderWidth:0}]} value={senha} onChangeText={setSenha} secureTextEntry={!verSenha} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Senha atual"/>
+          <TouchableOpacity onPress={()=> setVerSenha(!verSenha)} style={{padding:12}} accessibilityRole="button" accessibilityLabel={verSenha ? 'Esconder senha atual' : 'Mostrar senha atual'}>
+            <Ionicons name={verSenha ? 'eye-off-outline' : 'eye-outline'} size={18} color={cores.cinza}/>
+          </TouchableOpacity>
+        </View>
         <Text style={styles.rotulo}>Código</Text>
         {campoCodigo}
         {erro ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erro}</Text> : null}
@@ -165,9 +198,14 @@ export default function DoisFatores(){
       <>
         <Text style={styles.titulo}>Adicione no autenticador</Text>
         <Text style={styles.texto}>Abra o Google Authenticator ou outro app parecido e adicione a chave abaixo.</Text>
+        {chave.otpauthUrl ? (
+          <View style={styles.caixaqr} accessible accessibilityLabel="QR code pra ler no aplicativo autenticador">
+            <QRCode value={chave.otpauthUrl} size={180} backgroundColor={cores.branco} color={cores.fundoEscuro} ecl="M"/>
+          </View>
+        ) : null}
         <Text style={styles.rotulo}>Chave manual</Text>
         <Text style={styles.chave} selectable>{chave.secret}</Text>
-        <Text style={styles.caption}>{chave.otpauthUrl}</Text>
+        <Text style={styles.caption} selectable>{chave.otpauthUrl}</Text>
         <Text style={styles.rotulo}>Código que apareceu no app</Text>
         {campoCodigo}
         {erro ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erro}</Text> : null}
@@ -219,6 +257,8 @@ const styles = StyleSheet.create({
   chave:      {fontFamily:fontes.textoForte, fontSize:16, letterSpacing:2, color:cores.verdeEsg, padding:12, borderRadius:12, backgroundColor:cores.campo},
   codigos:    {flexDirection:'row', flexWrap:'wrap', gap:8},
   codigo:     {fontFamily:fontes.textoMedio, fontSize:14, color:cores.verdeEsg, width:'47%', padding:8, borderRadius:8, backgroundColor:cores.campo},
+  linhasenha: {flexDirection:'row', alignItems:'center', borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo},
+  caixaqr:    {alignSelf:'center', padding:12, borderRadius:12, backgroundColor:cores.branco},
   erro:       {fontFamily:fontes.texto, fontSize:13, color:cores.vermelho},
   botao:      {height:48, borderRadius:12, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center', marginTop:8},
   textobotao: {fontFamily:fontes.textoForte, fontSize:15, color:cores.fundo},

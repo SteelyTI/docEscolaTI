@@ -16,6 +16,9 @@ const ICONES: any = {
   'Fonte': 'flash-outline',
   'Gabinete': 'cube-outline',
   'Armazenamento': 'save-outline',
+  'Cooler': 'snow-outline',
+  'Ventoinha': 'sync-outline',
+  'Outros': 'ellipsis-horizontal-outline',
 }
 
 const RAIOS = [5, 10, 25, 50, 100]
@@ -68,7 +71,7 @@ export default function Buscar(){
     if(f.estado) caminho += '&condition=' + f.estado
     if(f.min) caminho += '&minPriceCents=' + f.min
     if(f.max) caminho += '&maxPriceCents=' + f.max
-    if(origem) caminho += '&lat=' + origem.lat + '&lng=' + origem.lng
+    if(origem) caminho += '&lat=' + origem.lat + '&lng=' + origem.lng + '&lon=' + origem.lng
     if(proximo) caminho += '&cursor=' + proximo
 
     if(proximo){

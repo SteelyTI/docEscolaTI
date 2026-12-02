@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
 import Seguranca from '../app/perfil/seguranca'
 import { SessaoProvider } from '../src/SessaoContext'
-import { resetarMock } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock } from '../src/mock'
 import { salvarTokens, lerAccess } from '../src/secureStorage'
 
 const mockPush = jest.fn()
@@ -17,6 +17,7 @@ jest.mock('expo-router', ()=>{
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   await salvarTokens('access-mock-1', 'refresh-mock-1')
 })
@@ -76,4 +77,29 @@ it('mostra erro quando nao carrega', async ()=>{
   await render(<SessaoProvider><Seguranca/></SessaoProvider>)
   expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
   globalThis.fetch = original
+})
+
+it('voltar do android fecha os codigos e nao deixa eles na tela', async ()=>{
+  await abrir()
+  await fireEvent.press(screen.getByRole('button', {name: 'Códigos de recuperação'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Gerar códigos'}))
+  await screen.findByText('Seus códigos de recuperação')
+  const codigos = screen.getAllByText(/^[A-Z0-9]+-[A-Z0-9]+$/).map((t: any)=> t.props.children)
+  expect(codigos.length).toBe(8)
+  await fireEvent(screen.getByTestId('modalseguranca'), 'requestClose')
+  expect(screen.queryByText('Seus códigos de recuperação')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', {name: 'Códigos de recuperação'}))
+  expect(await screen.findByRole('button', {name: 'Gerar códigos'})).toBeTruthy()
+  for(const c of codigos) expect(screen.queryByText(c)).toBeNull()
+})
+
+it('sem /me/security no backend mostra ainda nao disponivel e deixa pedir a exclusao', async ()=>{
+  ligarPerfilCompleto(false)
+  await render(<SessaoProvider><Seguranca/></SessaoProvider>)
+  expect(await screen.findByText('O servidor ainda não tem 2FA, troca de senha pelo app nem lista de sessões.')).toBeTruthy()
+  expect(screen.getByLabelText('Verificação em duas etapas, ainda não disponível')).toBeTruthy()
+  expect(screen.getByLabelText('Sessões ativas, ainda não disponível')).toBeTruthy()
+  expect(screen.queryByText('Tentar de novo')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', {name: 'Solicitar exclusão da conta'}))
+  expect(mockPush).toHaveBeenCalledWith('/perfil/excluir')
 })

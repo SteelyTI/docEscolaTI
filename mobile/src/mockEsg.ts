@@ -25,15 +25,15 @@ const MESES = [
 ]
 
 const PERIODOS: any = {
-  MONTH: {totalKg: 1.2, regionPercentile: 58, co2Kg: 6, mineralsG: 34, items: 2, transactions: 2, meses: 1, sources: {sales: {kg: 0.8, count: 1}, donations: {kg: 0.4, count: 1}, ecopoint: {kg: 0, count: 0, estimated: true}}},
-  QUARTER: {totalKg: 3.2, regionPercentile: 65, co2Kg: 16, mineralsG: 92, items: 4, transactions: 5, meses: 3, sources: {sales: {kg: 2.2, count: 3}, donations: {kg: 0.8, count: 1}, ecopoint: {kg: 0.2, count: 1, estimated: true}}},
-  YEAR: {totalKg: 7.4, regionPercentile: 72, co2Kg: 38, mineralsG: 212, items: 9, transactions: 11, meses: 12, sources: {sales: {kg: 5.1, count: 8}, donations: {kg: 1.6, count: 2}, ecopoint: {kg: 0.7, count: 1, estimated: true}}},
-  ALL: {totalKg: 7.4, regionPercentile: 72, co2Kg: 38, mineralsG: 212, items: 9, transactions: 11, meses: 99, sources: {sales: {kg: 5.1, count: 8}, donations: {kg: 1.6, count: 2}, ecopoint: {kg: 0.7, count: 1, estimated: true}}},
+  MONTH: {totalKg: 1.2, co2Kg: 6, mineralsG: 34, items: 2, meses: 1},
+  QUARTER: {totalKg: 3.2, co2Kg: 16, mineralsG: 92, items: 5, meses: 3},
+  YEAR: {totalKg: 7.4, co2Kg: 38, mineralsG: 212, items: 11, meses: 12},
+  ALL: {totalKg: 7.4, co2Kg: 38, mineralsG: 212, items: 11, meses: 99},
 }
 
 const METODOLOGIA = {
-  version: '1.2',
-  updatedAt: '2026-09-01',
+  version: 'v1.0-2026',
+  updatedAt: '2026-01-01',
   summary: 'Cada peça reaproveitada evita o descarte da massa média da categoria. CO₂ e minerais vêm de fatores de ciclo de vida (LCA) por categoria. Descarte em ecoponto usa a média da categoria quando o peso não é informado.',
   factors: [
     {category: 'Placa de vídeo', avgMassKg: 1.25, co2Kg: 42.5, mineralsG: 185},
@@ -41,6 +41,7 @@ const METODOLOGIA = {
     {category: 'Memória RAM', avgMassKg: 0.045, co2Kg: 4.8, mineralsG: 22.5},
     {category: 'Processador', avgMassKg: 0.035, co2Kg: 18.4, mineralsG: 48},
     {category: 'Fonte', avgMassKg: 1.85, co2Kg: 24.6, mineralsG: 45},
+    {category: 'Cooler de CPU', avgMassKg: 0.72, co2Kg: 8.5, mineralsG: 12},
     {category: 'Armazenamento', avgMassKg: 0.08, co2Kg: 9.6, mineralsG: 34},
     {category: 'Gabinete', avgMassKg: 6.2, co2Kg: 16.8, mineralsG: 5},
   ],
@@ -55,9 +56,9 @@ let contador = 1
 
 function pedidosIniciais(){
   return [
-    {id: 'r1', ong: {id: 'o1', name: 'Instituto Bits do Bem', verified: true, distanceKm: 4.2}, title: 'Computadores para o laboratório de robótica', categories: ['Placa de vídeo', 'Memória RAM'], requirement: 'Mín. 2 GB', received: 3, goal: 8, openUntil: '2027-01-15', daysOnBoard: 60, status: 'ABERTO'},
-    {id: 'r2', ong: {id: 'o2', name: 'Escola Comunitária Nova Era', verified: true, distanceKm: 6.8}, title: 'Montar 4 computadores para a sala de informática', categories: ['Processador', 'Placa-mãe', 'Fonte'], requirement: 'Funcionando', received: 5, goal: 12, openUntil: '2027-02-10', daysOnBoard: 60, status: 'ABERTO'},
-    {id: 'r3', ong: {id: 'o3', name: 'Associação Recomeço Digital', verified: true, distanceKm: 9.1}, title: 'Gabinetes para cursos de manutenção', categories: ['Gabinete'], requirement: 'Pode ter defeito', received: 1, goal: 5, openUntil: '2026-12-20', daysOnBoard: 30, status: 'ABERTO'},
+    {id: 'r1', ong: {id: 'o1', name: 'Instituto Bits do Bem', verified: true, distanceKm: null}, title: 'Computadores para o laboratório de robótica', categories: ['Placa de vídeo', 'Memória RAM'], requirement: 'Mín. 2 GB', received: 3, goal: 8, openUntil: '2027-01-15', daysOnBoard: 60, status: 'ABERTO', pendentes: 0},
+    {id: 'r2', ong: {id: 'o2', name: 'Escola Comunitária Nova Era', verified: true, distanceKm: null}, title: 'Montar 4 computadores para a sala de informática', categories: ['Processador', 'Placa-mãe', 'Fonte'], requirement: 'Funcionando', received: 5, goal: 12, openUntil: '2027-02-10', daysOnBoard: 60, status: 'ABERTO', pendentes: 0},
+    {id: 'r3', ong: {id: 'o3', name: 'Associação Recomeço Digital', verified: true, distanceKm: null}, title: 'Gabinetes para cursos de manutenção', categories: ['Gabinete'], requirement: 'Pode ter defeito', received: 1, goal: 5, openUntil: '2026-12-20', daysOnBoard: 30, status: 'ABERTO', pendentes: 0},
   ]
 }
 
@@ -78,7 +79,7 @@ export function encherPedido(id: string){
   const p = pedidos.find(x => x.id == id)
   if(p){
     p.received = p.goal
-    p.status = 'ATENDIDO'
+    p.status = 'CONCLUIDO'
   }
 }
 
@@ -91,18 +92,21 @@ function impacto(periodo: string){
   if(semImpacto){
     return {period: periodo, totalKg: 0, deltaKg: 0, currentMonth: '2026-11', regionPercentile: null, co2Kg: 0, mineralsG: 0, items: 0, transactions: 0, monthly: [], sources: {sales: {kg: 0, count: 0}, donations: {kg: 0, count: 0}, ecopoint: {kg: 0, count: 0, estimated: true}}, methodologyVersion: METODOLOGIA.version}
   }
+  const mensal = MESES.slice(-base.meses)
+  const ultimo = MESES[MESES.length - 1].kg
+  const anterior = MESES[MESES.length - 2].kg
   return {
     period: periodo,
     totalKg: base.totalKg,
-    deltaKg: 1.2,
+    deltaKg: Math.round((ultimo - anterior) * 1000) / 1000,
     currentMonth: '2026-11',
-    regionPercentile: base.regionPercentile,
+    regionPercentile: null,
     co2Kg: base.co2Kg,
     mineralsG: base.mineralsG,
     items: base.items,
-    transactions: base.transactions,
-    monthly: MESES.slice(-base.meses),
-    sources: base.sources,
+    transactions: base.items,
+    monthly: mensal,
+    sources: {sales: {kg: base.totalKg, count: base.items}, donations: {kg: 0, count: 0}, ecopoint: {kg: 0, count: 0, estimated: true}},
     methodologyVersion: METODOLOGIA.version,
   }
 }
@@ -136,7 +140,7 @@ async function doar(pedido: any, body: any, cabecalho: any){
     if(chaves[chave].corpo != corpo) return erro(422, 'IDEMPOTENCY_KEY_REUSED', 'Chave já usada', 'Essa chave já foi usada em outra doação.')
     return responder(201, chaves[chave].resposta)
   }
-  if(pedido.status != 'ABERTO' || pedido.received >= pedido.goal) return erro(409, 'REQUEST_FULFILLED', 'Pedido já atendido', 'Essa ONG já recebeu tudo o que pediu. Veja outros pedidos no mural.')
+  if(pedido.status != 'ABERTO' || pedido.received + pedido.pendentes >= pedido.goal) return erro(409, 'REQUEST_FULFILLED', 'Pedido já atendido', 'Essa ONG já recebeu tudo o que pediu. Veja outros pedidos no mural.')
   const offerId = body && body.offerId
   const lista = await meusItens()
   const item = lista.find((a: any)=> a.id == offerId)
@@ -146,9 +150,12 @@ async function doar(pedido: any, body: any, cabecalho: any){
   if(temDadoPessoal((body && body.message) || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados de contato na mensagem', 'Tire telefone ou e-mail da mensagem. A entrega é confirmada pelo QR Code.')
 
   contador++
-  const resposta = {id: 'd' + contador, requestId: pedido.id, offerId: item.id, status: 'AGUARDANDO_ENTREGA', coinsEarned: 15, createdAt: new Date().toISOString()}
+  const agora = new Date()
+  const dia = agora.toISOString().slice(0, 10).replace(/-/g, '')
+  const protocolo = 'DON-' + dia + '-' + (0xA00000 + contador).toString(16).toUpperCase()
+  const resposta = {id: 'd' + contador, requestId: pedido.id, offerId: item.id, protocolCode: protocolo, status: 'AGUARDANDO_ENTREGA', coinsEarned: 0, coinsOnDelivery: 15, createdAt: agora.toISOString()}
   doados.push(item.id)
-  pedido.received++
+  pedido.pendentes++
   doacoes.push(resposta)
   chaves[chave] = {corpo: corpo, resposta: resposta}
   return responder(201, resposta)

@@ -1,55 +1,58 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import NetInfo from '@react-native-community/netinfo'
-import { chamar, lerResposta } from '../../src/api'
+import * as Crypto from 'expo-crypto'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { enviarFila } from '../../src/sincronizar'
 import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
+
+export const BLOQUEIOS: any = {
+  ACTIVE_ORDER_OR_ESCROW_BLOCKS_DELETION: 'Você tem um pedido em andamento, em custódia ou em disputa. Conclua o pedido antes de excluir a conta.',
+  ACTIVE_AUCTION_BLOCKS_DELETION: 'Você está ganhando um leilão que ainda não acabou. Espere o fim do leilão pra excluir a conta.',
+  NON_ZERO_COIN_BALANCE_BLOCKS_DELETION: 'Você ainda tem moedas na carteira. Use ou doe as moedas antes de excluir a conta.',
+}
 
 export default function ExcluirConta(){
   const router = useRouter()
   const {sair} = useSessao()
 
-  const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [erro, setErro] = useState('')
-  const [moedas, setMoedas] = useState<any>(null)
+  const [bloqueio, setBloqueio] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const chave = useRef('')
 
-  async function excluir(aceitaMoedas = false){
+  async function excluir(){
     setErro('')
-    if(!senha){
-      setErro('Informe sua senha atual.')
-      return
-    }
+    setBloqueio('')
     if(confirmacao != 'EXCLUIR'){
       setErro('Digite EXCLUIR em letras maiúsculas.')
       return
     }
     setEnviando(true)
+    if(!chave.current) chave.current = Crypto.randomUUID()
     try{
-      const corpo: any = {password: senha, confirmation: confirmacao}
-      if(aceitaMoedas) corpo.acknowledgeCoins = true
-      const res = await chamar('/me/deletion', {method: 'POST', body: JSON.stringify(corpo)})
+      const res = await chamar('/lgpd/solicitar-exclusao', {method: 'POST', headers: {'Idempotency-Key': chave.current}})
       const d = await lerResposta(res)
+      if(res.status != 409 || d.code != 'IDEMPOTENCY_IN_PROGRESS') chave.current = ''
       if(res.ok){
         try{
           const rede = await NetInfo.fetch()
           if(rede.isConnected) await enviarFila()
         }catch(e){}
+        const data = d.effectiveAt ? new Date(d.effectiveAt) : null
+        if(data && !isNaN(data.getTime())) alert('Pedido de exclusão feito. Sua conta será apagada em ' + data.toLocaleDateString('pt-BR') + '. Até lá, é só entrar de novo pra reativar.')
         await sair()
         router.replace('/login')
         return
       }
-      if(d.code == 'DELETION_BLOCKED'){
-        const pendente = (d.pending || []).find((p: any)=> p.kind == 'COINS')
-        if(pendente) setMoedas({quantidade: pendente.amount})
-        else setErro(d.detail || 'Você tem pendências abertas. Resolva antes de excluir.')
-      }else{
-        setErro(d.detail || 'Não deu pra pedir a exclusão.')
-      }
+      if(BLOQUEIOS[d.code]) setBloqueio(BLOQUEIOS[d.code])
+      else if(semRota(res, d)) setErro(AINDA_NAO + ': o servidor ainda não recebe o pedido de exclusão.')
+      else if(res.status == 401) setErro('Não deu pra confirmar sua sessão. Entre de novo na conta.')
+      else setErro(d.detail || 'Não deu pra pedir a exclusão.')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
     }
@@ -71,34 +74,23 @@ export default function ExcluirConta(){
           <Ionicons name="warning-outline" size={20} color={cores.vermelho}/>
           <Text style={[styles.texto, {flex:1}]}>Sua conta fica 30 dias em carência. Se você entrar de novo nesse tempo, dá pra reativar a conta e a exclusão é cancelada. Depois disso seus dados são apagados de vez.</Text>
         </View>
-        <Text style={styles.caption}>Não dá pra excluir com negociação, leilão ou reclamação em aberto. Os dados deste aparelho são apagados na hora.</Text>
-
-        <Text style={styles.rotulo}>Senha atual</Text>
-        <TextInput style={styles.input} value={senha} onChangeText={setSenha} secureTextEntry autoCapitalize="none" accessibilityLabel="Senha atual"/>
+        <Text style={styles.caption}>Não dá pra excluir com pedido em andamento, leilão que você está ganhando ou moedas na carteira. Os dados deste aparelho são apagados na hora.</Text>
 
         <Text style={styles.rotulo}>Digite EXCLUIR pra confirmar</Text>
         <TextInput style={styles.input} value={confirmacao} onChangeText={setConfirmacao} autoCapitalize="characters" autoCorrect={false} placeholder="EXCLUIR" placeholderTextColor={cores.placeholder} accessibilityLabel="Confirmação"/>
 
         {erro ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erro}</Text> : null}
 
-        {moedas ? (
-          <View style={styles.caixamoedas}>
-            <Text style={styles.titulo}>Você ainda tem {moedas.quantidade} moedas</Text>
-            <Text style={styles.texto}>Se você excluir a conta, elas serão perdidas.</Text>
-            <View style={[styles.linha, {gap:10}]}>
-              <TouchableOpacity style={styles.botaosecundario} onPress={()=> setMoedas(null)} disabled={enviando} accessibilityRole="button">
-                <Text style={styles.textobranco}>Voltar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.botao, {flex:1}]} onPress={()=> excluir(true)} disabled={enviando} accessibilityRole="button" accessibilityLabel="Excluir mesmo assim">
-                {enviando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Excluir mesmo assim</Text>}
-              </TouchableOpacity>
-            </View>
+        {bloqueio ? (
+          <View style={styles.caixabloqueio} accessibilityLiveRegion="polite">
+            <Text style={styles.titulo}>Ainda não dá pra excluir</Text>
+            <Text style={styles.texto}>{bloqueio}</Text>
           </View>
-        ) : (
-          <TouchableOpacity style={styles.botao} onPress={()=> excluir()} disabled={enviando} accessibilityRole="button" accessibilityLabel="Solicitar exclusão">
-            {enviando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Solicitar exclusão</Text>}
-          </TouchableOpacity>
-        )}
+        ) : null}
+
+        <TouchableOpacity style={styles.botao} onPress={excluir} disabled={enviando} accessibilityRole="button" accessibilityLabel="Solicitar exclusão">
+          {enviando ? <ActivityIndicator color={cores.fundo}/> : <Text style={styles.textobotao}>Solicitar exclusão</Text>}
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   )
@@ -116,7 +108,7 @@ const styles = StyleSheet.create({
   rotulo:         {fontFamily:fontes.texto, fontSize:13, color:cores.cinza, marginTop:6},
   input:          {minHeight:49, paddingHorizontal:16, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo, color:cores.branco, fontFamily:fontes.texto, fontSize:15, letterSpacing:0},
   erro:           {fontFamily:fontes.texto, fontSize:13, color:cores.vermelho},
-  caixamoedas:    {gap:10, padding:14, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.card},
+  caixabloqueio:  {gap:10, padding:14, borderRadius:12, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.card},
   linha:          {flexDirection:'row', alignItems:'center'},
   botao:          {height:48, paddingHorizontal:18, borderRadius:12, backgroundColor:cores.vermelho, alignItems:'center', justifyContent:'center', marginTop:8},
   textobotao:     {fontFamily:fontes.textoForte, fontSize:15, color:cores.branco},

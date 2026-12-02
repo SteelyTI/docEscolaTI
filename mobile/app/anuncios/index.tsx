@@ -10,12 +10,13 @@ const NOMES_STATUS: any = {
   ATIVA: 'Ativo',
   EM_TRIAGEM: 'Em análise',
   PAUSADA: 'Pausado',
+  RESERVADA: 'Reservado',
   EXPIRADA: 'Expirado',
   REMOVIDA: 'Removido',
   VENDIDA: 'Vendido',
 }
 
-const FILTROS = ['TODOS', 'ATIVA', 'EM_TRIAGEM', 'PAUSADA', 'EXPIRADA', 'REMOVIDA', 'VENDIDA']
+const FILTROS = ['TODOS', 'ATIVA', 'EM_TRIAGEM', 'PAUSADA', 'RESERVADA', 'EXPIRADA', 'REMOVIDA', 'VENDIDA']
 
 const DIA = 86400000
 
@@ -100,19 +101,38 @@ export default function MeusAnuncios(){
       caminho = '/offers/' + a.id + '/pause'
       body = {reason: motivo.trim()}
     }
+    let mudancas: any = null
     if(modal.tipo == 'reabrir'){
       const cents = paraCentavos(preco)
       if(!cents){ setErroModal('Informe o preço'); return }
       if(!estado){ setErroModal('Escolha o estado de conservação'); return }
       caminho = '/offers/' + a.id + '/reactivate'
-      body = {priceCents: cents, operationalState: estado}
+      body = null
+      mudancas = {}
+      if(cents != a.priceCents) mudancas.priceCents = cents
+      if(estado != a.operationalState) mudancas.operationalState = estado
     }
-    if(modal.tipo == 'excluir') caminho = '/offers/' + a.id + '/cancel'
+    if(modal.tipo == 'excluir'){
+      caminho = '/offers/' + a.id + '/cancel'
+      body = null
+    }
 
     setEnviando(true)
     try{
-      const res = await chamar(caminho, {method: 'POST', body: JSON.stringify(body)})
+      const res = await chamar(caminho, body ? {method: 'POST', body: JSON.stringify(body)} : {method: 'POST'})
       const dados = await lerResposta(res)
+      if(res.ok && mudancas && Object.keys(mudancas).length > 0){
+        const versao = dados.version == null ? undefined : dados.version
+        const res2 = await chamar('/offers/' + a.id, {method: 'PATCH', body: JSON.stringify({...mudancas, version: versao})})
+        const dados2 = await lerResposta(res2)
+        if(!res2.ok){
+          setModal(null)
+          carregar()
+          alert('O anúncio foi reaberto, mas o preço e o estado não mudaram: ' + (dados2.detail || 'tente editar de novo'))
+          setEnviando(false)
+          return
+        }
+      }
       if(res.ok){
         setModal(null)
         carregar()
@@ -137,7 +157,7 @@ export default function MeusAnuncios(){
 
   function Card({a}: {a: any}){
     const podeEditar = a.status == 'ATIVA' || a.status == 'PAUSADA' || a.status == 'EM_TRIAGEM'
-    const passou = passouDoPrazo(a.closedAt)
+    const passou = passouDoPrazo(a.closedAt || a.updatedAt)
     return (
       <View style={styles.card}>
         <View style={styles.linha}>
@@ -153,9 +173,9 @@ export default function MeusAnuncios(){
           {a.openProposals > 0 ? <Text style={styles.caption}>{plural(a.openProposals, 'proposta', 'propostas')}</Text> : null}
         </View>
 
-        {a.status == 'PAUSADA' ? <Text style={styles.caption}>Pausado há {plural(diasDesde(a.pausedAt), 'dia', 'dias')} · encerra sozinho com 30 dias</Text> : null}
+        {a.status == 'PAUSADA' ? <Text style={styles.caption}>Pausado há {plural(diasDesde(a.pausedAt || a.updatedAt), 'dia', 'dias')} · encerra sozinho com 30 dias</Text> : null}
         {a.status == 'EM_TRIAGEM' ? <Text style={styles.caption}>Passando pela moderação automática.</Text> : null}
-        {a.status == 'REMOVIDA' ? <Text style={[styles.caption, {color:cores.vermelho}]}>Removido pela moderação: {a.moderationReason || ''}</Text> : null}
+        {a.status == 'REMOVIDA' ? <Text style={[styles.caption, {color:cores.vermelho}]}>{a.moderationReason ? 'Removido pela moderação: ' + a.moderationReason : 'Removido pela moderação.'}</Text> : null}
 
         <View style={styles.acoes}>
           {podeEditar && (
@@ -276,7 +296,7 @@ export default function MeusAnuncios(){
             {modal && modal.tipo == 'reabrir' && (
               <>
                 <Text style={styles.titulomodal}>Reabrir anúncio</Text>
-                <Text style={styles.textomodal}>Confira o preço e o estado antes de reabrir. O anúncio passa pela moderação automática de novo.</Text>
+                <Text style={styles.textomodal}>Confira o preço e o estado antes de reabrir. O anúncio volta direto para a busca.</Text>
                 <View style={styles.campopreco}>
                   <Text style={styles.caption}>R$</Text>
                   <TextInput style={styles.inputpreco} value={preco} onChangeText={setPreco} keyboardType="decimal-pad" accessibilityLabel="Preço"/>

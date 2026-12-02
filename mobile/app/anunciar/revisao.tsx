@@ -93,7 +93,7 @@ export default function Revisao(){
       envio.current = {corpo: '', chave: ''}
       setAnuncio(rascunhoVazio)
       setPublicando(false)
-      alert('Anúncio publicado! Ele passa pela moderação automática antes de aparecer.')
+      alert('Anúncio publicado! Ele já aparece na busca.')
       if(router.canDismiss()) router.dismissAll()
       router.replace('/anuncios')
     }catch(e: any){
@@ -146,7 +146,7 @@ export default function Revisao(){
               <Text style={styles.preco}>{anuncio.precoCents ? 'R$ ' + reais(anuncio.precoCents) : ''}</Text>
               <View style={styles.linha}>
                 <Ionicons name="location-outline" size={12} color={cores.cinza}/>
-                <Text style={styles.caption}>{anuncio.bairro}</Text>
+                <Text style={styles.caption}>{anuncio.bairro}{anuncio.cidade ? ', ' + anuncio.cidade : ''}</Text>
               </View>
             </View>
 
@@ -190,6 +190,17 @@ export default function Revisao(){
             <Text style={styles.textoerro}>{erro.mensagem}</Text>
             <TouchableOpacity style={styles.botaoerro} onPress={()=> router.push('/anunciar/detalhes')} accessibilityRole="button">
               <Text style={styles.textobotaoerro}>Editar descrição</Text>
+            </TouchableOpacity>
+          </View>
+        ) : erro && erro.code == 'ADDRESS_REQUIRED' ? (
+          <View style={styles.caixaerro} accessibilityLiveRegion="polite">
+            <View style={styles.linha}>
+              <Ionicons name="location-outline" size={16} color={cores.vermelho}/>
+              <Text style={styles.tituloerro}>Falta o seu bairro</Text>
+            </View>
+            <Text style={styles.textoerro}>{erro.mensagem}</Text>
+            <TouchableOpacity style={styles.botaoerro} onPress={()=> router.push('/anunciar/preco')} accessibilityRole="button">
+              <Text style={styles.textobotaoerro}>Cadastrar bairro</Text>
             </TouchableOpacity>
           </View>
         ) : erro ? (

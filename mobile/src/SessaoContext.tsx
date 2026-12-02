@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
+import NetInfo from '@react-native-community/netinfo'
 import { URL_API, chamar, lerResposta, renovarToken, quandoExpirar } from './api'
-import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica } from './secureStorage'
+import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica, salvarUsuario, lerUsuario } from './secureStorage'
 import { limparAparelho } from './limpeza'
 import { ligarSincronizacao, sincronizar } from './sincronizar'
 import { atualizarChave } from './qr'
@@ -8,6 +9,8 @@ import { esquecerEnvios } from './video'
 import { esquecerTempoReal } from './tempoReal'
 
 const SessaoContext = createContext<any>(null)
+
+export const TEMPO_REVER_SESSAO = 30000
 
 export function comNome(usuario: any){
   if(!usuario || usuario.displayName) return usuario
@@ -18,6 +21,7 @@ export function comNome(usuario: any){
 export function SessaoProvider({children}: any){
   const [usuario, setUsuario] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
+  const [semRede, setSemRede] = useState(false)
 
   async function limpar(enviarAntes: boolean){
     esquecerEnvios()
@@ -33,6 +37,7 @@ export function SessaoProvider({children}: any){
   useEffect(()=>{
     quandoExpirar(async ()=>{
       await limpar(false)
+      setSemRede(false)
       setUsuario(null)
     })
     iniciar()
@@ -44,6 +49,44 @@ export function SessaoProvider({children}: any){
     const desligar = ligarSincronizacao()
     return desligar
   }, [usuario])
+
+  useEffect(()=>{
+    if(usuario) salvarUsuario(usuario).catch(()=>{})
+  }, [usuario])
+
+  useEffect(()=>{
+    if(!semRede) return
+    let parado = false
+    async function tentarDeNovo(){
+      try{
+        const res = await chamar('/me')
+        if(parado || !res.ok) return
+        const dados = await lerResposta(res)
+        if(parado) return
+        setUsuario(comNome(dados))
+        setSemRede(false)
+      }catch(e){
+        return
+      }
+    }
+    const relogio = setInterval(tentarDeNovo, TEMPO_REVER_SESSAO)
+    const desligar = NetInfo.addEventListener((estado)=>{
+      if(estado.isConnected) tentarDeNovo()
+    })
+    return ()=>{
+      parado = true
+      clearInterval(relogio)
+      if(desligar) desligar()
+    }
+  }, [semRede])
+
+  async function abrirSemRede(){
+    const guardado = await lerUsuario()
+    if(!guardado) return false
+    setUsuario(guardado)
+    setSemRede(true)
+    return true
+  }
 
   async function iniciar(){
     try{
@@ -57,16 +100,23 @@ export function SessaoProvider({children}: any){
         const resultado = await renovarToken()
         if(resultado != 'ok'){
           if(resultado == 'invalido') await limpar(false)
+          else await abrirSemRede()
           setCarregando(false)
           return
         }
       }
       const res = await chamar('/me')
       if(res.ok) setUsuario(comNome(await lerResposta(res)))
+      else if(res.status == 401 || res.status >= 500) await abrirSemRede()
     }catch(e){
-      alert('erro ao abrir sua sessão, entre de novo')
+      const abriu = await abrirSemRede()
+      if(!abriu) alert('erro ao abrir sua sessão, entre de novo')
     }
     setCarregando(false)
+  }
+
+  function atualizarUsuario(novo: any){
+    setUsuario((atual: any)=> atual ? {...atual, ...novo} : atual)
   }
 
   async function entrar(dados: any){
@@ -79,6 +129,7 @@ export function SessaoProvider({children}: any){
       }
     }
     atualizarChave()
+    setSemRede(false)
     setUsuario(comNome(dados.user))
   }
 
@@ -86,14 +137,15 @@ export function SessaoProvider({children}: any){
     const access = await lerAccess()
     const refresh = await lerRefresh()
     await limpar(true)
+    setSemRede(false)
     setUsuario(null)
     const h: any = {'Content-Type': 'application/json'}
     if(access) h.Authorization = 'Bearer ' + access
-    fetch(URL_API + '/auth/logout', {method: 'POST', headers: h, body: JSON.stringify({refreshToken: refresh})}).catch(()=>{})
+    fetch(URL_API + '/auth/logout', {method: 'POST', headers: h, credentials: 'include', body: JSON.stringify(refresh ? {refreshToken: refresh} : {})}).catch(()=>{})
   }
 
   return (
-    <SessaoContext.Provider value={{usuario, carregando, entrar, sair, setUsuario}}>
+    <SessaoContext.Provider value={{usuario, carregando, semRede, entrar, sair, setUsuario, atualizarUsuario}}>
       {children}
     </SessaoContext.Provider>
   )

@@ -103,6 +103,7 @@ export async function enviarVideo(video: Video){
   }
   const dados = await lerResposta(res)
   if(res.status == 413) throw new Error('O vídeo passa de 50 MB. Escolha um menor.')
+  if(res.status == 404 || res.status == 415 || res.status == 422) throw new Error('O servidor ainda não recebe vídeo como evidência. Tente de novo mais tarde.')
   if(!res.ok) throw new Error(dados.detail || 'Não deu para enviar o vídeo.')
   if(!dados.mediaId || !dados.url) throw new Error('O servidor não devolveu o endereço do vídeo. Tente de novo.')
   const enviado = {mediaId: dados.mediaId, url: dados.url}

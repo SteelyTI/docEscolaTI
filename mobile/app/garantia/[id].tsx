@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Crypto from 'expo-crypto'
 import { chamar, lerResposta } from '../../src/api'
-import { escolherVideo, enviarVideo, corpoDoVideo, duracaoTexto, tamanhoTexto } from '../../src/video'
+import { escolherVideo, enviarVideo, duracaoTexto, tamanhoTexto } from '../../src/video'
 import { cores, fontes } from '../../src/cores'
 
 const MOTIVOS = [
@@ -18,6 +18,35 @@ const CAMPOS: any = {
   description: 'descricao',
   serialNumber: 'serie',
   evidenceIds: 'video',
+}
+
+const DIAS_GARANTIA = 7
+const ENCERRADAS = ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA']
+
+function campoDoErro(campo: string){
+  const partes = String(campo || '').split('.')
+  return CAMPOS[partes[partes.length - 1]] || 'geral'
+}
+
+async function disputaDoPedido(pedidoId: string){
+  try{
+    const res = await chamar('/disputes?orderId=' + pedidoId)
+    if(!res.ok) return null
+    const dados = await lerResposta(res)
+    return (dados.data || []).find((d: any)=> ENCERRADAS.indexOf(d.status) < 0) || null
+  }catch(e){
+    return null
+  }
+}
+
+function situacao(pedido: any, disputa: any){
+  const custodia = pedido.escrow && pedido.escrow.custodyReleasesAt
+  const fim = custodia || (pedido.deliveredAt ? new Date(new Date(pedido.deliveredAt).getTime() + DIAS_GARANTIA * 86400000).toISOString() : null)
+  let codigo = ''
+  if(!pedido.deliveredAt) codigo = 'ORDER_NOT_DELIVERED'
+  else if(fim && new Date(fim).getTime() < Date.now()) codigo = 'WARRANTY_EXPIRED'
+  else if(pedido.status != 'IN_CUSTODY') codigo = 'CONFLICT'
+  return {order: pedido, days: DIAS_GARANTIA, endsAt: fim, code: codigo, disputeId: disputa ? disputa.id : null}
 }
 
 function dois(n: number){
@@ -45,7 +74,6 @@ export default function SolicitarGarantia(){
   const [serie, setSerie] = useState('')
   const [mostrarSerie, setMostrarSerie] = useState(false)
   const [video, setVideo] = useState<any>(null)
-  const [idVideo, setIdVideo] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [escolhendo, setEscolhendo] = useState(false)
   const [enviando, setEnviando] = useState(false)
@@ -63,9 +91,9 @@ export default function SolicitarGarantia(){
       return
     }
     try{
-      const res = await chamar('/orders/' + id + '/warranty')
+      const res = await chamar('/orders/' + id)
       const resposta = await lerResposta(res)
-      if(res.ok) setDados(resposta)
+      if(res.ok) setDados(situacao(resposta, await disputaDoPedido(id)))
       else setErro(res.status == 404 ? 'Pedido não encontrado.' : (resposta.detail || 'Não deu para abrir a garantia.'))
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -92,7 +120,6 @@ export default function SolicitarGarantia(){
       return
     }
     setVideo(r.video)
-    setIdVideo('')
     mudou('video')
   }
 
@@ -107,16 +134,8 @@ export default function SolicitarGarantia(){
   }
 
   async function subirVideo(){
-    if(idVideo) return idVideo
     const enviado = await enviarVideo(video)
-    const res = await chamar('/orders/' + id + '/evidences', {method: 'POST', body: JSON.stringify(corpoDoVideo(video, enviado))})
-    const resposta = await lerResposta(res)
-    if(!res.ok){
-      if(res.status == 413) throw new Error('O vídeo passa de 50 MB. Escolha um menor.')
-      throw new Error(resposta.detail || 'Não deu para enviar o vídeo.')
-    }
-    setIdVideo(resposta.id)
-    return resposta.id
+    return enviado.mediaId
   }
 
   async function enviar(){
@@ -142,8 +161,12 @@ export default function SolicitarGarantia(){
       }
       if(resposta.errors && resposta.errors.length > 0){
         const novos: any = {}
-        resposta.errors.forEach((e: any)=>{ novos[CAMPOS[e.field] || 'geral'] = e.message })
+        resposta.errors.forEach((e: any)=>{ novos[campoDoErro(e.field)] = e.message })
         setErros(novos)
+        if(novos.geral) setErroEnvio(novos.geral)
+      }else if(['RETURN_ALREADY_OPEN', 'DISPUTE_ALREADY_OPEN', 'WARRANTY_EXPIRED', 'ORDER_NOT_DELIVERED', 'CONFLICT'].indexOf(resposta.code) >= 0){
+        const disputa = resposta.code == 'DISPUTE_ALREADY_OPEN' ? await disputaDoPedido(String(id)) : null
+        setDados((d: any)=> ({...d, code: resposta.code, disputeId: disputa ? disputa.id : d.disputeId}))
       }else if(resposta.code == 'PII_OR_CONTACT_DETECTED'){
         setErros({descricao: resposta.detail})
       }else{
@@ -191,6 +214,8 @@ export default function SolicitarGarantia(){
   }
 
   const pedido = dados.order
+  const titulo = pedido.offerTitle || pedido.title
+  const numero = pedido.number || pedido.code
   const restam = dados.endsAt ? Math.max(0, Math.ceil((new Date(dados.endsAt).getTime() - Date.now()) / 86400000)) : 0
 
   const cartao = (
@@ -199,8 +224,8 @@ export default function SolicitarGarantia(){
         <Ionicons name="hardware-chip-outline" size={22} color={cores.verde}/>
       </View>
       <View style={{flex:1}}>
-        <Text style={styles.titulo} numberOfLines={2}>{pedido.title}</Text>
-        <Text style={styles.caption}>Pedido nº {pedido.code}{pedido.deliveredAt ? ' · entregue em ' + diaMes(pedido.deliveredAt) : ''}</Text>
+        <Text style={styles.titulo} numberOfLines={2}>{titulo}</Text>
+        <Text style={styles.caption}>Pedido nº {numero}{pedido.deliveredAt ? ' · entregue em ' + diaMes(pedido.deliveredAt) : ''}</Text>
       </View>
     </View>
   )
@@ -210,9 +235,12 @@ export default function SolicitarGarantia(){
   if(dados.disputeId){
     bloqueio = 'Este pedido já tem uma disputa aberta.'
     acao = {texto: 'Ver disputa', ir: '/disputa/' + dados.disputeId}
-  }else if(dados.returnId && dados.returnStatus == 'AGUARDANDO_VENDEDOR'){
-    bloqueio = 'Você já pediu garantia deste pedido.'
-    acao = {texto: 'Acompanhar garantia', ir: '/garantia/acompanhar/' + dados.returnId}
+  }else if(dados.code == 'DISPUTE_ALREADY_OPEN'){
+    bloqueio = 'Este pedido já tem uma disputa aberta.'
+  }else if(dados.code == 'RETURN_ALREADY_OPEN'){
+    bloqueio = 'Você já pediu garantia deste pedido. Acompanhe pelo protocolo que você recebeu.'
+  }else if(dados.code == 'CONFLICT'){
+    bloqueio = 'O valor deste pedido não está mais em custódia, então não dá para pedir garantia.'
   }else if(dados.code == 'ORDER_NOT_DELIVERED'){
     bloqueio = 'A garantia começa a contar quando a entrega é confirmada.'
   }else if(dados.code == 'WARRANTY_EXPIRED'){

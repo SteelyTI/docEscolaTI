@@ -25,6 +25,11 @@ function comCentavos(cents: number){
   return (cents / 100).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})
 }
 
+function caminhoPrevia(id: string){
+  const x = encodeURIComponent(id)
+  return '/checkout/preview?offerId=' + x + '&offer_id=' + x
+}
+
 export default function Checkout(){
   const router = useRouter()
   const params = useLocalSearchParams()
@@ -50,7 +55,7 @@ export default function Checkout(){
     setCarregando(true)
     setErro('')
     try{
-      const res = await chamar('/checkout/preview?offer_id=' + encodeURIComponent(id || ''))
+      const res = await chamar(caminhoPrevia(id || ''))
       const resposta = await lerResposta(res)
       if(res.ok) setDados(resposta)
       else if(resposta.code == 'OFFER_NOT_AVAILABLE' || res.status == 404) setErro('Esse anúncio não está mais disponível para compra.')
@@ -64,7 +69,7 @@ export default function Checkout(){
 
   async function atualizarPrevia(){
     try{
-      const res = await chamar('/checkout/preview?offer_id=' + encodeURIComponent(id || ''))
+      const res = await chamar(caminhoPrevia(id || ''))
       const resposta = await lerResposta(res)
       if(res.ok) setDados(resposta)
       else if(resposta.code == 'OFFER_NOT_AVAILABLE') setIndisponivel(true)

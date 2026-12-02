@@ -12,8 +12,16 @@ function dataCurta(data: string){
   return partes[2] + '/' + partes[1] + '/' + partes[0]
 }
 
-function km(n: number){
-  return Number(n || 0).toFixed(1).replace('.', ',') + ' km'
+function km(n: any){
+  if(n == null || !Number.isFinite(Number(n))) return ''
+  return Number(n).toFixed(1).replace('.', ',') + ' km'
+}
+
+function selo(ong: any){
+  const partes = []
+  if(ong.verified) partes.push('ONG verificada')
+  if(km(ong.distanceKm)) partes.push(km(ong.distanceKm))
+  return partes.join(' · ')
 }
 
 function definitivo(res: any, dados: any){
@@ -105,7 +113,7 @@ export default function DoarParaOng(){
       if(res.ok){
         setFeito(dados)
       }else if(res.status != 401){
-        if(dados.code == 'REQUEST_FULFILLED') setPedido({...pedido, status: 'ATENDIDO'})
+        if(dados.code == 'REQUEST_FULFILLED') setPedido({...pedido, status: 'CONCLUIDO'})
         setErroEnvio(dados.detail || 'Não deu pra oferecer a doação.')
         if(definitivo(res, dados)) chave.current = ''
       }
@@ -144,7 +152,8 @@ export default function DoarParaOng(){
         </View>
         <Text style={[styles.titulo, {marginTop:16, textAlign:'center'}]} accessibilityRole="header">Doação oferecida!</Text>
         <Text style={[styles.textoerro, {lineHeight:20}]}>Leve o item até {pedido.ong.name}. Na entrega, a ONG lê o seu QR Code e confirma.</Text>
-        <Text style={[styles.textoerro, {color:cores.verdeEsg, marginTop:8}]}>Você ganha {feito.coinsEarned} moedas quando a entrega for confirmada.</Text>
+        <Text style={[styles.textoerro, {color:cores.verdeEsg, marginTop:8}]}>Você ganha {feito.coinsOnDelivery != null ? feito.coinsOnDelivery : feito.coinsEarned} moedas quando a entrega for confirmada.</Text>
+        {feito.protocolCode ? <Text style={[styles.textoerro, {marginTop:8}]}>Protocolo {feito.protocolCode}</Text> : null}
         <TouchableOpacity style={[styles.botao, {alignSelf:'stretch', marginTop:24}]} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar ao mural">
           <Text style={styles.textobotao}>Voltar ao mural</Text>
         </TouchableOpacity>
@@ -176,7 +185,7 @@ export default function DoarParaOng(){
               <Text style={styles.nome}>{pedido.ong.name}</Text>
               <View style={{flexDirection:'row', alignItems:'center', marginTop:2}}>
                 {pedido.ong.verified ? <Ionicons name="shield-checkmark-outline" size={12} color={cores.verde}/> : null}
-                <Text style={styles.verde}>{pedido.ong.verified ? 'ONG verificada · ' : ''}{km(pedido.ong.distanceKm)}</Text>
+                <Text style={styles.verde}>{selo(pedido.ong)}</Text>
               </View>
             </View>
           </View>

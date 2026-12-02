@@ -69,10 +69,22 @@ export function montarEncontro(meetup: any, pedido: any, usuario: any){
     ...meetup,
     orderCode: p.number || meetup.orderCode || '',
     offerId: p.offerId || meetup.offerId || null,
+    buyerId: p.buyerId || meetup.buyerId || null,
     role: papel,
     counterpartName: meetup.counterpartName || '',
     chatId: meetup.chatId || null,
   }
+}
+
+export function acharConversa(lista: any[], encontro: any){
+  if(!encontro || !encontro.offerId) return null
+  return (lista || []).find((c: any)=> c.offer && c.offer.id == encontro.offerId && (!encontro.buyerId || c.buyerId == encontro.buyerId)) || null
+}
+
+export function juntarConversa(encontro: any, conversa: any){
+  if(!conversa) return encontro
+  const nome = conversa.other && conversa.other.displayName ? conversa.other.displayName : ''
+  return {...encontro, counterpartName: encontro.counterpartName || nome, chatId: encontro.chatId || conversa.id}
 }
 
 export function horaCurta(data: any){

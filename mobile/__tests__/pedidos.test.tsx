@@ -4,7 +4,7 @@ import PedidoConfirmado from '../app/checkout/confirmado/[id]'
 import Pedidos from '../app/pedidos/index'
 import DetalhePedido from '../app/pedidos/[id]'
 import Detalhes from '../app/detalhes/[id]'
-import { resetarMock, respostaMock, pegarVitrine, mudarConta } from '../src/mock'
+import { resetarMock, respostaMock, pegarVitrine, mudarConta, ligarPerfilCompleto } from '../src/mock'
 import { listarPedidos, pegarPedido } from '../src/mockPedidos'
 import { mudarStatusEncontro } from '../src/mockEncontro'
 
@@ -94,7 +94,7 @@ function copiarO2(){
 
 describe('mock de /checkout e /orders (contrato da EDTS-411)', ()=>{
   it('previa do checkout tem os campos do CheckoutPreview', async ()=>{
-    const r = await pegar('/checkout/preview?offer_id=v1')
+    const r = await pegar('/checkout/preview?offerId=v1')
     expect(r.status).toBe(200)
     expect(Object.keys(r.dados).sort()).toEqual(CAMPOS_PREVIA)
     expect(r.dados.amountCents).toBe(165000)
@@ -102,19 +102,21 @@ describe('mock de /checkout e /orders (contrato da EDTS-411)', ()=>{
     expect(r.dados.maxCoinsDiscount).toBe(340)
     expect(r.dados.paymentMethods).toEqual(['PIX_SANDBOX', 'CARTAO_SANDBOX'])
     mudarConta({coins: 2000})
-    expect((await pegar('/checkout/preview?offer_id=v1')).dados.maxCoinsDiscount).toBe(500)
-    const proprio = await pegar('/checkout/preview?offer_id=a1')
+    expect((await pegar('/checkout/preview?offerId=v1')).dados.maxCoinsDiscount).toBe(500)
+    const proprio = await pegar('/checkout/preview?offerId=a1')
     expect(proprio.status).toBe(422)
     expect(proprio.dados.code).toBe('OWN_OFFER')
-    expect((await pegar('/checkout/preview?offer_id=v13')).dados.code).toBe('OFFER_NOT_AVAILABLE')
-    expect((await pegar('/checkout/preview?offer_id=zz')).status).toBe(404)
+    expect((await pegar('/checkout/preview?offerId=v13')).dados.code).toBe('OFFER_NOT_AVAILABLE')
+    expect((await pegar('/checkout/preview?offerId=zz')).status).toBe(404)
   })
 
-  it('previa do checkout exige offer_id, como o backend', async ()=>{
-    const r = await pegar('/checkout/preview?offerId=v1')
+  it('previa do checkout aceita offerId (PR 76) ou offer_id (main)', async ()=>{
+    expect((await pegar('/checkout/preview?offer_id=v1')).status).toBe(200)
+    expect((await pegar('/checkout/preview?offerId=v1&offer_id=v1')).status).toBe(200)
+    expect((await pegar('/checkout/preview?offerId=v1&proposalId=p9')).dados.code).toBe('PROPOSAL_NOT_ACCEPTED')
+    const r = await pegar('/checkout/preview')
     expect(r.status).toBe(422)
     expect(r.dados.code).toBe('VALIDATION_ERROR')
-    expect((await pegar('/checkout/preview')).status).toBe(422)
   })
 
   it('cria o pedido com os campos do OrderOut e entra na lista', async ()=>{
@@ -256,7 +258,7 @@ describe('checkout (028)', ()=>{
     expect(screen.getByRole('radio', {name: 'PIX com Custódia Steely. Aprovação imediata · Sem taxa de serviço'})).toBeChecked()
     await fireEvent.press(screen.getByRole('button', {name: 'Finalizar pagamento de R$ 260'}))
     await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/checkout/confirmado/n1'), longo)
-    expect(String(espiao.mock.calls[0][0])).toContain('/checkout/preview?offer_id=v3')
+    expect(String(espiao.mock.calls[0][0])).toContain('/checkout/preview?offerId=v3&offer_id=v3')
     expect(corposDe(espiao)).toEqual([{offerId: 'v3', paymentMethod: 'PIX_SANDBOX', expectedAmountCents: 26000, coinsDiscount: 0}])
     expect(pegarPedido('n1').paymentMethod).toBe('PIX_SANDBOX')
     espiao.mockRestore()
@@ -273,6 +275,7 @@ describe('checkout (028)', ()=>{
     await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/checkout/confirmado/n1'), longo)
     expect(pegarPedido('n1').coinsUsed).toBe(340)
     expect(pegarPedido('n1').amountCents).toBe(25660)
+    ligarPerfilCompleto()
     const perfil = await respostaMock('/me/profile', 'GET', null, {Authorization: 'Bearer access-mock-1'})
     expect((await perfil.json()).coins).toBe(0)
     await screen.unmount()

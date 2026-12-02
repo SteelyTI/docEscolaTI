@@ -191,7 +191,7 @@ export default function Conversa(){
       </TouchableOpacity>
       {conversa && eu ? (
         <View style={{flex:1}}>
-          <Text style={styles.nome} numberOfLines={1}>{conversa.buyerId == eu ? 'Vendedor' : 'Comprador'}</Text>
+          <Text style={styles.nome} numberOfLines={1}>{conversa.other && conversa.other.displayName ? conversa.other.displayName : conversa.buyerId == eu ? 'Vendedor' : 'Comprador'}</Text>
           <Text style={styles.caption}>{conversa.contactsReleased ? 'Contatos liberados pela reserva' : 'Contatos bloqueados até a reserva'}</Text>
         </View>
       ) : (

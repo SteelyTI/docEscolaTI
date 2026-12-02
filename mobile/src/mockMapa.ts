@@ -1,7 +1,5 @@
 import { responder, erro, lerQuery, pegarVitrine } from './mock'
 
-const TIPOS = ['ECOPONTO', 'PARCEIRO', 'ONG']
-
 const BAIRROS: any = {
   'Centro': {lat: -23.4253, lng: -51.9386},
   'Zona 1': {lat: -23.4218, lng: -51.9312},
@@ -17,28 +15,24 @@ const BAIRROS: any = {
 }
 
 let ecopontos: any[] = []
-let descartes: any[] = []
-let chaves: any = {}
+
+function ecoponto(id: string, name: string, responsibleEntity: string, ecopontoType: string, mailIn: boolean, acceptedMaterials: string[], preparation: string[], address: string, city: string, latitude: number, longitude: number, openingHours: string){
+  return {id: id, name: name, responsibleEntity: responsibleEntity, acceptedMaterials: acceptedMaterials, address: address, city: city, state: 'PR', latitude: latitude, longitude: longitude, openingHours: openingHours, contactInfo: null, ecopontoType: ecopontoType, mailIn: mailIn, preparation: preparation}
+}
 
 function ecopontosIniciais(){
   return [
-    {id: 'e1', name: 'Ecoponto Zona 7', type: 'ECOPONTO', address: 'Rua das Acácias, Zona 7', lat: -23.4079, lng: -51.9338, openingHours: 'Seg a sáb, 8h às 18h', opensAt: 8, closesAt: 18, mailIn: false, acceptedItems: ['Placas', 'Cabos', 'Baterias', 'Periféricos'], preparation: ['Apague seus dados de HDs e SSDs', 'Retire pilhas e baterias', 'Leve os cabos enrolados e separados']},
-    {id: 'e2', name: 'Coleta do fabricante', type: 'PARCEIRO', address: 'Loja parceira, Zona 1', lat: -23.4196, lng: -51.9281, openingHours: 'Seg a sex, 9h às 18h', opensAt: 9, closesAt: 18, mailIn: true, acceptedItems: ['Placas', 'Periféricos', 'Processadores'], preparation: ['Embale a peça em saco antiestático', 'Imprima a etiqueta de envio gratuito']},
-    {id: 'e3', name: 'Ecoponto Jardim Alvorada', type: 'ECOPONTO', address: 'Av. dos Ipês, Jardim Alvorada', lat: -23.3951, lng: -51.9468, openingHours: 'Seg a sáb, 7h às 17h', opensAt: 7, closesAt: 17, mailIn: false, acceptedItems: ['Placas', 'Fontes', 'Gabinetes', 'Cabos'], preparation: ['Retire pilhas e baterias', 'Gabinetes sem vidro solto']},
-    {id: 'e4', name: 'ONG Reuso Digital', type: 'ONG', address: 'Rua dos Girassóis, Zona 5', lat: -23.4152, lng: -51.9488, openingHours: 'Ter a sáb, 9h às 17h', opensAt: 9, closesAt: 17, mailIn: false, acceptedItems: ['Placas', 'Memórias', 'Processadores', 'HDs e SSDs'], preparation: ['Peças que ainda ligam viram computador para escola', 'Apague seus dados antes de doar']},
-    {id: 'e5', name: 'Cooperativa Recicla Norte', type: 'PARCEIRO', address: 'Rua do Trabalho, Vila Operária', lat: -23.4226, lng: -51.9160, openingHours: 'Seg a sex, 8h às 17h', opensAt: 8, closesAt: 17, mailIn: false, acceptedItems: ['Gabinetes', 'Fontes', 'Cabos', 'Baterias'], preparation: ['Separe metal de plástico se der']},
-    {id: 'e6', name: 'Ecoponto Sarandi', type: 'ECOPONTO', address: 'Av. das Indústrias, Sarandi', lat: -23.4447, lng: -51.8731, openingHours: 'Seg a sáb, 8h às 17h', opensAt: 8, closesAt: 17, mailIn: false, acceptedItems: ['Placas', 'Cabos', 'Baterias', 'Fontes', 'Gabinetes'], preparation: ['Retire pilhas e baterias']},
+    ecoponto('e1', 'Ecoponto Zona 7', 'Prefeitura de Maringa — SEMA', 'ECOPONTO', false, ['Placas', 'Cabos', 'Baterias', 'Perifericos'], ['Apague seus dados de HDs e SSDs', 'Retire pilhas e baterias', 'Leve os cabos enrolados e separados'], 'Rua das Acacias, Zona 7', 'Maringa', -23.4079, -51.9338, 'Seg a sab, 8h as 18h'),
+    ecoponto('e2', 'Coleta do fabricante', 'Programa Logistica Reversa Parceira', 'PARCEIRO', true, ['Placas', 'Perifericos', 'Processadores'], ['Embale a peca em saco antiestatico', 'Imprima a etiqueta de envio gratuito'], 'Loja parceira, Zona 1', 'Maringa', -23.4196, -51.9281, 'Seg a sex, 9h as 18h'),
+    ecoponto('e3', 'Ecoponto Jardim Alvorada', 'Prefeitura de Maringa — SEMA', 'ECOPONTO', false, ['Placas', 'Fontes', 'Gabinetes', 'Cabos'], ['Retire pilhas e baterias', 'Gabinetes sem vidro solto'], 'Av. dos Ipes, Jardim Alvorada', 'Maringa', -23.3951, -51.9468, 'Seg a sab, 7h as 17h'),
+    ecoponto('e4', 'ONG Reuso Digital', 'Associacao Reuso Digital Maringa', 'ONG', false, ['Placas', 'Memorias', 'Processadores', 'HDs e SSDs'], ['Pecas que ainda ligam viram computador para escola', 'Apague seus dados antes de doar'], 'Rua dos Girassois, Zona 5', 'Maringa', -23.4152, -51.9488, 'Ter a sab, 9h as 17h'),
+    ecoponto('e5', 'Cooperativa Recicla Norte', 'Cooperativa Recicla Norte', 'PARCEIRO', false, ['Gabinetes', 'Fontes', 'Cabos', 'Baterias'], ['Separe metal de plastico se der'], 'Rua do Trabalho, Vila Operaria', 'Maringa', -23.4226, -51.9160, 'Seg a sex, 8h as 17h'),
+    ecoponto('e6', 'Ecoponto Sarandi', 'Secretaria de Meio Ambiente de Sarandi', 'ECOPONTO', false, ['Placas', 'Cabos', 'Baterias', 'Fontes', 'Gabinetes'], ['Retire pilhas e baterias'], 'Av. das Industrias, Sarandi', 'Sarandi', -23.4447, -51.8731, 'Seg a sab, 8h as 17h'),
   ]
 }
 
 export function resetarMapa(){
   ecopontos = ecopontosIniciais()
-  descartes = []
-  chaves = {}
-}
-
-export function pegarDescartes(){
-  return descartes
 }
 
 export function distancia(lat1: number, lng1: number, lat2: number, lng2: number){
@@ -48,14 +42,6 @@ export function distancia(lat1: number, lng1: number, lat2: number, lng2: number
   const dLng = (lng2 - lng1) * rad
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2
   return Math.round(r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10
-}
-
-function abertoAgora(p: any){
-  const agora = new Date()
-  if(p.opensAt == 0 && p.closesAt == 24) return true
-  if(agora.getDay() == 0) return false
-  const h = agora.getHours()
-  return h >= p.opensAt && h < p.closesAt
 }
 
 function casas(texto: string){
@@ -82,11 +68,6 @@ function paginar(lista: any[], q: any, extra: any = {}){
   return responder(200, {data: pagina, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais, ...extra}})
 }
 
-function publico(p: any, lat: number, lng: number){
-  const {opensAt, closesAt, preparation, ...resto} = p
-  return {...resto, closesAt: closesAt == 24 ? null : closesAt + 'h', distanceKm: distancia(lat, lng, p.lat, p.lng), isOpenNow: abertoAgora(p)}
-}
-
 function tremer(id: string){
   let soma = 0
   for(const c of id) soma = (soma * 31 + c.charCodeAt(0)) % 1000
@@ -96,18 +77,10 @@ function tremer(id: string){
 export async function rotasMapa(caminho: string, metodo: string, body: any, cabecalho: any = {}): Promise<any>{
   const limpo = caminho.split('?')[0]
 
-  if(metodo == 'GET' && limpo == '/ecopoints'){
+  if(metodo == 'GET' && limpo == '/ong/ecopontos'){
     const q = lerQuery(caminho)
-    const invalido = validar(q)
-    if(invalido) return invalido
-    if(q.type && !TIPOS.includes(q.type)) return erro(422, 'VALIDATION_ERROR', 'Tipo inválido', 'Use ECOPONTO, PARCEIRO ou ONG.')
-    const lat = Number(q.lat)
-    const lng = Number(q.lng)
-    let lista = ecopontos.map(e => publico(e, lat, lng)).filter(e => e.distanceKm <= Number(q.radiusKm))
-    if(q.type) lista = lista.filter(e => e.type == q.type)
-    if(q.accepts) lista = lista.filter(e => e.acceptedItems.includes(q.accepts))
-    lista.sort((a, b)=> (a.mailIn ? 1 : 0) - (b.mailIn ? 1 : 0) || a.distanceKm - b.distanceKm)
-    return paginar(lista, q)
+    const lista = ecopontos.filter(e => (!q.cidade || e.city.toLowerCase() == String(q.cidade).toLowerCase()) && (!q.estado || e.state.toUpperCase() == String(q.estado).toUpperCase()))
+    return responder(200, lista.slice().sort((a, b)=> a.city.localeCompare(b.city) || a.name.localeCompare(b.name)))
   }
 
   if(metodo == 'GET' && limpo == '/offers/map'){
@@ -128,38 +101,6 @@ export async function rotasMapa(caminho: string, metodo: string, body: any, cabe
     lista.forEach((v: any) => { contagem[v.neighborhood] = (contagem[v.neighborhood] || 0) + 1 })
     const porBairro = Object.keys(contagem).map(n => ({neighborhood: n, count: contagem[n], lat: BAIRROS[n].lat, lng: BAIRROS[n].lng})).sort((a, b)=> b.count - a.count)
     return paginar(lista, {...q, limit: q.limit || 50}, {total: lista.length, byNeighborhood: porBairro})
-  }
-
-  const descarte = limpo.match(/^\/ecopoints\/(\w+)\/disposals$/)
-  if(metodo == 'POST' && descarte){
-    const e = ecopontos.find(x => x.id == descarte[1])
-    if(!e) return erro(404, 'NOT_FOUND', 'Ecoponto não encontrado')
-    const chave = cabecalho['Idempotency-Key']
-    if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Falta o Idempotency-Key', 'Mande o cabeçalho Idempotency-Key.')
-    if(chaves[chave]){
-      if(chaves[chave].corpo != JSON.stringify(body || {})) return erro(422, 'IDEMPOTENCY_KEY_REUSED', 'Chave já usada', 'Essa chave já foi usada com outro pedido.')
-      return new Response(JSON.stringify(chaves[chave].resposta), {status: 201, headers: {'Content-Type': 'application/json', 'Idempotent-Replayed': 'true'}})
-    }
-    const itens = body && Array.isArray(body.items) ? body.items : []
-    const kg = body ? Number(body.estimatedKg) : NaN
-    if(itens.length == 0) return erro(422, 'VALIDATION_ERROR', 'Escolha o que vai descartar', 'Marque pelo menos um item.')
-    const fora = itens.filter((i: string) => !e.acceptedItems.includes(i))
-    if(fora.length > 0) return erro(422, 'VALIDATION_ERROR', 'Item não aceito', 'Esse ponto não recebe: ' + fora.join(', ') + '.')
-    if(isNaN(kg) || kg <= 0 || kg > 50) return erro(422, 'VALIDATION_ERROR', 'Peso inválido', 'O peso estimado vai de 0,1 a 50 kg.')
-    const novo = {id: 'd' + (descartes.length + 1), ecopointId: e.id, items: itens, estimatedKg: kg, coinsEarned: Math.max(5, Math.round(kg * 10)), status: 'CONFIRMADO', createdAt: new Date().toISOString()}
-    descartes.push(novo)
-    chaves[chave] = {corpo: JSON.stringify(body || {}), resposta: novo}
-    return responder(201, novo)
-  }
-
-  const um = limpo.match(/^\/ecopoints\/(\w+)$/)
-  if(metodo == 'GET' && um){
-    const e = ecopontos.find(x => x.id == um[1])
-    if(!e) return erro(404, 'NOT_FOUND', 'Ecoponto não encontrado', 'Esse ponto saiu da base ou foi desativado.')
-    const q = lerQuery(caminho)
-    const lat = q.lat ? Number(q.lat) : e.lat
-    const lng = q.lng ? Number(q.lng) : e.lng
-    return responder(200, {...publico(e, lat, lng), preparation: e.preparation})
   }
 
   return null

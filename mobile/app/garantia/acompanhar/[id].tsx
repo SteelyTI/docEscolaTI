@@ -4,7 +4,6 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { chamar, lerResposta } from '../../../src/api'
 import { reais } from '../../../src/RascunhoContext'
-import { duracaoTexto } from '../../../src/video'
 import { cores, fontes } from '../../../src/cores'
 
 const SITUACOES: any = {
@@ -12,8 +11,13 @@ const SITUACOES: any = {
   ACEITA: 'Aceita pelo vendedor',
   RECUSADA: 'Recusada pelo vendedor',
   DEFERIDA_REVELIA: 'Deferida por revelia',
-  EM_DISPUTA: 'Em disputa',
-  ESTORNADA: 'Estornada',
+  EM_DISPUTA: 'Em análise',
+}
+
+const MOTIVOS: any = {
+  NAO_LIGA: 'Não liga ou trava',
+  SERIAL_DIVERGENTE: 'Número de série diferente do anúncio',
+  DEFEITO_NAO_INFORMADO: 'Defeito não informado no anúncio',
 }
 
 function dois(n: number){
@@ -36,12 +40,44 @@ function subtitulo(p: any){
   return p.hint
 }
 
+function passo(chave: string, titulo: string, status: string, at: any, prazo: any, dica: string){
+  return {key: chave, title: titulo, status: status, at: at, deadline: prazo, hint: dica}
+}
+
+function passos(g: any){
+  const final = g.status == 'ACEITA' || g.status == 'DEFERIDA_REVELIA'
+  let resposta = passo('RESPOSTA', 'Resposta do vendedor', 'ATUAL', null, g.sellerDeadline, '')
+  if(g.status == 'ACEITA') resposta = passo('RESPOSTA', 'Resposta do vendedor', 'FEITO', g.resolvedAt, null, 'Devolução aceita')
+  if(g.status == 'RECUSADA') resposta = passo('RESPOSTA', 'Resposta do vendedor', 'FEITO', g.resolvedAt, null, 'Devolução recusada')
+  if(g.status == 'DEFERIDA_REVELIA') resposta = passo('RESPOSTA', 'Resposta do vendedor', 'FEITO', g.resolvedAt, null, 'Sem resposta · revelia')
+  if(g.status == 'EM_DISPUTA') resposta = passo('RESPOSTA', 'Resposta do vendedor', 'FEITO', null, null, 'Em análise na mesa de arbitragem')
+  return [
+    passo('ENVIADA', 'Solicitação enviada', 'FEITO', g.createdAt, null, ''),
+    resposta,
+    passo('ESTORNO', 'Devolução e estorno', final ? 'ATUAL' : 'PENDENTE', null, null, final ? 'Devolva o item no ponto seguro' : g.status == 'RECUSADA' ? 'Abra uma disputa para o moderador decidir' : 'Após aceite ou revelia'),
+  ]
+}
+
+function rotulo(e: any){
+  if(e.kind == 'VIDEO') return 'Vídeo'
+  if(e.kind == 'PHOTO') return 'Foto'
+  if(e.tag == 'SERIAL') return 'Nº de série'
+  return 'Relato'
+}
+
+function chips(g: any){
+  const lista = (g.evidences || []).map((e: any, i: number)=> ({id: 'e' + i + '-' + e.id, texto: rotulo(e)}))
+  ;(g.evidenceIds || []).forEach((id: string, i: number)=> lista.push({id: 'v' + i + '-' + id, texto: 'Vídeo'}))
+  return lista
+}
+
 export default function AcompanharGarantia(){
   const router = useRouter()
   const params = useLocalSearchParams()
   const id = Array.isArray(params.id) ? params.id[0] : params.id
 
   const [garantia, setGarantia] = useState<any>(null)
+  const [pedido, setPedido] = useState<any>(null)
   const [carregando, setCarregando] = useState(true)
   const [atualizando, setAtualizando] = useState(false)
   const [erro, setErro] = useState('')
@@ -56,6 +92,10 @@ export default function AcompanharGarantia(){
       const res = await chamar('/returns/' + id)
       const dados = await lerResposta(res)
       if(res.ok){
+        try{
+          const resPedido = await chamar('/orders/' + dados.orderId)
+          if(resPedido.ok) setPedido(await lerResposta(resPedido))
+        }catch(e){}
         setGarantia(dados)
         setErro('')
       }else setErro(res.status == 404 ? 'Esse protocolo não existe ou não é seu.' : (dados.detail || 'Não deu para abrir o protocolo.'))
@@ -111,7 +151,9 @@ export default function AcompanharGarantia(){
   if(g.status == 'DEFERIDA_REVELIA') aviso = {titulo: 'Devolução deferida a você', texto: 'O vendedor não respondeu em 3 dias. Devolva o item no ponto seguro para receber o estorno.', icone: 'checkmark-circle-outline'}
   if(g.status == 'ACEITA') aviso = {titulo: 'O vendedor aceitou a devolução', texto: 'Devolva o item no ponto seguro para receber o estorno.', icone: 'checkmark-circle-outline'}
   if(g.status == 'RECUSADA') aviso = {titulo: 'O vendedor recusou a devolução', texto: 'Abra uma disputa: um moderador analisa as evidências.', icone: 'alert-circle-outline'}
-  if(g.status == 'EM_DISPUTA') aviso = {titulo: 'A garantia virou disputa', texto: 'Um moderador está analisando o caso.', icone: 'information-circle-outline'}
+  if(g.status == 'EM_DISPUTA') aviso = {titulo: 'A garantia está em análise', texto: 'Um moderador está analisando o caso.', icone: 'information-circle-outline'}
+  const linha = passos(g)
+  const retido = pedido ? (pedido.escrow && pedido.escrow.amountCents) || pedido.amountCents : null
 
   return (
     <View style={styles.container}>
@@ -125,8 +167,8 @@ export default function AcompanharGarantia(){
               <Text style={styles.textoselo}>{SITUACOES[g.status] || g.status}</Text>
             </View>
           </View>
-          <Text style={styles.titulogrande} numberOfLines={2}>{g.order.title}</Text>
-          <Text style={styles.caption}>Pedido nº {g.order.code} · aberta em {diaMes(g.createdAt)}, {diaHora(g.createdAt).split(' · ')[1]}</Text>
+          <Text style={styles.titulogrande} numberOfLines={2}>{pedido ? pedido.offerTitle : MOTIVOS[g.reason] || 'Garantia'}</Text>
+          <Text style={styles.caption}>{pedido ? 'Pedido nº ' + pedido.number + ' · ' : ''}aberta em {diaMes(g.createdAt)}, {diaHora(g.createdAt).split(' · ')[1]}</Text>
         </View>
 
         <View style={styles.prazo} accessibilityLiveRegion="polite">
@@ -138,8 +180,8 @@ export default function AcompanharGarantia(){
         </View>
 
         <View style={styles.card}>
-          {g.timeline.map((p: any, i: number)=>{
-            const ultimo = i == g.timeline.length - 1
+          {linha.map((p: any, i: number)=>{
+            const ultimo = i == linha.length - 1
             return (
               <View key={p.key} style={styles.passo} accessible accessibilityLabel={p.title + ', ' + (p.status == 'FEITO' ? 'concluído' : p.status == 'ATUAL' ? 'em andamento' : 'pendente')}>
                 <View style={{alignItems:'center'}}>
@@ -161,36 +203,33 @@ export default function AcompanharGarantia(){
           })}
         </View>
 
-        <View style={styles.retido}>
-          <Ionicons name="lock-closed-outline" size={20} color={cores.verde}/>
-          <Text style={[styles.caption, {flex:1}]}><Text style={{color:cores.verde}}>R$ {reais(g.heldAmountCents)}</Text> {aguardando || g.status == 'RECUSADA' || g.status == 'EM_DISPUTA' ? 'seguem retidos. O repasse ao vendedor está bloqueado.' : 'seguem retidos até o estorno.'}</Text>
-        </View>
+        {retido ? (
+          <View style={styles.retido}>
+            <Ionicons name="lock-closed-outline" size={20} color={cores.verde}/>
+            <Text style={[styles.caption, {flex:1}]}><Text style={{color:cores.verde}}>R$ {reais(retido)}</Text> {aguardando || g.status == 'EM_DISPUTA' ? 'seguem retidos. O repasse ao vendedor está bloqueado.' : 'seguem retidos até o estorno.'}</Text>
+          </View>
+        ) : null}
 
         <View style={{gap:8}}>
           <Text style={styles.caption}>Evidências enviadas</Text>
           <View style={styles.chips}>
-            {g.evidences.map((e: any)=> (
-              <View key={e.id} style={styles.chip}>
-                <Text style={styles.textochip}>{e.kind == 'VIDEO' && e.durationMs ? e.label + ' · ' + duracaoTexto(e.durationMs) : e.label}</Text>
+            {chips(g).map((c: any)=> (
+              <View key={c.id} style={styles.chip}>
+                <Text style={styles.textochip}>{c.texto}</Text>
               </View>
             ))}
           </View>
         </View>
 
         {g.status == 'RECUSADA' ? (
-          <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push('/disputa/abrir/' + g.order.id)} accessibilityRole="button">
+          <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push('/disputa/abrir/' + g.orderId)} accessibilityRole="button">
             <Text style={styles.textobranco}>Abrir disputa</Text>
-          </TouchableOpacity>
-        ) : null}
-        {g.disputeId ? (
-          <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push('/disputa/' + g.disputeId)} accessibilityRole="button">
-            <Text style={styles.textobranco}>Ver disputa</Text>
           </TouchableOpacity>
         ) : null}
       </ScrollView>
 
       <View style={styles.rodape}>
-        <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push('/pedidos/' + g.order.id)} accessibilityRole="button">
+        <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.push('/pedidos/' + g.orderId)} accessibilityRole="button">
           <Text style={styles.textobranco}>Ver pedido</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.botao, {flex:1, flexDirection:'row', gap:8}]} onPress={()=> router.push('/chat')} accessibilityRole="button" accessibilityLabel="Falar com o vendedor">

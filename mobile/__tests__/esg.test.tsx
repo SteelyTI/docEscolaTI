@@ -53,17 +53,17 @@ async function doar(pedido: string, offerId: string, chave: string, message = ''
 describe('dashboard ESG (050)', ()=>{
   it('mostra o impacto de 12 meses igual ao prototipo', async ()=>{
     await render(<DashboardEsg/>)
-    expect(await screen.findByText('7,4 kg')).toBeTruthy()
-    expect(screen.getByText('+1,2 kg em nov')).toBeTruthy()
-    expect(screen.getByText('Mais que 72% da comunidade Steely na sua região.')).toBeTruthy()
+    expect(await screen.findAllByText('7,4 kg')).toBeTruthy()
+    expect(screen.getByText('+0,3 kg em nov')).toBeTruthy()
+    expect(screen.queryByText(/da comunidade Steely na sua região/)).toBeNull()
     expect(screen.getByText('38 kg')).toBeTruthy()
     expect(screen.getByText('212 g')).toBeTruthy()
-    expect(screen.getByText('9')).toBeTruthy()
+    expect(screen.getByText('11')).toBeTruthy()
     expect(screen.getByText('fev – nov 2026')).toBeTruthy()
     expect(screen.getByText('11 transações')).toBeTruthy()
-    expect(screen.getByText('Doação a ONGs (2)')).toBeTruthy()
-    expect(screen.getByText('5,1 kg')).toBeTruthy()
-    expect(screen.getByText('0,7 kg*')).toBeTruthy()
+    expect(screen.getByText('Doação a ONGs (0)')).toBeTruthy()
+    expect(screen.getByText('Descarte em ecoponto (0)')).toBeTruthy()
+    expect(screen.getByText('0,0 kg*')).toBeTruthy()
     expect(screen.getByRole('button', {name: '12 meses'}).props.accessibilityState.selected).toBe(true)
   })
 
@@ -78,9 +78,9 @@ describe('dashboard ESG (050)', ()=>{
 
   it('troca de periodo busca de novo e atualiza valores e grafico', async ()=>{
     await render(<DashboardEsg/>)
-    await screen.findByText('7,4 kg')
+    await screen.findAllByText('7,4 kg')
     await fireEvent.press(screen.getByRole('button', {name: '3 meses'}))
-    expect(await screen.findByText('3,2 kg')).toBeTruthy()
+    expect(await screen.findAllByText('3,2 kg')).toBeTruthy()
     expect(screen.getByText('5 transações')).toBeTruthy()
     expect(screen.getByText('set – nov 2026')).toBeTruthy()
     const grafico = screen.getByLabelText(/^Evolução mensal em quilos/)
@@ -89,13 +89,13 @@ describe('dashboard ESG (050)', ()=>{
 
     await fireEvent.press(screen.getByRole('button', {name: 'Este mês'}))
     expect(await screen.findByText('2 transações')).toBeTruthy()
-    expect(screen.getByText('Mais que 58% da comunidade Steely na sua região.')).toBeTruthy()
+    expect(screen.queryByText(/da comunidade Steely na sua região/)).toBeNull()
   })
 
   it('compartilha o certificado em texto e nao duplica com toque duplo', async ()=>{
     const compartilhar = jest.spyOn(Share, 'share').mockImplementation(()=> new Promise(r => setTimeout(()=> r({action: 'sharedAction'} as any), 50)))
     await render(<DashboardEsg/>)
-    await screen.findByText('7,4 kg')
+    await screen.findAllByText('7,4 kg')
     const botao = screen.getByRole('button', {name: 'Compartilhar certificado'})
     await fireEvent.press(botao)
     await fireEvent.press(botao)
@@ -104,36 +104,36 @@ describe('dashboard ESG (050)', ()=>{
     const mensagem = (compartilhar.mock.calls[0][0] as any).message
     expect(mensagem).toContain('7,4 kg de resíduo eletrônico')
     expect(mensagem).toContain('38 kg de CO₂')
-    expect(mensagem).toContain('9 itens')
-    expect(mensagem).toContain('Metodologia v1.2')
+    expect(mensagem).toContain('11 itens')
+    expect(mensagem).toContain('Metodologia v1.0-2026.')
   })
 
   it('erro ao compartilhar avisa o usuario', async ()=>{
     jest.spyOn(Share, 'share').mockImplementation(async ()=>{ throw new Error('x') })
     await render(<DashboardEsg/>)
-    await screen.findByText('7,4 kg')
+    await screen.findAllByText('7,4 kg')
     await fireEvent.press(screen.getByRole('button', {name: 'Compartilhar certificado'}))
     await waitFor(()=> expect(global.alert).toHaveBeenCalledWith('Não deu pra compartilhar agora. Tente de novo.'))
   })
 
-  it('ver calculo abre a metodologia v1.2', async ()=>{
+  it('ver calculo abre a metodologia do banco', async ()=>{
     await render(<DashboardEsg/>)
-    await screen.findByText('7,4 kg')
+    await screen.findAllByText('7,4 kg')
     await fireEvent.press(screen.getByRole('button', {name: 'Como calculamos'}))
-    expect(await screen.findByText('FATORES POR PEÇA · V1.2')).toBeTruthy()
+    expect(await screen.findByText('FATORES POR PEÇA · V1.0-2026')).toBeTruthy()
     expect(screen.getByText('Placa de vídeo')).toBeTruthy()
     expect(screen.getByText('1,25 kg · 42,5 kg CO₂')).toBeTruthy()
   })
 
   it('sem internet mostra o ultimo valor salvo', async ()=>{
     const tela = await render(<DashboardEsg/>)
-    await screen.findByText('7,4 kg')
+    await screen.findAllByText('7,4 kg')
     await waitFor(async ()=> expect(await require('../src/banco').lerInfo('esg_me_YEAR')).toBeTruthy())
     await tela.unmount()
     globalThis.fetch = jest.fn(async ()=>{ throw new Error('offline') }) as any
     await render(<DashboardEsg/>)
     expect(await screen.findByText('Sem internet. Mostrando o último valor salvo.')).toBeTruthy()
-    expect(screen.getByText('7,4 kg')).toBeTruthy()
+    expect(screen.getAllByText('7,4 kg')[0]).toBeTruthy()
   })
 
   it('sem internet e sem cache mostra erro e tentar de novo', async ()=>{
@@ -142,7 +142,7 @@ describe('dashboard ESG (050)', ()=>{
     expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
     globalThis.fetch = fetchOriginal
     await fireEvent.press(screen.getByRole('button', {name: 'Tentar de novo'}))
-    expect(await screen.findByText('7,4 kg')).toBeTruthy()
+    expect(await screen.findAllByText('7,4 kg')).toBeTruthy()
   })
 
   it('sem transacao mostra estado vazio sem certificado', async ()=>{
@@ -156,7 +156,7 @@ describe('dashboard ESG (050)', ()=>{
 
   it('atalho leva ao mural de ONGs', async ()=>{
     await render(<DashboardEsg/>)
-    await screen.findByText('7,4 kg')
+    await screen.findAllByText('7,4 kg')
     await fireEvent.press(screen.getByRole('button', {name: 'Doar para uma ONG'}))
     expect(mockPush).toHaveBeenCalledWith('/esg/ongs')
   })
@@ -263,6 +263,9 @@ describe('doar para ONG (051)', ()=>{
     await fireEvent.press(screen.getByRole('button', {name: 'Oferecer doação'}))
     expect(await screen.findByText('Doação oferecida!', {}, ESPERA)).toBeTruthy()
     expect(screen.getByText('Você ganha 15 moedas quando a entrega for confirmada.')).toBeTruthy()
+    expect(screen.getByText(/^Protocolo DON-\d{8}-[0-9A-F]{6}$/)).toBeTruthy()
+    expect(pegarDoacoes()[0].coinsEarned).toBe(0)
+    expect(pegarDoacoes()[0].coinsOnDelivery).toBe(15)
     expect(pegarDoacoes()).toHaveLength(1)
     expect(pegarDoacoes()[0].offerId).toBe('a3')
     expect(pegarDoacoes()[0].status).toBe('AGUARDANDO_ENTREGA')
@@ -408,7 +411,7 @@ describe('contrato do mock de doacao', ()=>{
     expect(segunda.dados.id).toBe(primeira.dados.id)
     expect(pegarDoacoes()).toHaveLength(1)
     const pedido = await (await respostaMock('/ong/requests/r1', 'GET', null)).json()
-    expect(pedido.received).toBe(4)
+    expect(pedido.received).toBe(3)
   })
 
   it('mesma chave com outro corpo e recusada', async ()=>{
@@ -457,6 +460,6 @@ describe('contrato do mock de doacao', ()=>{
     const r = await respostaMock('/esg/me?period=SEMANA', 'GET', null)
     expect(r.status).toBe(400)
     const m = await (await respostaMock('/esg/methodology', 'GET', null)).json()
-    expect(m.version).toBe('1.2')
+    expect(m.version).toBe('v1.0-2026')
   })
 })

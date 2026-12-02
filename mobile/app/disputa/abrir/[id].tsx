@@ -25,6 +25,36 @@ const CAMPOS: any = {
   description: 'descricao',
 }
 
+const DIAS_GARANTIA = 7
+const ENCERRADAS = ['RESOLVIDA_COMPRADOR', 'RESOLVIDA_VENDEDOR', 'ENCERRADA']
+const BLOQUEIOS = ['DISPUTE_ALREADY_OPEN', 'RETURN_PENDING', 'ORDER_NOT_DELIVERED', 'WARRANTY_EXPIRED', 'CONFLICT']
+
+function campoDoErro(campo: string){
+  const partes = String(campo || '').split('.')
+  return CAMPOS[partes[partes.length - 1]] || 'geral'
+}
+
+async function disputaDoPedido(pedidoId: string){
+  try{
+    const res = await chamar('/disputes?orderId=' + pedidoId)
+    if(!res.ok) return null
+    const dados = await lerResposta(res)
+    return (dados.data || []).find((d: any)=> ENCERRADAS.indexOf(d.status) < 0) || null
+  }catch(e){
+    return null
+  }
+}
+
+function situacao(pedido: any, disputa: any){
+  const custodia = pedido.escrow && pedido.escrow.custodyReleasesAt
+  const fim = custodia || (pedido.deliveredAt ? new Date(new Date(pedido.deliveredAt).getTime() + DIAS_GARANTIA * 86400000).toISOString() : null)
+  let codigo = ''
+  if(!pedido.deliveredAt) codigo = 'ORDER_NOT_DELIVERED'
+  else if(fim && new Date(fim).getTime() < Date.now()) codigo = 'WARRANTY_EXPIRED'
+  else if(pedido.status != 'IN_CUSTODY') codigo = 'CONFLICT'
+  return {order: pedido, days: DIAS_GARANTIA, endsAt: fim, code: codigo, disputeId: disputa ? disputa.id : null}
+}
+
 export default function AbrirDisputa(){
   const router = useRouter()
   const params = useLocalSearchParams()
@@ -38,7 +68,6 @@ export default function AbrirDisputa(){
   const [serie, setSerie] = useState('')
   const [mostrarSerie, setMostrarSerie] = useState(false)
   const [video, setVideo] = useState<any>(null)
-  const [enviados, setEnviados] = useState<any>({})
   const [tecnico, setTecnico] = useState(false)
   const [carregando, setCarregando] = useState(true)
   const [escolhendo, setEscolhendo] = useState(false)
@@ -57,9 +86,9 @@ export default function AbrirDisputa(){
       return
     }
     try{
-      const res = await chamar('/orders/' + id + '/warranty')
+      const res = await chamar('/orders/' + id)
       const resposta = await lerResposta(res)
-      if(res.ok) setDados(resposta)
+      if(res.ok) setDados(situacao(resposta, await disputaDoPedido(id)))
       else setErro(res.status == 404 ? 'Pedido não encontrado.' : (resposta.detail || 'Não deu para abrir a disputa.'))
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -86,7 +115,6 @@ export default function AbrirDisputa(){
       return
     }
     setVideo(r.video)
-    setEnviados((e: any)=> ({...e, video: ''}))
     mudou('video')
   }
 
@@ -101,16 +129,9 @@ export default function AbrirDisputa(){
     return Object.keys(novos).length == 0
   }
 
-  async function subir(campo: string, corpo: any){
-    if(enviados[campo] && enviados[campo + 'Texto'] == JSON.stringify(corpo)) return enviados[campo]
-    const res = await chamar('/orders/' + id + '/evidences', {method: 'POST', body: JSON.stringify(corpo)})
-    const resposta = await lerResposta(res)
-    if(!res.ok){
-      if(res.status == 413) throw new Error('O vídeo passa de 50 MB. Escolha um menor.')
-      throw new Error(resposta.detail || 'Não deu para enviar as evidências.')
-    }
-    setEnviados((e: any)=> ({...e, [campo]: resposta.id, [campo + 'Texto']: JSON.stringify(corpo)}))
-    return resposta.id
+  async function anexar(disputaId: string, enviado: any){
+    const corpos = [corpoDoVideo(video, enviado), {kind: 'TEXT', tag: 'SERIAL', text: serie.trim()}]
+    await Promise.allSettled(corpos.map(c => chamar('/disputes/' + disputaId + '/evidences', {method: 'POST', body: JSON.stringify(c)})))
   }
 
   async function enviar(){
@@ -120,14 +141,8 @@ export default function AbrirDisputa(){
     travado.current = true
     setEnviando(true)
     try{
-      const resultados = await Promise.allSettled([
-        enviarVideo(video).then((enviado: any)=> subir('video', corpoDoVideo(video, enviado))),
-        subir('serie', {kind: 'TEXT', tag: 'SERIAL', text: serie.trim()}),
-      ])
-      const falhou: any = resultados.find(r => r.status == 'rejected')
-      if(falhou) throw falhou.reason
-      const ids = resultados.map((r: any)=> r.value)
-      const corpo = JSON.stringify({type: tipo, desiredSolution: solucao, description: descricao.trim(), evidenceIds: ids, requestTechnician: tecnico})
+      const enviado = await enviarVideo(video)
+      const corpo = JSON.stringify({type: tipo, desiredSolution: solucao, description: descricao.trim(), evidenceIds: [enviado.mediaId], requestTechnician: tecnico})
       if(!chave.current || corpo != ultimoCorpo.current) chave.current = Crypto.randomUUID()
       ultimoCorpo.current = corpo
       const res = await chamar('/orders/' + id + '/disputes', {
@@ -137,19 +152,20 @@ export default function AbrirDisputa(){
       })
       const resposta = await lerResposta(res)
       if(res.ok){
+        await anexar(resposta.id, enviado)
         router.replace('/disputa/' + resposta.id)
         return
       }
       if(resposta.errors && resposta.errors.length > 0){
         const novos: any = {}
-        resposta.errors.forEach((e: any)=>{ novos[CAMPOS[e.field] || 'geral'] = e.message })
+        resposta.errors.forEach((e: any)=>{ novos[campoDoErro(e.field)] = e.message })
         setErros(novos)
+        if(novos.geral) setErroEnvio(novos.geral)
       }else if(resposta.code == 'PII_OR_CONTACT_DETECTED'){
         setErros({descricao: resposta.detail})
-      }else if(resposta.code == 'DISPUTE_ALREADY_OPEN'){
-        setErro('')
-        setCarregando(true)
-        carregar()
+      }else if(BLOQUEIOS.indexOf(resposta.code) >= 0){
+        const disputa = resposta.code == 'DISPUTE_ALREADY_OPEN' ? await disputaDoPedido(String(id)) : null
+        setDados((d: any)=> ({...d, code: resposta.code, disputeId: disputa ? disputa.id : d.disputeId}))
       }else{
         setErroEnvio(resposta.detail || 'Não deu para abrir a disputa.')
       }
@@ -199,9 +215,12 @@ export default function AbrirDisputa(){
   if(dados.disputeId){
     bloqueio = 'Este pedido já tem uma disputa aberta.'
     acao = {texto: 'Ver disputa', ir: '/disputa/' + dados.disputeId}
-  }else if(dados.returnStatus == 'AGUARDANDO_VENDEDOR'){
-    bloqueio = 'O vendedor ainda está no prazo para responder a garantia. Se ele recusar, você abre a disputa.'
-    acao = {texto: 'Acompanhar garantia', ir: '/garantia/acompanhar/' + dados.returnId}
+  }else if(dados.code == 'DISPUTE_ALREADY_OPEN'){
+    bloqueio = 'Este pedido já tem uma disputa aberta.'
+  }else if(dados.code == 'RETURN_PENDING'){
+    bloqueio = 'Este pedido tem uma garantia esperando decisão. Acompanhe pelo protocolo; se ela for recusada, a disputa é liberada.'
+  }else if(dados.code == 'CONFLICT'){
+    bloqueio = 'O valor deste pedido não está mais em custódia, então não dá para abrir disputa.'
   }else if(dados.code == 'ORDER_NOT_DELIVERED'){
     bloqueio = 'A disputa só pode ser aberta depois da entrega confirmada.'
   }else if(dados.code == 'WARRANTY_EXPIRED'){
@@ -232,7 +251,6 @@ export default function AbrirDisputa(){
     )
   }
 
-  const recusada = dados.returnStatus == 'RECUSADA'
   const nomeTipo = TIPOS.find(t => t.valor == tipo)
   const temRelato = descricao.trim().length >= 10
   const temSerie = serie.trim().length > 0
@@ -243,7 +261,7 @@ export default function AbrirDisputa(){
       <ScrollView contentContainerStyle={{padding:24, gap:18, paddingBottom:40}} keyboardShouldPersistTaps="handled">
         <View style={styles.prazo}>
           <Ionicons name="information-circle-outline" size={20} color={cores.verde}/>
-          <Text style={[styles.caption, {flex:1}]}>{recusada ? 'O vendedor recusou a devolução. Sua solicitação vira uma ' : 'Sua reclamação sobre o ' + dados.order.title + ' vira uma '}<Text style={styles.destaque}>disputa</Text>, analisada por um moderador.</Text>
+          <Text style={[styles.caption, {flex:1}]}>{'Sua reclamação sobre o ' + (dados.order.offerTitle || dados.order.title) + ' vira uma '}<Text style={styles.destaque}>disputa</Text>, analisada por um moderador.</Text>
         </View>
 
         <View style={{gap:8}}>

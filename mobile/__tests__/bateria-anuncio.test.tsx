@@ -11,6 +11,7 @@ import EditarAnuncio from '../app/anuncios/[id]'
 import { RascunhoProvider, rascunhoVazio, useRascunho } from '../src/RascunhoContext'
 import { resetarMock, mudarCenarioScanner } from '../src/mock'
 import { URL_API } from '../src/api'
+import { salvarTokens } from '../src/secureStorage'
 import { MAX_FOTOS } from '../src/foto'
 
 let mockNavegar: any = null
@@ -114,6 +115,7 @@ async function escolherOpcao(seletor: string, opcao: string){
 }
 
 async function preencherPreco(valor: string){
+  await screen.findByDisplayValue('Maringá')
   await fireEvent.changeText(screen.getByLabelText('Preço'), valor)
   await fireEvent.press(screen.getByRole('radio', {name: /Encontro em ponto seguro/}))
   await fireEvent.changeText(screen.getByLabelText('Localização aproximada'), 'Bairro Centro')
@@ -133,7 +135,8 @@ function chamadasPublicar(espiao: any){
   return espiao.mock.calls.filter((c: any)=> String(c[0]).endsWith('/offers') && c[1] && c[1].method == 'POST')
 }
 
-beforeEach(()=>{
+beforeEach(async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
   resetarMock()
   jest.clearAllMocks()
   mockRotas.length = 0
@@ -154,7 +157,7 @@ describe('mock sem token nas rotas de anuncio', ()=>{
     expect(c.status).toBe(201)
     const d = await fetch(URL_API + '/offers/price-reference?category=' + encodeURIComponent('Placa de vídeo') + '&title=x')
     expect(d.status).toBe(200)
-    const e = await fetch(URL_API + '/me/profile')
+    const e = await fetch(URL_API + '/me')
     expect(e.status).toBe(401)
   })
 })
@@ -283,7 +286,7 @@ describe('preco', ()=>{
     await screen.findByText('R$ 1.550 – 1.800')
     await preencherPreco('837,50')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    expect(screen.getByText(/risco de anúncio fraudulento/)).toBeTruthy()
+    expect(await screen.findByText(/risco de anúncio fraudulento/)).toBeTruthy()
     expect(mockRotas).not.toContain('/anunciar/revisao')
   })
 
@@ -292,7 +295,7 @@ describe('preco', ()=>{
     await screen.findByText('R$ 1.550 – 1.800')
     await preencherPreco('837,51')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    expect(mockRotas).toContain('/anunciar/revisao')
+    await waitFor(()=> expect(mockRotas).toContain('/anunciar/revisao'))
   })
 
   it('exatamente 50% acima do meio da faixa pede confirmacao', async ()=>{
@@ -300,7 +303,7 @@ describe('preco', ()=>{
     await screen.findByText('R$ 1.550 – 1.800')
     await preencherPreco('2.512,50')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    expect(screen.getByText(/risco de anúncio fraudulento/)).toBeTruthy()
+    expect(await screen.findByText(/risco de anúncio fraudulento/)).toBeTruthy()
   })
 
   it('corrigir preco volta pro campo e o preco novo segue sem pedir de novo', async ()=>{
@@ -308,11 +311,11 @@ describe('preco', ()=>{
     await screen.findByText('R$ 1.550 – 1.800')
     await preencherPreco('400')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    await fireEvent.press(screen.getByRole('button', {name: 'Corrigir preço'}))
+    await fireEvent.press(await screen.findByRole('button', {name: 'Corrigir preço'}))
     expect(mockRotas).not.toContain('/anunciar/revisao')
     await fireEvent.changeText(screen.getByLabelText('Preço'), '1.700')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    expect(mockRotas).toContain('/anunciar/revisao')
+    await waitFor(()=> expect(mockRotas).toContain('/anunciar/revisao'))
     expect(lerRascunho().precoCents).toBe(170000)
   })
 
@@ -433,8 +436,9 @@ describe('fluxo completo', ()=>{
 
     expect(await screen.findByText(/Forma de entrega/)).toBeTruthy()
     await screen.findByText('R$ 1.550 – 1.800')
+    await screen.findByDisplayValue('Maringá')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    expect(screen.getAllByText('Campo obrigatório')).toHaveLength(3)
+    expect(screen.getAllByText('Campo obrigatório')).toHaveLength(2)
     await preencherPreco('1.650')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
 
@@ -497,7 +501,7 @@ describe('fluxo completo', ()=>{
     await screen.findByText('R$ 1.550 – 1.800')
     await preencherPreco('400')
     await fireEvent.press(screen.getByRole('button', {name: 'Continuar'}))
-    expect(screen.getByText(/risco de anúncio fraudulento/)).toBeTruthy()
+    expect(await screen.findByText(/risco de anúncio fraudulento/)).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', {name: 'Manter preço'}))
     expect(await screen.findByText('Revise e publique')).toBeTruthy()
     expect(screen.getByText('R$ 400')).toBeTruthy()
@@ -573,7 +577,7 @@ describe('meus anuncios e edicao', ()=>{
   it('conflito de versao, ver versao atual e salvar de novo funciona', async ()=>{
     await abrir('/anuncios/a1')
     await screen.findByDisplayValue('Placa de vídeo genérica 8GB')
-    await fetch(URL_API + '/offers/a1', {method: 'PATCH', body: JSON.stringify({title: 'Mudado por outro', version: 1})})
+    await fetch(URL_API + '/offers/a1', {method: 'PATCH', body: JSON.stringify({title: 'Mudado por outro'})})
     await fireEvent.changeText(screen.getByLabelText('Título'), 'Meu titulo')
     await fireEvent.press(screen.getByRole('button', {name: 'Salvar alterações'}))
     expect(await screen.findByText('Alguém alterou esse anúncio enquanto você editava.', {}, TEMPO)).toBeTruthy()

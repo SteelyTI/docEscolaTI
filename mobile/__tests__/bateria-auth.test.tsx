@@ -3,7 +3,7 @@ import { Text } from 'react-native'
 import Login from '../app/login'
 import { SessaoProvider, useSessao } from '../src/SessaoContext'
 import { chamar, cabecalhos, renovarToken, quandoExpirar, sessaoExpirou, URL_API } from '../src/api'
-import { resetarMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock, respostaMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
 import { salvarTokens, lerAccess, lerRefresh, lerChavePublica, apagarChaves } from '../src/secureStorage'
 
 const mockReplace = jest.fn()
@@ -33,6 +33,7 @@ beforeEach(async ()=>{
   jest.useRealTimers()
   globalThis.fetch = fetchOriginal
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   chamadas = []
   trocarFetch(()=> null)
@@ -159,11 +160,11 @@ describe('login por cpf e campos', ()=>{
     expect(mockReplace).not.toHaveBeenCalled()
   })
 
-  it('resposta sem corpo json cai na mensagem generica', async ()=>{
+  it('resposta sem corpo json cai na mensagem padrao', async ()=>{
     trocarFetch((url)=> url.endsWith('/auth/login') ? new Response('<html>', {status: 502}) : null)
     await abrir()
     await tentar(CONTA_TESTE.identifier, CONTA_TESTE.password)
-    expect(await screen.findByText('E-mail, CPF ou senha incorretos.')).toBeTruthy()
+    expect(await screen.findByText('Não deu para entrar agora. Tente de novo em alguns minutos.')).toBeTruthy()
   })
 })
 
@@ -393,10 +394,28 @@ describe('renovacao de token', ()=>{
     }
   })
 
-  it('sem refresh guardado o resultado e invalido sem chamar a api', async ()=>{
+  it('sem refresh guardado tenta pelo cookie do PR 32 e sem cookie e invalido', async ()=>{
     await salvarTokens('access-velho')
     expect(await renovarToken()).toBe('invalido')
-    expect(chamadas.filter(c => c.url.endsWith('/auth/refresh')).length).toBe(0)
+    const pedidos = chamadas.filter(c => c.url.endsWith('/auth/refresh'))
+    expect(pedidos.length).toBe(1)
+    expect(pedidos[0].opcoes.body).toBeUndefined()
+    expect(pedidos[0].opcoes.credentials).toBe('include')
+  })
+
+  it('com refresh guardado manda no corpo como o PR 60 pede', async ()=>{
+    await salvarTokens('access-velho', 'refresh-mock-1')
+    expect(await renovarToken()).toBe('ok')
+    const pedido = chamadas.find(c => c.url.endsWith('/auth/refresh'))
+    expect(JSON.parse(pedido.opcoes.body)).toEqual({refreshToken: 'refresh-mock-1'})
+  })
+
+  it('sem refresh no aparelho mas com cookie de sessao o mock renova', async ()=>{
+    const res = await respostaMock('/auth/refresh', 'POST', undefined, {Cookie: 'steely_refresh=refresh-mock-9'})
+    expect(res.status).toBe(200)
+    const sem = await respostaMock('/auth/refresh', 'POST', undefined, {})
+    expect(sem.status).toBe(401)
+    expect((await sem.json()).code).toBe('UNAUTHENTICATED')
   })
 
   it('refresh 401 dentro do provider zera o usuario e apaga os tokens', async ()=>{

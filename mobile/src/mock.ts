@@ -18,15 +18,54 @@ export function mudarCenarioScanner(cenario: string){
   cenarioScanner = cenario
 }
 
+function meuAnuncio(dados: any, diasAtras: number){
+  const quando = new Date(Date.now() - diasAtras * 86400000).toISOString()
+  return {category: 'Placa de vídeo', neighborhood: 'Zona 7', distanceKm: null, boostedUntil: null, inAuction: false, sellerId: 'u1', description: null, views: 0, chats: 0, openProposals: 0, hasSchedule: false, auctionId: null, createdAt: quando, updatedAt: quando, version: new Date(quando).getTime(), ...dados}
+}
+
 function anunciosIniciais(){
-  const dia = 86400000
   return [
-    {id: 'a1', title: 'Placa de vídeo genérica 8GB', priceCents: 165000, status: 'ATIVA', operationalState: 'FUNCIONA', views: 238, chats: 5, openProposals: 2, hasSchedule: false, inAuction: false, neighborhood: 'Bairro Centro', version: 1},
-    {id: 'a2', title: 'Processador 6 núcleos + cooler', priceCents: 72000, status: 'ATIVA', operationalState: 'FUNCIONA', views: 96, chats: 2, openProposals: 0, hasSchedule: true, inAuction: false, neighborhood: 'Bairro Centro', version: 1},
-    {id: 'a3', title: 'Kit memória 16GB DDR4', priceCents: 26000, status: 'PAUSADA', operationalState: 'FUNCIONA', views: 41, chats: 0, openProposals: 0, hasSchedule: false, inAuction: false, neighborhood: 'Bairro Centro', pausedAt: new Date(Date.now() - 3 * dia).toISOString(), version: 1},
-    {id: 'a4', title: 'Fonte 500W', priceCents: 18000, status: 'REMOVIDA', operationalState: 'FUNCIONA_COM_DEFEITO', views: 12, chats: 0, openProposals: 0, hasSchedule: false, inAuction: false, neighborhood: 'Bairro Centro', moderationReason: 'Fotos de outro anúncio', version: 1},
-    {id: 'a5', title: 'Gabinete mid tower', priceCents: 15000, status: 'EXPIRADA', operationalState: 'FUNCIONA', views: 30, chats: 1, openProposals: 0, hasSchedule: false, inAuction: false, neighborhood: 'Bairro Centro', closedAt: new Date(Date.now() - 40 * dia).toISOString(), version: 1},
+    meuAnuncio({id: 'a1', title: 'Placa de vídeo genérica 8GB', priceCents: 165000, status: 'ATIVA', operationalState: 'FUNCIONA', views: 238, chats: 5, openProposals: 2}, 10),
+    meuAnuncio({id: 'a2', title: 'Processador 6 núcleos + cooler', category: 'Processador', priceCents: 72000, status: 'ATIVA', operationalState: 'FUNCIONA', views: 96, chats: 2, hasSchedule: true}, 9),
+    meuAnuncio({id: 'a3', title: 'Kit memória 16GB DDR4', category: 'Memória RAM', priceCents: 26000, status: 'PAUSADA', operationalState: 'FUNCIONA', views: 41}, 3),
+    meuAnuncio({id: 'a4', title: 'Fonte 500W', category: 'Fonte', priceCents: 18000, status: 'REMOVIDA', operationalState: 'FUNCIONA_COM_DEFEITO', views: 12}, 5),
+    meuAnuncio({id: 'a5', title: 'Gabinete mid tower', category: 'Gabinete', priceCents: 15000, status: 'EXPIRADA', operationalState: 'FUNCIONA', views: 30, chats: 1}, 40),
   ]
+}
+
+const CATEGORIAS_BACKEND = ['Placa de vídeo', 'Processador', 'Placa-mãe', 'Memória RAM', 'Fonte', 'Cooler', 'Ventoinha', 'Gabinete', 'Armazenamento', 'Outros']
+const ESTADOS_BACKEND = ['FUNCIONA', 'FUNCIONA_COM_DEFEITO', 'FUNCIONA_EM_PARTES', 'NAO_FUNCIONA_CONHECIDO', 'NAO_FUNCIONA_DESCONHECIDO']
+const CAMPOS_NOVO = ['title', 'category', 'operationalState', 'priceCents', 'mediaIds', 'sellerDeclarationAccepted', 'usageTime', 'specs', 'description', 'offerType', 'model', 'serialNumber', 'dataStatus', 'hazardousMaterial', 'allowsProposals', 'minPriceCents', 'deliveryMethod', 'neighborhood', 'defectMediaIds', 'fieldOrigin', 'usedScanner']
+const CAMPOS_EDITAR = ['title', 'description', 'priceCents', 'operationalState', 'version']
+
+let endereco: any = null
+let fotosSoltas: string[] = []
+
+export function mudarEndereco(novo: any){
+  endereco = novo
+}
+
+function enderecoInicial(){
+  return {neighborhood: 'Zona 7', city: 'Maringá', state: 'PR', latitude: -23.42, longitude: -51.93}
+}
+
+function campoAMais(body: any, aceitos: string[]){
+  return Object.keys(body || {}).find(k => !aceitos.includes(k))
+}
+
+function erroDeCampo(field: string, message: string){
+  return responder(422, {type: 'about:blank', title: 'Dados inválidos', status: 422, detail: message, code: 'VALIDATION_ERROR', correlationId: 'mock', errors: [{field: field, message: message}]})
+}
+
+function tocar(a: any){
+  let agora = Date.now()
+  if(agora <= a.version) agora = a.version + 1
+  a.updatedAt = new Date(agora).toISOString()
+  a.version = agora
+}
+
+function detalheDoMeu(a: any){
+  return {id: a.id, title: a.title, priceCents: a.priceCents, category: a.category, operationalState: a.operationalState, status: a.status, neighborhood: a.neighborhood, distanceKm: null, boostedUntil: a.boostedUntil, inAuction: a.inAuction, sellerId: a.sellerId, description: a.description, specs: a.specs || [], photos: a.photos || [], auctionId: a.auctionId, views: a.views, createdAt: a.createdAt, hasSchedule: a.hasSchedule, seller: {id: 'u1', displayName: conta.displayName, verified: false, trustScore: null, average: null, reviews: 0}}
 }
 
 let vitrine: any[] = []
@@ -220,9 +259,13 @@ let falhasLogin = 0
 let carenciaAte: any = null
 let conta: any = {}
 let seguranca: any = {}
+let perfilCompleto = false
+let bloqueioExclusao: any = null
+let pedidoExclusao: any = null
+let chavesExclusao: any = {}
 
 export const CONTA_TESTE = {identifier: 'teste@steely.dev', password: 'Steely@2026x'}
-export const CONTA_2FA = {identifier: 'doisfatores@steely.dev', password: 'Steely@2026x', code: '123456'}
+export const CONTA_2FA = {identifier: 'doisfatores@steely.dev', password: 'Steely@2026x', code: '123456', recuperacao: 'STEEL-Y2026'}
 
 function contaInicial(){
   return {
@@ -274,9 +317,31 @@ export function mudarConta(dados: any){
   Object.assign(conta, dados)
 }
 
+export function ligarPerfilCompleto(ligar = true){
+  perfilCompleto = ligar
+}
+
+export function mudarBloqueioExclusao(codigo: any){
+  bloqueioExclusao = codigo
+}
+
+const BLOQUEIOS_EXCLUSAO: any = {
+  ACTIVE_ORDER_OR_ESCROW_BLOCKS_DELETION: 'Há um pedido em andamento, em custódia ou em disputa. Conclua antes de excluir a conta.',
+  ACTIVE_AUCTION_BLOCKS_DELETION: 'Você lidera um leilão em aberto. Aguarde o fim do leilão para excluir a conta.',
+  NON_ZERO_COIN_BALANCE_BLOCKS_DELETION: 'Ainda há saldo de moedas. Use ou doe o saldo antes de excluir a conta.',
+}
+
+function lerCookie(cabecalho: any, nome: string){
+  const texto = String(cabecalho.Cookie || cabecalho.cookie || '')
+  const achou = texto.split(';').map(t => t.trim()).find(t => t.startsWith(nome + '='))
+  return achou ? achou.slice(nome.length + 1) : ''
+}
+
 export function resetarMock(){
   chavesAnuncio = {}
   anuncios = anunciosIniciais()
+  endereco = enderecoInicial()
+  fotosSoltas = []
   vitrine = vitrineInicial()
   conversas = conversasIniciais()
   propostas = propostasIniciais()
@@ -285,6 +350,10 @@ export function resetarMock(){
   carenciaAte = null
   conta = contaInicial()
   seguranca = segurancaInicial()
+  perfilCompleto = false
+  bloqueioExclusao = null
+  pedidoExclusao = null
+  chavesExclusao = {}
   resetarLeilao()
   resetarAvisos()
   resetarMapa()
@@ -321,34 +390,46 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     }
     falhasLogin = 0
     if(carenciaAte) return responder(403, {type: 'about:blank', title: 'Conta em exclusão', status: 403, detail: 'Sua conta está em processo de exclusão.', code: 'ACCOUNT_IN_GRACE_PERIOD', effectiveAt: carenciaAte})
-    if(body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'c1', method: 'APP'})
+    if(perfilCompleto && body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'c1', method: 'APP'})
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/reactivate'){
     const certo = body && (body.identifier == CONTA_TESTE.identifier || body.identifier == CONTA_2FA.identifier) && body.password == CONTA_TESTE.password
     if(!certo) return erro(401, 'INVALID_CREDENTIALS', 'E-mail, CPF ou senha incorretos.')
+    if(perfilCompleto && body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'r1', method: 'APP'})
     carenciaAte = null
+    pedidoExclusao = null
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/login/2fa'){
-    if(!body || body.code != CONTA_2FA.code) return erro(422, 'CODE_INVALID', 'Código inválido.')
+    if(!perfilCompleto) return erro(404, 'NOT_FOUND', 'Not Found')
+    if(!body || (body.code != CONTA_2FA.code && body.code != CONTA_2FA.recuperacao)) return erro(422, 'CODE_INVALID', 'Código inválido.')
+    if(body.challengeId == 'r1'){
+      carenciaAte = null
+      pedidoExclusao = null
+    }
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/refresh'){
-    if(!body || !String(body.refreshToken || '').startsWith('refresh-mock')) return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
+    const token = (body && body.refreshToken) || lerCookie(cabecalho, 'steely_refresh')
+    if(!token) return erro(401, 'UNAUTHENTICATED', 'Sem sessão ativa.')
+    if(!String(token).startsWith('refresh-mock')) return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/logout') return new Response(null, {status: 204})
 
-  if((caminho == '/me' || caminho.startsWith('/me/')) && !String(cabecalho.Authorization || '').startsWith('Bearer access-mock')){
+  const interno = cabecalho.Authorization == 'Bearer access-mock-pedidos'
+  if(!perfilCompleto && !interno && caminho.startsWith('/me/') && !caminho.startsWith('/me/address')) return erro(404, 'NOT_FOUND', 'Not Found')
+
+  if((caminho == '/me' || caminho.startsWith('/me/') || caminho.startsWith('/lgpd/')) && !String(cabecalho.Authorization || '').startsWith('Bearer access-mock')){
     return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
   }
 
-  if(metodo == 'GET' && caminho == '/me') return responder(200, {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl, email: 'teste@steely.dev', role: 'USER'})
+  if(metodo == 'GET' && caminho == '/me') return responder(200, {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl, email: 'teste@steely.dev', role: 'authenticated'})
 
   if(metodo == 'GET' && caminho == '/me/profile') return responder(200, conta)
 
@@ -415,12 +496,23 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     return new Response(null, {status: 204})
   }
 
-  if(metodo == 'POST' && caminho == '/me/deletion'){
-    if(body.confirmation != 'EXCLUIR') return erro(422, 'VALIDATION_ERROR', 'Digite EXCLUIR em letras maiúsculas.')
-    if(body.password != CONTA_TESTE.password) return erro(422, 'CURRENT_PASSWORD_INVALID', 'Senha atual incorreta.')
-    if(conta.coins > 0 && !body.acknowledgeCoins) return responder(409, {type: 'about:blank', title: 'Você ainda tem moedas', status: 409, detail: 'Você ainda tem ' + conta.coins + ' moedas. Elas serão perdidas.', code: 'DELETION_BLOCKED', pending: [{kind: 'COINS', amount: conta.coins}]})
-    carenciaAte = new Date(Date.now() + 30 * 86400000).toISOString()
-    return responder(202, {effectiveAt: carenciaAte})
+  if(metodo == 'POST' && caminho == '/lgpd/solicitar-exclusao'){
+    const chave = cabecalho['Idempotency-Key']
+    if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Bad Request', 'Mande o cabeçalho Idempotency-Key.')
+    if(chavesExclusao[chave]) return responder(201, chavesExclusao[chave])
+    if(!pedidoExclusao){
+      if(bloqueioExclusao) return erro(409, bloqueioExclusao, 'Conflict', BLOQUEIOS_EXCLUSAO[bloqueioExclusao])
+      const agora = new Date()
+      carenciaAte = new Date(agora.getTime() + 30 * 86400000).toISOString()
+      pedidoExclusao = {id: 'del-1', status: 'EM_CARENCIA', graceDays: 30, requestedAt: agora.toISOString(), effectiveAt: carenciaAte}
+    }
+    chavesExclusao[chave] = pedidoExclusao
+    return responder(201, pedidoExclusao)
+  }
+
+  if(metodo == 'GET' && caminho == '/lgpd/exclusao'){
+    if(!pedidoExclusao) return erro(404, 'NOT_FOUND', 'Pedido de exclusão não encontrado')
+    return responder(200, pedidoExclusao)
   }
 
   if(metodo == 'POST' && caminho == '/media'){
@@ -429,7 +521,26 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     const proposito = body && body.get ? body.get('purpose') : null
     const ehVideo = proposito == 'DISPUTE_EVIDENCE' || partes.some((p: any)=> String(p.type || '').startsWith('video/') || p.string == 'DISPUTE_EVIDENCE')
     if(ehVideo) return responder(201, {mediaId: 'm' + contador, url: 'https://exemplo.invalid/disputes-laudos/m' + contador + '.mp4'})
+    fotosSoltas.push('m' + contador)
     return responder(201, {mediaId: 'm' + contador, url: 'https://exemplo.invalid/offers-media/m' + contador + '.webp'})
+  }
+
+  if(caminho == '/me/address'){
+    if(metodo == 'GET'){
+      if(!endereco) return erro(404, 'NOT_FOUND', 'Endereço não cadastrado', 'Você ainda não cadastrou o bairro onde faz a retirada.')
+      return responder(200, endereco)
+    }
+    if(metodo == 'PUT'){
+      const extra = campoAMais(body, ['neighborhood', 'city', 'state', 'latitude', 'longitude'])
+      if(extra) return erroDeCampo(extra, 'Campo não aceito')
+      if(!body.neighborhood || body.neighborhood.trim().length < 2) return erroDeCampo('neighborhood', 'Informe o bairro')
+      if(!body.city || body.city.trim().length < 2) return erroDeCampo('city', 'Informe a cidade')
+      if(!/^[A-Za-z]{2}$/.test(body.state || '')) return erroDeCampo('state', 'UF inválida')
+      if(typeof body.latitude != 'number' || typeof body.longitude != 'number') return erroDeCampo('latitude', 'Posição inválida')
+      if(body.latitude < -34 || body.latitude > 6 || body.longitude < -74.5 || body.longitude > -28) return erroDeCampo('latitude', 'Posição fora do Brasil')
+      endereco = {neighborhood: body.neighborhood.trim(), city: body.city.trim(), state: body.state.toUpperCase(), latitude: Math.round(body.latitude * 100) / 100, longitude: Math.round(body.longitude * 100) / 100}
+      return responder(200, endereco)
+    }
   }
 
   if(metodo == 'POST' && caminho == '/scanner/analyze'){
@@ -455,6 +566,7 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     const max = q.maxPriceCents ? Number(q.maxPriceCents) : null
     if(raio < 1 || raio > 100) return erro(422, 'VALIDATION_ERROR', 'Raio inválido', 'O raio vai de 1 a 100 km.')
     if(min != null && max != null && min > max) return erro(422, 'VALIDATION_ERROR', 'Faixa de preço inválida', 'O preço mínimo é maior que o máximo.')
+    if(q.condition && !ESTADOS_BACKEND.includes(q.condition)) return erro(422, 'VALIDATION_ERROR', 'Estado inválido', 'Estado de funcionamento inválido.')
     let lista = vitrine.filter(v => v.status == 'ATIVA' && v.distanceKm <= raio)
     if(q.q){
       const termos = semAcento(q.q).split(' ').filter((t: string) => t)
@@ -475,7 +587,6 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(metodo == 'GET' && caminho.startsWith('/offers/feed')){
     const q = lerQuery(caminho)
     const limite = Math.min(Math.max(Number(q.limit) || 20, 1), 50)
-    const inicio = Number(q.cursor) || 0
     let lista = vitrine.filter(v => v.status == 'ATIVA')
     if(q.category) lista = lista.filter(v => v.category == q.category)
     const agora = Date.now()
@@ -485,9 +596,10 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
       if(ia != ib) return ia - ib
       return a.distanceKm - b.distanceKm
     })
+    const inicio = q.cursor ? lista.findIndex(v => v.id == q.cursor) + 1 : 0
     const pagina = lista.slice(inicio, inicio + limite)
     const temMais = inicio + limite < lista.length
-    return responder(200, {data: pagina, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}})
+    return responder(200, {data: pagina.map(v => ({...v, distanceKm: null})), meta: {nextCursor: temMais && pagina.length > 0 ? pagina[pagina.length - 1].id : null, limit: limite, hasMore: temMais}})
   }
 
   if(metodo == 'GET' && caminho.startsWith('/offers/me')){
@@ -502,11 +614,25 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(metodo == 'POST' && caminho == '/offers'){
     const chave = cabecalho['Idempotency-Key']
     if(chave && chavesAnuncio[chave]) return responder(201, chavesAnuncio[chave])
+    const extra = campoAMais(body, CAMPOS_NOVO)
+    if(extra) return erroDeCampo(extra, 'Campo não aceito')
+    if(!body.title || body.title.trim().length < 3) return erroDeCampo('title', 'Título muito curto')
+    if(!ESTADOS_BACKEND.includes(body.operationalState)) return erroDeCampo('operationalState', 'Estado inválido')
+    if(!Number.isInteger(body.priceCents) || body.priceCents < 0) return erroDeCampo('priceCents', 'Preço inválido')
+    if(!Array.isArray(body.mediaIds) || body.mediaIds.length < 1 || body.mediaIds.length > 6) return erroDeCampo('mediaIds', 'Envie de 1 a 6 fotos')
+    if(body.deliveryMethod != null && !['ENCONTRO', 'RETIRADA', 'PONTO_SEGURO'].includes(body.deliveryMethod)) return erroDeCampo('deliveryMethod', 'Entrega inválida')
+    if(!body.sellerDeclarationAccepted) return erroDeCampo('sellerDeclarationAccepted', 'Aceite a declaração do vendedor')
+    if(body.hazardousMaterial) return erroDeCampo('hazardousMaterial', 'Item com risco químico')
+    if(!CATEGORIAS_BACKEND.includes(body.category)) return erroDeCampo('category', 'Categoria inválida')
+    if(body.minPriceCents != null && body.minPriceCents > body.priceCents) return erroDeCampo('minPriceCents', 'O mínimo é maior que o preço')
+    if(temDadoPessoal(body.title) || temDadoPessoal(body.description || '') || temDadoPessoal(body.model || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais na descrição', 'Tire telefone, e-mail ou endereço da descrição.')
+    if(!endereco) return erro(422, 'ADDRESS_REQUIRED', 'Endereço não cadastrado', 'Cadastre o bairro onde você faz a retirada para publicar anúncios.')
     if(anuncios.filter(a => a.status == 'ATIVA').length >= 20) return erro(422, 'OFFER_LIMIT_REACHED', 'Limite de anúncios atingido', 'Você já tem 20 anúncios ativos.')
-    if(temDadoPessoal(body.description || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais na descrição', 'Tire telefone, e-mail ou endereço da descrição.')
-    if(body.hazardousMaterial) return erro(422, 'VALIDATION_ERROR', 'Item com risco químico')
+    const fotos = [...body.mediaIds, ...(body.defectMediaIds || [])]
+    if(new Set(fotos).size != fotos.length || fotos.some((m: string)=> !fotosSoltas.includes(m))) return erro(422, 'VALIDATION_ERROR', 'Foto inválida', 'Uma das fotos não existe ou já foi usada em outro anúncio.')
+    fotosSoltas = fotosSoltas.filter(m => !fotos.includes(m))
     contador++
-    const novo = {id: 'novo' + contador, title: body.title, description: body.description, priceCents: body.priceCents, operationalState: body.operationalState, status: 'EM_TRIAGEM', views: 0, chats: 0, openProposals: 0, hasSchedule: false, inAuction: false, neighborhood: body.neighborhood, version: 1}
+    const novo = meuAnuncio({id: 'novo' + contador, title: body.title, category: body.category, description: body.description || null, priceCents: body.priceCents, operationalState: body.operationalState, status: 'ATIVA', neighborhood: endereco.neighborhood, specs: body.specs || [], photos: fotos.map((m: string)=> 'https://exemplo.invalid/offers-media/' + m + '.webp')}, 0)
     anuncios.push(novo)
     if(chave) chavesAnuncio[chave] = novo
     return responder(201, novo)
@@ -515,34 +641,41 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   const acao = caminho.match(/^\/offers\/(\w+)\/(pause|reactivate|cancel)$/)
   if(metodo == 'POST' && acao){
     const a = anuncios.find(x => x.id == acao[1])
-    if(!a) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
+    if(!a || a.status == 'REMOVIDA' || a.status == 'CANCELADA') return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
 
     if(acao[2] == 'pause'){
+      if(!body || !body.reason || !String(body.reason).trim()) return erroDeCampo('reason', 'Informe o motivo')
+      const sobra = campoAMais(body, ['reason'])
+      if(sobra) return erroDeCampo(sobra, 'Campo não aceito')
       if(a.status != 'ATIVA') return erro(409, 'OFFER_INVALID_STATUS', 'Não dá para pausar', 'Só anúncio ativo pode ser pausado.')
-      if(a.hasSchedule) return erro(409, 'OFFER_HAS_SCHEDULE', 'Não dá para pausar', 'Esse anúncio tem um encontro agendado. Cancele ou conclua o encontro antes.')
-      if(a.inAuction) return erro(409, 'OFFER_IN_AUCTION', 'Não dá para pausar', 'Esse anúncio está em um leilão ativo.')
-      if(!body || !body.reason) return erro(422, 'VALIDATION_ERROR', 'Informe o motivo')
+      if(a.hasSchedule) return erro(409, 'OFFER_HAS_SCHEDULE', 'Não dá para pausar', 'Esse anúncio tem um pedido em andamento. Conclua ou cancele antes.')
+      if(a.auctionId) return erro(409, 'OFFER_IN_AUCTION', 'Não dá para pausar', 'Esse anúncio está em um leilão ativo.')
       a.status = 'PAUSADA'
-      a.pausedAt = new Date().toISOString()
     }
     if(acao[2] == 'reactivate'){
-      if(a.status == 'REMOVIDA') return erro(409, 'OFFER_REMOVED_BY_MODERATION', 'Não dá para reabrir', 'Removido pela moderação: ' + a.moderationReason)
       if(a.status != 'PAUSADA' && a.status != 'EXPIRADA') return erro(409, 'OFFER_INVALID_STATUS', 'Não dá para reabrir', 'Só anúncio pausado ou expirado pode ser reaberto.')
-      if(a.closedAt && Date.now() - new Date(a.closedAt).getTime() > 30 * 86400000) return erro(409, 'REOPEN_WINDOW_EXPIRED', 'Prazo de reabertura expirado', 'Passou o prazo de 30 dias. Crie um novo anúncio com os mesmos dados.')
       if(anuncios.filter(x => x.status == 'ATIVA').length >= 20) return erro(422, 'OFFER_LIMIT_REACHED', 'Limite de anúncios atingido', 'Você já tem 20 anúncios ativos.')
-      if(body && body.priceCents) a.priceCents = body.priceCents
-      if(body && body.operationalState) a.operationalState = body.operationalState
-      a.status = 'EM_TRIAGEM'
+      a.status = 'ATIVA'
     }
     if(acao[2] == 'cancel'){
-      if(a.hasSchedule) return erro(409, 'OFFER_HAS_ACTIVE_LINKS', 'Não dá para excluir', 'Esse anúncio tem um encontro agendado.')
+      if(!['ATIVA', 'PAUSADA', 'EM_TRIAGEM', 'EXPIRADA'].includes(a.status)) return erro(409, 'OFFER_INVALID_STATUS', 'Não dá para excluir', 'Esse anúncio não pode mais ser excluído.')
+      if(a.hasSchedule) return erro(409, 'OFFER_HAS_ACTIVE_LINKS', 'Não dá para excluir', 'Esse anúncio tem um pedido em andamento. Conclua ou cancele antes.')
+      if(a.auctionId) return erro(409, 'OFFER_HAS_ACTIVE_LINKS', 'Não dá para excluir', 'Esse anúncio está em um leilão ativo.')
       a.status = 'CANCELADA'
     }
+    tocar(a)
     return responder(200, a)
   }
 
-  if(metodo == 'GET' && caminho == '/chats'){
-    const lista = conversas.filter(t => t.buyerId == 'u1' || t.sellerId == 'u1').map(t => resumoConversa(t, 'u1'))
+  const COMPRADORES: any = {c1: 'Marina C.', c2: 'Pedro A.'}
+  const comOutro = (t: any)=>{
+    const id = t.buyerId == 'u1' ? t.sellerId : t.buyerId
+    const nome = VENDEDORES[id] ? VENDEDORES[id].displayName : COMPRADORES[id] || 'Usuário Steely'
+    return {...resumoConversa(t, 'u1'), other: {id: id, displayName: nome, avatarUrl: null}}
+  }
+
+  if(metodo == 'GET' && caminho.split('?')[0] == '/chats'){
+    const lista = conversas.filter(t => t.buyerId == 'u1' || t.sellerId == 'u1').map(t => comOutro(t))
     return responder(200, {data: lista, meta: {nextCursor: null, limit: 20, hasMore: false}})
   }
 
@@ -551,18 +684,18 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     if(!v) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
     if(v.sellerId == 'u1') return erro(422, 'OWN_OFFER', 'Esse anúncio é seu')
     let t = conversas.find(x => x.offerId == v.id && x.buyerId == 'u1')
-    if(t) return responder(200, resumoConversa(t, 'u1'))
+    if(t) return responder(200, comOutro(t))
     if(v.status != 'ATIVA' && v.status != 'RESERVADA') return erro(409, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível', 'O anúncio não está disponível.')
     t = {id: 't' + (conversas.length + 1) + contador++, offerId: v.id, buyerId: 'u1', sellerId: v.sellerId, createdAt: new Date().toISOString(), mensagens: []}
     conversas.push(t)
-    return responder(201, resumoConversa(t, 'u1'))
+    return responder(201, comOutro(t))
   }
 
   const chat = caminho.match(/^\/chats\/(\w+)(\/messages)?(\?.*)?$/)
   if(chat){
     const t = conversas.find(x => x.id == chat[1])
     if(!t || (t.buyerId != 'u1' && t.sellerId != 'u1')) return erro(404, 'NOT_FOUND', 'Conversa não encontrada')
-    if(metodo == 'GET' && !chat[2]) return responder(200, resumoConversa(t, 'u1'))
+    if(metodo == 'GET' && !chat[2]) return responder(200, comOutro(t))
     if(metodo == 'GET'){
       const q = lerQuery(caminho)
       const limite = q.limit == undefined ? 50 : Number(q.limit)
@@ -679,6 +812,10 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   const vendedor = caminho.match(/^\/users\/(\w+)\/(profile|offers)/)
   if(metodo == 'GET' && vendedor){
     const v = VENDEDORES[vendedor[1]]
+    if(vendedor[2] == 'offers'){
+      const dele = vitrine.filter(x => x.sellerId == vendedor[1] && x.status == 'ATIVA').map(x => ({...x, distanceKm: null}))
+      return responder(200, {data: dele, meta: {nextCursor: null, limit: dele.length || 20, hasMore: false}})
+    }
     if(!v) return erro(404, 'NOT_FOUND', 'Vendedor não encontrado')
     if(vendedor[2] == 'profile') return responder(200, {...v, activeOffers: vitrine.filter(x => x.sellerId == v.id && x.status == 'ATIVA').length})
     const dele = vitrine.filter(x => x.sellerId == v.id && x.status == 'ATIVA')
@@ -695,13 +832,20 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   const um = caminho.match(/^\/offers\/(\w+)$/)
   if(um){
     const a = anuncios.find(x => x.id == um[1])
-    if(!a) return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
-    if(metodo == 'GET') return responder(200, a)
+    if(!a || a.status == 'REMOVIDA' || a.status == 'CANCELADA') return erro(404, 'NOT_FOUND', 'Anúncio não encontrado')
+    if(metodo == 'GET') return responder(200, detalheDoMeu(a))
     if(metodo == 'PATCH'){
+      const extra = campoAMais(body, CAMPOS_EDITAR)
+      if(extra) return erroDeCampo(extra, 'Campo não aceito')
+      if(body.title != null && body.title.trim().length < 3) return erroDeCampo('title', 'Título muito curto')
+      if(body.priceCents != null && (!Number.isInteger(body.priceCents) || body.priceCents < 0)) return erroDeCampo('priceCents', 'Preço inválido')
+      if(body.operationalState != null && !ESTADOS_BACKEND.includes(body.operationalState)) return erroDeCampo('operationalState', 'Estado inválido')
       if(!['ATIVA', 'PAUSADA', 'EM_TRIAGEM'].includes(a.status)) return erro(409, 'OFFER_INVALID_STATUS', 'Não dá para editar', 'Esse anúncio não pode mais ser editado.')
-      if(body.version && a.version && body.version != a.version) return erro(409, 'OFFER_VERSION_CONFLICT', 'O anúncio mudou', 'Alguém alterou esse anúncio. Recarregue antes de salvar.')
-      if(temDadoPessoal(body.description || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais na descrição', 'Tire telefone, e-mail ou endereço da descrição.')
-      Object.assign(a, body, {status: a.status == 'ATIVA' ? 'EM_TRIAGEM' : a.status, version: (a.version || 1) + 1})
+      if(body.version != null && body.version != a.version) return erro(409, 'OFFER_VERSION_CONFLICT', 'O anúncio mudou', 'Alguém alterou esse anúncio. Recarregue antes de salvar.')
+      if(temDadoPessoal(body.title || '') || temDadoPessoal(body.description || '')) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais na descrição', 'Tire telefone, e-mail ou endereço da descrição.')
+      const mudou = ['title', 'description', 'priceCents', 'operationalState'].filter(k => body[k] != null)
+      mudou.forEach(k => { a[k] = body[k] })
+      if(mudou.length > 0) tocar(a)
       return responder(200, a)
     }
   }

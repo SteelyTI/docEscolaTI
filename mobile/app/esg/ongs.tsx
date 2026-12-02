@@ -20,8 +20,16 @@ function semRepetir(lista: any[]){
   })
 }
 
-function km(n: number){
-  return Number(n || 0).toFixed(1).replace('.', ',') + ' km'
+function km(n: any){
+  if(n == null || !Number.isFinite(Number(n))) return ''
+  return Number(n).toFixed(1).replace('.', ',') + ' km'
+}
+
+function selo(ong: any){
+  const partes = []
+  if(ong.verified) partes.push('ONG verificada')
+  if(km(ong.distanceKm)) partes.push(km(ong.distanceKm))
+  return partes.join(' · ')
 }
 
 export default function MuralOngs(){
@@ -83,7 +91,7 @@ export default function MuralOngs(){
           </View>
           <View style={{flex:1, marginLeft:10}}>
             <Text style={styles.nome}>{item.ong.name}</Text>
-            <Text style={styles.verde}>{item.ong.verified ? 'ONG verificada · ' : ''}{km(item.ong.distanceKm)}</Text>
+            <Text style={styles.verde}>{selo(item.ong)}</Text>
           </View>
         </View>
         <Text style={styles.titulocard}>{item.title}</Text>
