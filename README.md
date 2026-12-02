@@ -73,7 +73,7 @@ App **Android (React Native + Expo)** e SPA **React + Vite** (sem suporte a iOS 
 flowchart TB
     subgraph Clientes["Camada de Clientes"]
         WEB["Web SPA (React + Vite + TanStack Query + Zustand)<br/>Cloudflare Pages · WCAG 2.1 AA (ADR-18..22)"]
-        APP["App Android (React Native + Expo Dev Build)<br/>WatermelonDB + SecureStore + Maps (ADR-23..27)"]
+        APP["App Android (React Native + Expo)<br/>expo-sqlite + SecureStore + Maps (ADR-23..27)"]
     end
 
     subgraph Borda["Borda & Segurança"]

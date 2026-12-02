@@ -67,7 +67,7 @@ Para permitir que os 5 integrantes codifiquem em paralelo nas semanas finais sem
 | **Banco de Dados (`database`)** | Migrations PostgreSQL 15 / PostGIS (Supabase), triggers de auditoria, funções `SECURITY DEFINER` e jobs `pg_cron` | Fabrício & Augusto |
 | **Backend & IA (`backend`)** | API RESTful Python 3.12 + FastAPI (`/api/v1`), motor de lances, escrow e worker do Scanner IA (ONNX INT8 + FAISS) | Thiago, Fabrício & Augusto |
 | **Frontend Web (`frontend-web`)** | Web SPA, Painel Admin, DaaS e ESG em React + Vite + TypeScript + TanStack Query + Zustand + Zod | Pietro |
-| **Mobile (`mobile`)** | App Android em React Native (Expo) + TypeScript + WatermelonDB (offline-first) + Google Maps/Routes | Rafael |
+| **Mobile (`mobile`)** | App Android em React Native (Expo) + TypeScript + expo-sqlite (offline-first, Adendo 1 da ADR-23) + Google Maps/Routes | Rafael |
 
 ### 4.1 Estratégia de Branches (`main` + `dev` + branch por categoria/feature)
 - **`main`:** código estável homologado ao final de cada entrega/Sprint.

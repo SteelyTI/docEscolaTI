@@ -10,7 +10,7 @@ Scripts SQL, migrations oficiais e snapshots de schemas dos projetos Supabase do
 | **Projeto 1 — Core (`steely-core`)** | `pgcesickiyritaurcfkv` (`sa-east-1`) — Schemas `public`, `private`, `escrow`, `audit`, `esg`, `daas`, PostGIS, `pg_cron`, `pg_net` e RLS ativo em 100% das tabelas |
 | **Projeto Auxiliar (`Escola de TI`)** | `yrbemlwmmyeqfwzjaksr` (`us-east-2`) — Schema inicial de Chat, Ofertas e Agendamentos (`public`: 6 tabelas) |
 
-No celular, o cache offline usa SQLite (WatermelonDB) — ver [mobile/](../mobile/).
+No celular, o cache offline usa SQLite pelo expo-sqlite (a ADR-23 previa WatermelonDB; veja o Adendo 1 da [ADR-23](../02-adrs/md/ADR-23_Offline_First.md)) — ver [mobile/](../mobile/).
 
 ---
 
