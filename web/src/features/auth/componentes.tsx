@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Check, ChevronLeft, Circle, Clock, FlaskConical } from 'lucide-react'
 import { criteriosSenha } from '@steely/schemas'
 import { cn } from '@/lib/cn'
@@ -14,10 +14,12 @@ import { StatusServidor } from '@/components/StatusServidor'
 /** Botão de voltar (.iconbtn) das telas 02 a 05. */
 export function Voltar({ para, rotulo = 'Voltar' }: { para?: string; rotulo?: string }) {
   const navigate = useNavigate()
+  // Leva junto o destino ({ de }) de quem veio de uma tela protegida: o login continua sabendo para onde voltar.
+  const estado = useLocation().state
   const classe = 'touch-target flex w-fit items-center gap-1 rounded-sm text-14 text-muted hover:text-fg'
   if (para) {
     return (
-      <Link to={para} className={classe}>
+      <Link to={para} state={estado} className={classe}>
         <ChevronLeft aria-hidden="true" className="size-5" /> {rotulo}
       </Link>
     )

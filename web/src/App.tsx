@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 import { RotaProtegida } from '@/components/layout/RotaProtegida'
 import { Avisos } from '@/components/ui/Avisos'
 import { Carregando } from '@/components/ui/Spinner'
@@ -109,6 +109,11 @@ export default function App() {
               <Route path="doar" element={<DoarPage />} />
             </Route>
 
+            {/* Endereços que as pessoas costumam digitar. */}
+            <Route path="login" element={<Navigate to="/entrar" replace />} />
+            <Route path="cadastro" element={<Navigate to="/criar-conta" replace />} />
+            <Route path="home" element={<Navigate to="/" replace />} />
+            <Route path="inicio" element={<Navigate to="/" replace />} />
             <Route path="*" element={<NaoEncontradaPage />} />
           </Route>
         </Routes>

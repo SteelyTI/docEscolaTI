@@ -79,8 +79,19 @@ const telasApp: Record<string, keyof typeof carregar> = {
   '/doar': 'doar',
 }
 
+/** Tela (arquivo do build) de cada caminho, incluindo os que têm id (/pedidos/:id/garantia etc.). */
+function telaDoCaminho(rota: string): keyof typeof carregar {
+  if (telasApp[rota]) return telasApp[rota]
+  const [, primeiro = '', , terceiro] = rota.split('/')
+  if (primeiro === 'anuncios') return 'AnuncioPage'
+  if (primeiro === 'checkout') return 'checkout'
+  if (primeiro === 'pedidos' && (terceiro === 'garantia' || terceiro === 'disputa')) return 'garantia'
+  if (primeiro === 'pedidos' && (terceiro === 'cancelar' || terceiro === 'avaliar')) return 'posCompra'
+  return telasApp[`/${primeiro}`] ?? 'paginas'
+}
+
 export function preCarregar(caminho: string) {
-  const rota = caminho.replace(/\/+$/, '') || '/'
+  const rota = caminho.replace(/[?#].*$/, '').replace(/\/+$/, '') || '/'
   const auth = telasAuth[rota]
   if (auth) {
     void carregar.AuthLayout()
@@ -88,5 +99,29 @@ export function preCarregar(caminho: string) {
     return
   }
   void carregar.AppShell()
-  void carregar[telasApp[rota] ?? (rota.startsWith('/anuncios/') ? 'AnuncioPage' : 'paginas')]()
+  void carregar[telaDoCaminho(rota)]()
+}
+
+/** Quem economiza dados (Economia de dados no celular) não recebe downloads antecipados. */
+const economizaDados = () => Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
+
+/**
+ * Pré-carga por intenção: ao passar o mouse, focar com o teclado ou encostar o dedo num link
+ * interno, a tela de destino começa a baixar antes do clique. O import() é guardado pelo
+ * navegador, então repetir não custa nada.
+ */
+export function ligarPreCargaPorIntencao() {
+  const aoIntencao = (e: Event) => {
+    const link = (e.target as Element | null)?.closest?.('a[href^="/"]')
+    if (link && !economizaDados()) preCarregar(link.getAttribute('href') ?? '/')
+  }
+  for (const tipo of ['pointerover', 'focusin', 'touchstart'] as const) document.addEventListener(tipo, aoIntencao, { passive: true })
+}
+
+/** Telas da navegação principal, baixadas quando o navegador fica ocioso depois de abrir o site. */
+export function preCarregarPrincipais() {
+  if (economizaDados()) return
+  const baixar = () => ['/', '/buscar', '/anunciar', '/chat', '/perfil', '/anuncios/x', '/entrar'].forEach(preCarregar)
+  if ('requestIdleCallback' in window) window.requestIdleCallback(baixar, { timeout: 4000 })
+  else setTimeout(baixar, 2000)
 }

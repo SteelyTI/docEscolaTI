@@ -5,12 +5,13 @@ import { renovarSessao } from '@/api/auth'
 import { queryKeys } from '@/api/queryKeys'
 import { criarQueryClient, Provedores } from '@/app/Provedores'
 import { mocksAtivos } from '@/mocks/demo'
-import { preCarregar } from '@/rotas'
+import { ligarPreCargaPorIntencao, preCarregar } from '@/rotas'
 import App from './App'
 import './styles/app.css'
 
 // Começa a baixar o layout e a tela da URL atual antes de qualquer outra coisa.
 preCarregar(window.location.pathname)
+ligarPreCargaPorIntencao()
 
 /** Sem backend (desenvolvimento ou build de demonstração), liga a API simulada do MSW. */
 async function iniciarMocks() {

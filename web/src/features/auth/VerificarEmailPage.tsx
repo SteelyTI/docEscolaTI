@@ -11,7 +11,8 @@ import { AvisoDemonstracao, CabecalhoAuth, ConfirmacaoCodigo, Voltar } from './c
 /** Tela 03 · Verificar e-mail (STY001 passos 7 a 9; RN06 e RN08). */
 export default function VerificarEmailPage() {
   const navigate = useNavigate()
-  const envioInicial = useLocation().state as CodigoEnviado | null
+  const envioInicial = useLocation().state as (CodigoEnviado & { de?: string }) | null
+  const destino = envioInicial?.de ?? '/perfil'
   const [envio, setEnvio] = useState(envioInicial)
   const [codigo, setCodigo] = useState('')
   const verificar = useVerificarEmail()
@@ -37,7 +38,7 @@ export default function VerificarEmailPage() {
             {
               onSuccess: () => {
                 avisar('Conta criada!')
-                navigate('/perfil', { replace: true })
+                navigate(destino, { replace: true })
               },
               onError: () => setCodigo(''),
             },

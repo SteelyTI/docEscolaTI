@@ -1,5 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cliente, resultado } from './cliente'
+import { ApiError, api } from './http'
+import type { FaixaPreco } from '@/lib/anuncios'
+import { disponivel } from '@/lib/recursos'
 import { queryKeys } from './queryKeys'
 import type { components } from './schema'
 
@@ -181,5 +184,29 @@ export function useAlternarFavorito() {
   return useMutation({
     mutationFn: (id: string) => resultado(cliente.POST('/api/v1/anuncios/{anuncio_id}/favorito', { params: { path: { anuncio_id: id } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.anuncios.todos }),
+  })
+}
+
+/**
+ * Faixa de preço de anúncios parecidos (GET /offers/price-reference, EDTS-415), para sugerir o
+ * preço e pedir confirmação quando ele foge muito do mercado (STY016-RN04). Sem amostra, o
+ * backend responde 404 e a tela segue sem referência.
+ */
+export function useReferenciaPreco(categoria: string, titulo: string) {
+  const texto = titulo.trim()
+  return useQuery({
+    queryKey: ['anuncios', 'referencia-preco', categoria, texto],
+    enabled: disponivel('referenciaPreco') && Boolean(categoria) && texto.length >= 3,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const q = new URLSearchParams({ category: categoria, title: texto })
+      try {
+        return await api<FaixaPreco>(`/offers/price-reference?${q}`, { parse: (d) => d as FaixaPreco })
+      } catch (erro) {
+        if (erro instanceof ApiError && erro.status === 404) return null
+        throw erro
+      }
+    },
   })
 }

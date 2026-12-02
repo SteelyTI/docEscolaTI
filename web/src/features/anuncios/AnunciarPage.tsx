@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ChevronLeft, ImagePlus, Info, LocateFixed, Plus, Trash2, X, Zap } from 'lucide-react'
-import { useCriarAnuncio, type NovoAnuncio } from '@/api/anuncios'
+import { useCriarAnuncio, useReferenciaPreco, type NovoAnuncio } from '@/api/anuncios'
 import { mensagemDeErro } from '@/api/erros'
 import { ApiError } from '@/api/http'
-import { CATEGORIAS, CIDADES_REFERENCIA, CONDICOES, categoria, centavosDe, preco, rotuloCondicao } from '@/lib/anuncios'
+import { CATEGORIAS, CIDADES_REFERENCIA, CONDICOES, categoria, centavosDe, erroDePreco, PRECO_MAXIMO_CENTAVOS, preco, precoForaDaFaixa, rotuloCondicao } from '@/lib/anuncios'
 import { cn } from '@/lib/cn'
 import { disponivel } from '@/lib/recursos'
 import { avisar } from '@/stores/avisos'
@@ -36,6 +36,8 @@ type Rascunho = {
   lat: number | null
   lon: number | null
   ciente: boolean
+  /** Confirmou um preço muito fora da faixa de anúncios parecidos (STY016-RN04). */
+  precoConfirmado: boolean
 }
 
 const vazio: Rascunho = {
@@ -54,12 +56,25 @@ const vazio: Rascunho = {
   lat: null,
   lon: null,
   ciente: false,
+  precoConfirmado: false,
 }
 
 const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ')
 
+const semAcento = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase()
+
+/**
+ * Quem digitou uma cidade de referência (ex.: Maringá – PR) não precisa escolhê-la de novo nos
+ * botões de localização: usa a posição aproximada dela.
+ */
+function comLocalDaCidade(r: Rascunho): Rascunho {
+  if (r.lat !== null && r.lon !== null) return r
+  const c = CIDADES_REFERENCIA.find((x) => semAcento(x.nome) === semAcento(r.cidade) && x.uf === r.estado.trim().toUpperCase())
+  return c ? { ...r, lat: c.lat, lon: c.lon } : r
+}
+
 /** Validação de cada etapa (STY016; limites do backend EDTS-373). */
-function errosDaEtapa(etapa: number, r: Rascunho): Record<string, string> {
+function errosDaEtapa(etapa: number, r: Rascunho, precoFora: 'abaixo' | 'acima' | null = null): Record<string, string> {
   const e: Record<string, string> = {}
   if (etapa === 0 && r.fotos.length === 0) e.fotos = 'Adicione pelo menos uma foto da peça.'
   if (etapa === 1) {
@@ -68,8 +83,9 @@ function errosDaEtapa(etapa: number, r: Rascunho): Record<string, string> {
     if (r.condicao === 'DEFEITO_SUCATA' && r.descricao.trim().length < 10) e.descricao = 'Descreva o defeito.'
   }
   if (etapa === 2) {
-    const centavos = centavosDe(r.preco)
-    if (centavos === null || centavos <= 0) e.preco = 'Informe o preço em reais.'
+    const erroPreco = erroDePreco(r.preco)
+    if (erroPreco) e.preco = erroPreco
+    else if (precoFora && !r.precoConfirmado) e.precoConfirmado = 'Confira o valor: confirme o preço ou ajuste antes de continuar.'
     if (r.cidade.trim().length < 2) e.cidade = 'Informe a cidade.'
     if (!UFS.includes(r.estado.trim().toUpperCase())) e.estado = 'Use a sigla do estado, ex.: PR.'
     if (r.lat === null || r.lon === null) e.local = 'Use sua localização ou escolha uma cidade de referência.'
@@ -113,7 +129,12 @@ export default function AnunciarPage() {
   useEffect(() => () => previas.forEach((u) => URL.revokeObjectURL(u)), [previas])
   useEffect(() => titulo.current?.focus(), [etapa])
 
-  const atualizar = <K extends keyof Rascunho>(campo: K, valor: Rascunho[K]) => setR((atual) => ({ ...atual, [campo]: valor }))
+  const atualizar = <K extends keyof Rascunho>(campo: K, valor: Rascunho[K]) =>
+    // Mudou o preço: a confirmação de preço fora da faixa vale só para o valor que a pessoa viu.
+    setR((atual) => ({ ...atual, [campo]: valor, ...(campo === 'preco' ? { precoConfirmado: false } : {}) }))
+  const referencia = useReferenciaPreco(r.categoria, r.titulo)
+  const centavosDigitados = centavosDe(r.preco)
+  const precoFora = erroDePreco(r.preco) ? null : precoForaDaFaixa(centavosDigitados, referencia.data ?? undefined)
 
   function adicionarFotos(lista: FileList | null) {
     if (!lista) return
@@ -130,7 +151,9 @@ export default function AnunciarPage() {
   }
 
   function avancar() {
-    const e = errosDaEtapa(etapa, r)
+    const atual = etapa === 2 ? comLocalDaCidade(r) : r
+    if (atual !== r) setR(atual)
+    const e = errosDaEtapa(etapa, atual, precoFora)
     setErros(e)
     if (Object.keys(e).length) {
       // Leva até o primeiro campo com erro: no celular ele fica fora da tela.
@@ -337,7 +360,43 @@ export default function AnunciarPage() {
 
         {etapa === 2 && (
           <>
-            <CampoTexto label="Preço (R$)" required inputMode="decimal" placeholder="0,00" value={r.preco} onChange={(e) => atualizar('preco', e.target.value)} error={erros.preco} />
+            <CampoTexto
+              label="Preço (R$)"
+              required
+              inputMode="decimal"
+              placeholder="Ex.: 1.750,00"
+              value={r.preco}
+              onChange={(e) => atualizar('preco', e.target.value)}
+              error={erros.preco}
+              hint={
+                erros.preco
+                  ? undefined
+                  : centavosDigitados !== null && !erroDePreco(r.preco)
+                  ? `Vai aparecer no anúncio como ${preco(centavosDigitados)}.`
+                  : `Use vírgula para os centavos. Até ${preco(PRECO_MAXIMO_CENTAVOS)}.`
+              }
+            />
+            {referencia.data && (
+              <p className="text-13 text-muted">
+                Anúncios parecidos nesta categoria: <strong className="text-fg">{preco(referencia.data.minCents)}</strong> a{' '}
+                <strong className="text-fg">{preco(referencia.data.maxCents)}</strong>.
+              </p>
+            )}
+            {precoFora && referencia.data && (
+              <CaixaInfo tom="danger" role="alert">
+                <span className="flex flex-col gap-3 text-fg">
+                  <span>
+                    {precoFora === 'abaixo'
+                      ? 'Esse preço está muito abaixo do que anúncios parecidos pedem.'
+                      : 'Esse preço está muito acima do que anúncios parecidos pedem.'}{' '}
+                    Preços muito fora do mercado são um sinal comum de golpe, e o anúncio pode passar pela moderação antes de aparecer.
+                  </span>
+                  <CaixaSelecao checked={r.precoConfirmado} onCheckedChange={(v) => setR((a) => ({ ...a, precoConfirmado: v }))} error={erros.precoConfirmado}>
+                    Conferi: o preço de {preco(centavosDigitados ?? 0)} está certo.
+                  </CaixaSelecao>
+                </span>
+              </CaixaInfo>
+            )}
             <div className="grid grid-cols-[1fr_6rem] gap-3">
               <CampoTexto label="Cidade" required value={r.cidade} onChange={(e) => atualizar('cidade', e.target.value)} error={erros.cidade} />
               <CampoTexto label="UF" required maxLength={2} value={r.estado} onChange={(e) => atualizar('estado', e.target.value.toUpperCase())} error={erros.estado} />
@@ -400,10 +459,13 @@ export default function AnunciarPage() {
         )}
 
         <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 md:flex-row md:justify-between">
-          <Button variant="secondary" icon={<ChevronLeft aria-hidden="true" className="size-4" />} disabled={etapa === 0 || criar.isPending} onClick={() => setEtapa(etapa - 1)}>
-            Voltar
-          </Button>
-          <Button loading={criar.isPending} icon={etapa === 3 ? <Zap aria-hidden="true" className="size-4" /> : undefined} onClick={avancar}>
+          {/* Na primeira etapa não há para onde voltar: o botão desativado só ocupava espaço. */}
+          {etapa > 0 && (
+            <Button variant="secondary" icon={<ChevronLeft aria-hidden="true" className="size-4" />} disabled={criar.isPending} onClick={() => setEtapa(etapa - 1)}>
+              Voltar
+            </Button>
+          )}
+          <Button className="md:ml-auto" loading={criar.isPending} icon={etapa === 3 ? <Zap aria-hidden="true" className="size-4" /> : undefined} onClick={avancar}>
             {etapa === 3 ? 'Publicar anúncio' : 'Continuar'}
           </Button>
         </div>

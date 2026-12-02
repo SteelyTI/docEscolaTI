@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { LocateFixed, Search, SlidersHorizontal } from 'lucide-react'
 import { useBusca, type FiltrosBusca } from '@/api/anuncios'
-import { CATEGORIAS, CIDADES_REFERENCIA, CONDICOES, centavosDe } from '@/lib/anuncios'
+import { CATEGORIAS, CIDADES_REFERENCIA, CONDICOES, centavosDe, preco } from '@/lib/anuncios'
 import { cn } from '@/lib/cn'
 import { MetaPagina } from '@/components/MetaPagina'
 import { GradeAnuncios } from '@/components/anuncios/CartaoAnuncio'
@@ -28,6 +28,9 @@ function lerFiltros(params: URLSearchParams): FiltrosBusca {
   }
 }
 
+/** 175000 → "1.750,00": o valor volta para o campo no mesmo formato que a pessoa digita. */
+const valorDoCampo = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 /** Telas 015 a 019 · Resultado de busca e filtro por localização (STY020; busca por raio da EDTS-373). */
 export default function BuscarPage() {
   const [params, setParams] = useSearchParams()
@@ -35,6 +38,9 @@ export default function BuscarPage() {
   const busca = useBusca(filtros)
   const [localizando, setLocalizando] = useState(false)
   const [erroLocal, setErroLocal] = useState<string | null>(null)
+  const [avisoPreco, setAvisoPreco] = useState<string | null>(null)
+  // No celular os filtros começam recolhidos para os resultados aparecerem logo; a partir de 768 px ficam sempre abertos.
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
 
   function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -46,8 +52,13 @@ export default function BuscarPage() {
       const v = String(dados.get(chave) ?? '')
       if (v) novo.set(chave, v)
     }
-    const min = centavosDe(String(dados.get('min') ?? ''))
-    const max = centavosDe(String(dados.get('max') ?? ''))
+    let min = centavosDe(String(dados.get('min') ?? ''))
+    let max = centavosDe(String(dados.get('max') ?? ''))
+    // STY020-RN02: mínimo maior que o máximo → inverte os limites e avisa o ajuste.
+    if (min !== null && max !== null && min > max) {
+      ;[min, max] = [max, min]
+      setAvisoPreco(`Invertemos os preços: de ${preco(min)} a ${preco(max)}.`)
+    } else setAvisoPreco(null)
     if (min !== null) novo.set('min', String(min))
     if (max !== null) novo.set('max', String(max))
     const cidade = CIDADES_REFERENCIA.find((c) => c.nome === dados.get('cidade'))
@@ -85,6 +96,7 @@ export default function BuscarPage() {
   const temLocal = filtros.lat !== undefined && filtros.lon !== undefined
   const cidadeAtual = CIDADES_REFERENCIA.find((c) => c.lat === filtros.lat && c.lon === filtros.lon)?.nome ?? (temLocal ? 'atual' : '')
   const total = busca.data?.length ?? 0
+  const filtrosAtivos = [filtros.categoria, filtros.condicao, filtros.preco_min_centavos, filtros.preco_max_centavos, temLocal || undefined].filter((v) => v !== undefined).length
 
   return (
     <div className="flex flex-col gap-6">
@@ -103,8 +115,20 @@ export default function BuscarPage() {
           <input id="busca-q" name="q" type="search" defaultValue={filtros.q} placeholder="Ex.: RTX 3060, Ryzen 5, DDR4 16 GB" className={cn(classeEntrada, 'pl-11')} />
         </div>
 
-        <fieldset className="grid gap-4 md:grid-cols-2">
-          <legend className="mb-2 flex items-center gap-2 text-13 font-semibold">
+        <Button
+          variant="secondary"
+          className="md:hidden"
+          aria-expanded={filtrosAbertos}
+          aria-controls="busca-filtros"
+          icon={<SlidersHorizontal aria-hidden="true" className="size-4" />}
+          onClick={() => setFiltrosAbertos((v) => !v)}
+        >
+          {filtrosAbertos ? 'Esconder filtros' : 'Mostrar filtros'}
+          {filtrosAtivos > 0 && ` (${filtrosAtivos} ${filtrosAtivos === 1 ? 'ativo' : 'ativos'})`}
+        </Button>
+
+        <fieldset id="busca-filtros" className={cn('grid gap-4 md:grid-cols-2', !filtrosAbertos && 'hidden md:grid')}>
+          <legend className="sr-only mb-2 items-center gap-2 text-13 font-semibold md:not-sr-only md:flex">
             <SlidersHorizontal aria-hidden="true" className="size-4 text-icon" /> Filtros
           </legend>
           <div className="flex flex-col gap-2">
@@ -132,15 +156,20 @@ export default function BuscarPage() {
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-2">
               <RotuloCampo htmlFor="busca-min" label="Preço mínimo (R$)" />
-              <input id="busca-min" name="min" inputMode="decimal" defaultValue={filtros.preco_min_centavos != null ? filtros.preco_min_centavos / 100 : ''} className={classeEntrada} />
+              <input id="busca-min" name="min" inputMode="decimal" placeholder="0,00" defaultValue={filtros.preco_min_centavos != null ? valorDoCampo(filtros.preco_min_centavos) : ''} className={classeEntrada} />
             </div>
             <div className="flex flex-col gap-2">
               <RotuloCampo htmlFor="busca-max" label="Preço máximo (R$)" />
-              <input id="busca-max" name="max" inputMode="decimal" defaultValue={filtros.preco_max_centavos != null ? filtros.preco_max_centavos / 100 : ''} className={classeEntrada} />
+              <input id="busca-max" name="max" inputMode="decimal" placeholder="0,00" defaultValue={filtros.preco_max_centavos != null ? valorDoCampo(filtros.preco_max_centavos) : ''} className={classeEntrada} />
             </div>
+            {avisoPreco && (
+              <p role="status" className="col-span-2 text-13 text-muted">
+                {avisoPreco}
+              </p>
+            )}
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2 flex flex-col gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+            <div className="flex min-w-0 flex-col gap-2">
               <RotuloCampo htmlFor="busca-cidade" label="Perto de" />
               <select id="busca-cidade" name="cidade" defaultValue={cidadeAtual} className={classeEntrada}>
                 <option value="">Qualquer lugar</option>

@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { DropdownMenu } from 'radix-ui'
-import { Bell, ChevronDown, CircleHelp, Handshake, Heart, House, Leaf, LogOut, MessageCircle, Package, Plus, Recycle, Scale, Search, ShieldCheck, Tag, User, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Bell, ChevronDown, CircleHelp, Gavel, Gauge, Handshake, Heart, House, Leaf, LogOut, MessageCircle, Package, Plus, Recycle, Scale, ScanLine, Search, ShieldCheck, Tag, User, Wallet } from 'lucide-react'
 import { useSair, useSessao } from '@/api/auth'
 import { useEncerrarSessaoLocal } from '@/api/conta'
+import { PAPEL_MODERADOR, useMeuPapel } from '@/api/garantia'
+import { useComparador } from '@/stores/comparador'
 import { avisar } from '@/stores/avisos'
 import { cn } from '@/lib/cn'
 import { telaDisponivel } from '@/lib/recursos'
 import { IndisponivelPage } from '@/features/paginas'
 import { Avatar, Logo } from '@/components/ui/Marca'
+import { Carregando } from '@/components/ui/Spinner'
+import { preCarregarPrincipais } from '@/rotas'
 import { Button } from '@/components/ui/Button'
 import { Confirmacao } from '@/components/ui/Modal'
 import { StatusServidor } from '@/components/StatusServidor'
@@ -36,6 +40,8 @@ function MenuUsuario() {
   const encerrarLocal = useEncerrarSessaoLocal()
   const navigate = useNavigate()
   const [confirmarSaida, setConfirmarSaida] = useState(false)
+  const papel = useMeuPapel(Boolean(usuario))
+  const comparando = useComparador((e) => e.ids.length)
 
   if (!usuario) {
     return (
@@ -85,9 +91,29 @@ function MenuUsuario() {
             <DropdownMenu.Item className={item} onSelect={() => navigate('/favoritos')}>
               <Heart aria-hidden="true" className="size-4 text-icon" /> Favoritos
             </DropdownMenu.Item>
+            {comparando > 0 && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/comparar')}>
+                <ArrowLeftRight aria-hidden="true" className="size-4 text-icon" /> Comparar ({comparando})
+              </DropdownMenu.Item>
+            )}
+            {telaDisponivel('/leiloes') && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/leiloes')}>
+                <Gavel aria-hidden="true" className="size-4 text-icon" /> Leilões
+              </DropdownMenu.Item>
+            )}
+            {telaDisponivel('/scanner') && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/scanner')}>
+                <ScanLine aria-hidden="true" className="size-4 text-icon" /> Scanner IA
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item className={item} onSelect={() => navigate('/disputas')}>
               <Scale aria-hidden="true" className="size-4 text-icon" /> Disputas e denúncias
             </DropdownMenu.Item>
+            {papel.data?.role === PAPEL_MODERADOR && (
+              <DropdownMenu.Item className={item} onSelect={() => navigate('/moderacao')}>
+                <Gauge aria-hidden="true" className="size-4 text-icon" /> Moderação
+              </DropdownMenu.Item>
+            )}
             {telaDisponivel('/impacto-esg') && (
               <DropdownMenu.Item className={item} onSelect={() => navigate('/impacto-esg')}>
                 <Leaf aria-hidden="true" className="size-4 text-icon" /> Impacto ESG
@@ -171,6 +197,8 @@ function Busca() {
 export function AppShell() {
   useFocoNaTroca()
   const { pathname } = useLocation()
+  // Com o navegador ocioso, baixa as telas da navegação principal: o primeiro toque nelas abre na hora.
+  useEffect(() => preCarregarPrincipais(), [])
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[auto_1fr]">
@@ -233,7 +261,8 @@ export function AppShell() {
         </header>
 
         <main id="conteudo" className="bottom-nav-offset mx-auto w-full max-w-content flex-1 px-4 pt-6 md:px-6 lg:px-10 lg:pb-12">
-          {telaDisponivel(pathname) ? <Outlet /> : <IndisponivelPage />}
+          {/* Suspense aqui, não no App: ao abrir uma tela nova o menu e o cabeçalho continuam na tela. */}
+          <Suspense fallback={<Carregando />}>{telaDisponivel(pathname) ? <Outlet /> : <IndisponivelPage />}</Suspense>
         </main>
 
         <footer className="hidden items-center justify-between gap-4 border-t border-line px-10 py-6 text-13 text-muted lg:flex">

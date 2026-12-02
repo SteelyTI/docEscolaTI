@@ -170,6 +170,7 @@ export function handlersNegocios(autenticar: Autenticar) {
       const p = new URL(request.url).searchParams
       const anuncio = obterAnuncio(p.get('offerId') ?? '')
       if (!anuncio) return problema(404, 'OFFER_NOT_AVAILABLE', 'Anúncio indisponível.')
+      if (anuncio.seller_id === id) return problema(422, 'OWN_OFFER', 'Não é possível comprar o próprio anúncio.')
       const proposta = p.get('proposalId') ? propostas.get(p.get('proposalId') as string) : undefined
       if (p.get('proposalId') && (!proposta || proposta.status !== 'ACEITA' || proposta.offerId !== anuncio.id)) {
         return problema(409, 'PROPOSAL_NOT_ACCEPTED', 'Essa proposta não vale mais para este anúncio.')

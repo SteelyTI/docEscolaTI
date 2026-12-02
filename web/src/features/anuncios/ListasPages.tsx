@@ -22,6 +22,7 @@ export function FavoritosPage() {
         <h1 className="font-title text-24 font-bold">Favoritos</h1>
         <p className="text-14 text-muted">Anúncios que você salvou para ver depois.</p>
       </header>
+      <h2 className="sr-only">Anúncios salvos</h2>
       <GradeAnuncios
         anuncios={favoritos.data}
         carregando={favoritos.isPending}
@@ -174,6 +175,7 @@ export function MeusAnunciosPage() {
           </Link>
         </Button>
       </header>
+      <h2 className="sr-only">Anúncios ativos</h2>
       <CaixaInfo>Por enquanto aparecem só os anúncios ativos. Os pausados voltam a aparecer aqui quando o servidor tiver a lista de anúncios de cada pessoa.</CaixaInfo>
       <GradeAnuncios
         anuncios={meus}

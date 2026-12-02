@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Check, Handshake, X } from 'lucide-react'
 import {
   useAceitarProposta, useConversas, useContraproposta, useEnviarProposta, usePropostas, useRecusarProposta,
@@ -54,7 +54,7 @@ export function EnviarPropostaDialog({ anuncioId, precoAnuncio, aberto, aoMudar 
         onSuccess: () => {
           avisar('Proposta enviada. O vendedor tem 24 h para responder.')
           aoMudar(false)
-          navigate('/propostas')
+          navigate('/propostas?aba=enviadas')
         },
         onError: (er) => avisar(mensagemDeErro(er), 'erro'),
       },
@@ -161,7 +161,9 @@ function AcoesProposta({ p, papel }: { p: Proposta; papel: 'recebidas' | 'enviad
 
 /** Propostas recebidas e enviadas (telas 024 e 023). */
 export default function PropostasPage() {
-  const [papel, setPapel] = useState<'recebidas' | 'enviadas'>('recebidas')
+  // ?aba=enviadas: quem acabou de enviar uma proposta cai direto na lista em que ela aparece.
+  const [params] = useSearchParams()
+  const [papel, setPapel] = useState<'recebidas' | 'enviadas'>(params.get('aba') === 'enviadas' ? 'enviadas' : 'recebidas')
   const propostas = usePropostas(papel)
   const { data: usuario } = useSessao()
   const lista = propostas.data?.pages.flatMap((p) => p.data) ?? []

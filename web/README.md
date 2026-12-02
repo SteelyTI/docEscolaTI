@@ -90,7 +90,7 @@ Variáveis de ambiente: veja [.env.example](.env.example).
 | `/` | Feed de anúncios com filtro por categoria e paginação por cursor | 001 · STY020 |
 | `/buscar` | Busca por texto, categoria, condição, preço e raio a partir de uma cidade ou da sua localização | 015 a 019 · STY020 |
 | `/anuncios/:id` | Detalhe com especificações, favoritar e comparar; quem anunciou edita, pausa, reativa, impulsiona, vê estatísticas e exclui | 008 a 011, 044 · STY016, STY018, STY019 |
-| `/anunciar` | Criar anúncio em 4 etapas (fotos, detalhes, preço e local, revisão) | 003 a 006 · STY016 |
+| `/anunciar` | Criar anúncio em 4 etapas (fotos, detalhes, preço e local, revisão). Preço de R$ 0,01 a R$ 1.000.000,00 (teto do backend) e faixa de anúncios parecidos com confirmação quando o preço foge muito dela (STY016-RN04; aparece quando `/offers/price-reference` estiver em `rotas-backend.json`) | 003 a 006 · STY016 |
 | `/anuncios`, `/favoritos`, `/comparar` | Meus anúncios (só os ativos, por enquanto), favoritos e comparador de especificações | 007, 012, 013 |
 | `/pedidos/:id/garantia` | Solicitar garantia com relato, vídeo e número de série | 032 · STY031 |
 | `/pedidos/:id/disputa` | Abrir disputa (reclamação) | 034 · STY033 |

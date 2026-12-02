@@ -5,7 +5,7 @@ import { useSessao } from '@/api/auth'
 import { useCriarLeilao, useDarLance, useLeilao, useLeiloes, type Leilao } from '@/api/leiloes'
 import { ehCodigo, mensagemDeErro } from '@/api/erros'
 import { centavosDe, preco } from '@/lib/anuncios'
-import { mmss } from '@/lib/formatar'
+import { cronometro } from '@/lib/formatar'
 import { avisar } from '@/stores/avisos'
 import { MetaPagina } from '@/components/MetaPagina'
 import { Button } from '@/components/ui/Button'
@@ -41,7 +41,7 @@ function ItemLeilao({ l }: { l: Leilao }) {
       <p className="text-13 text-muted">
         Valor atual <span className="font-semibold text-fg">{preco(l.valor_vigente_centavos || l.lance_inicial_centavos)}</span>
       </p>
-      <Link to={`/leiloes/${l.id}`} className="mt-auto text-14 font-semibold text-brand underline-offset-4 hover:underline">
+      <Link to={`/leiloes/${l.id}`} className="mt-auto inline-flex min-h-11 items-center self-start text-14 font-semibold text-brand underline-offset-4 hover:underline">
         Ver leilão
       </Link>
     </Cartao>
@@ -50,7 +50,7 @@ function ItemLeilao({ l }: { l: Leilao }) {
 
 function Estado({ leilao, restante }: { leilao: Leilao; restante: number }) {
   if (leilao.status === 'ENCERRADO' || restante === 0) return <Etiqueta>Encerrado</Etiqueta>
-  return <Etiqueta tom="brand" icon={<Timer aria-hidden="true" size={14} />}>Aberto · termina em {mmss(restante)}</Etiqueta>
+  return <Etiqueta tom="brand" icon={<Timer aria-hidden="true" size={14} />}>Aberto · termina em {cronometro(restante)}</Etiqueta>
 }
 
 /** Lista de leilões ativos (tela de leilões em tempo real, EDTS-417). */
@@ -243,7 +243,7 @@ export function LeilaoPage() {
       <p className="text-13 text-muted">
         Você só vê o valor atual e o seu lance. O histórico completo de lances não é exibido nesta versão.
       </p>
-      <Link to="/leiloes" className="text-14 font-semibold text-brand underline-offset-4 hover:underline">
+      <Link to="/leiloes" className="inline-flex min-h-11 items-center self-start text-14 font-semibold text-brand underline-offset-4 hover:underline">
         Voltar para leilões
       </Link>
     </div>

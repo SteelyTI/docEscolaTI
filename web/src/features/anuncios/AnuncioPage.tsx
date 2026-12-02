@@ -16,7 +16,7 @@ import {
 import { useSessao } from '@/api/auth'
 import { mensagemDeErro } from '@/api/erros'
 import { ApiError } from '@/api/http'
-import { CONDICOES, boostAtivo, categoria, centavosDe, preco, rotuloCondicao } from '@/lib/anuncios'
+import { CONDICOES, boostAtivo, categoria, centavosDe, erroDePreco, preco, rotuloCondicao } from '@/lib/anuncios'
 import { dataHora, numeroInteiro } from '@/lib/formatar'
 import { avisar } from '@/stores/avisos'
 import { useComparador } from '@/stores/comparador'
@@ -104,9 +104,12 @@ function DialogoEditar({ anuncio, aberto, aoMudar }: { anuncio: Anuncio; aberto:
           e.preventDefault()
           const d = new FormData(e.currentTarget)
           const titulo = String(d.get('titulo') ?? '').trim()
-          const centavos = centavosDe(String(d.get('preco') ?? ''))
+          const textoPreco = String(d.get('preco') ?? '')
+          const centavos = centavosDe(textoPreco)
           if (titulo.length < 3) return setErro('O título precisa de pelo menos 3 caracteres.')
-          if (centavos === null) return setErro('Informe um preço válido.')
+          // Mesma regra de preço da criação: maior que zero e até o teto do backend.
+          const erroPreco = erroDePreco(textoPreco)
+          if (erroPreco || centavos === null) return setErro(erroPreco ?? 'Informe um preço válido.')
           setErro(null)
           editar.mutate(
             { titulo, preco_centavos: centavos, condicao: String(d.get('condicao')), descricao: String(d.get('descricao') ?? '').trim() || null },
@@ -322,66 +325,34 @@ export default function AnuncioPage() {
   return (
     <article className="flex flex-col gap-6">
       <MetaPagina titulo={anuncio.titulo} descricao={`${anuncio.titulo} por ${preco(anuncio.preco_centavos)} em ${anuncio.cidade} – ${anuncio.estado}.`} />
-      <nav aria-label="Caminho" className="text-13 text-muted">
-        <Link to="/buscar" className="hover:text-fg hover:underline">
+      <nav aria-label="Caminho" className="flex flex-wrap items-center gap-x-1 text-13 text-muted">
+        <Link to="/buscar" className="inline-flex min-h-6 items-center hover:text-fg hover:underline">
           Buscar
-        </Link>{' '}
-        / {cat.rotulo}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <Link to={`/buscar?categoria=${anuncio.categoria}`} className="inline-flex min-h-6 items-center hover:text-fg hover:underline">
+          {cat.rotulo}
+        </Link>
       </nav>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:items-start">
-        <div className="flex flex-col gap-6">
-          <div className="overflow-hidden rounded-lg border border-line">
-            <Galeria key={anuncio.id} anuncio={anuncio}>
-              {boostAtivo(anuncio.boost_active_until) && (
-                <Etiqueta className="absolute left-3 top-3" icon={<Zap className="size-3" />}>
-                  Impulsionado
-                </Etiqueta>
-              )}
-              {Boolean(anuncio.fotos?.length) && (
-                <p className="absolute bottom-3 left-3 rounded-full bg-overlay px-3 py-1 text-11 font-medium text-muted">
-                  {anuncio.fotos?.length} {anuncio.fotos?.length === 1 ? 'foto' : 'fotos'} sem metadados de localização
-                </p>
-              )}
-            </Galeria>
-          </div>
-
-          {anuncio.descricao && (
-            <section aria-labelledby="titulo-descricao" className="flex flex-col gap-2">
-              <h2 id="titulo-descricao" className="font-title text-18 font-bold">
-                Descrição
-              </h2>
-              <p className="whitespace-pre-line text-15 text-muted">{anuncio.descricao}</p>
-            </section>
-          )}
-
-          <section aria-labelledby="titulo-specs" className="flex flex-col gap-2">
-            <h2 id="titulo-specs" className="font-title text-18 font-bold">
-              Especificações
-            </h2>
-            {specs.length === 0 ? (
-              <p className="text-14 text-muted">Quem anunciou não informou especificações.</p>
-            ) : (
-              <Cartao className="overflow-hidden">
-                <table className="w-full text-14">
-                  <caption className="sr-only">Especificações técnicas</caption>
-                  <tbody className="divide-y divide-line">
-                    {specs.map(([chave, valor]) => (
-                      <tr key={chave}>
-                        <th scope="row" className="w-2/5 px-4 py-3 text-left font-medium text-muted">
-                          {chave}
-                        </th>
-                        <td className="px-4 py-3">{valor}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Cartao>
+      {/* No celular: foto, título/preço/compra e depois os detalhes. No desktop: painel fixo à direita. */}
+      <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:grid-rows-[auto_1fr] lg:items-start">
+        <div className="overflow-hidden rounded-lg border border-line lg:col-start-1 lg:row-start-1">
+          <Galeria key={anuncio.id} anuncio={anuncio}>
+            {boostAtivo(anuncio.boost_active_until) && (
+              <Etiqueta className="absolute left-3 top-3" icon={<Zap className="size-3" />}>
+                Impulsionado
+              </Etiqueta>
             )}
-          </section>
+            {Boolean(anuncio.fotos?.length) && (
+              <p className="absolute bottom-3 left-3 rounded-full bg-overlay px-3 py-1 text-11 font-medium text-muted">
+                {anuncio.fotos?.length} {anuncio.fotos?.length === 1 ? 'foto' : 'fotos'} sem metadados de localização
+              </p>
+            )}
+          </Galeria>
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Cartao className="flex flex-col gap-4 p-5">
             <div className="flex items-start justify-between gap-3">
               <h1 className="font-title text-20 font-bold">{anuncio.titulo}</h1>
@@ -402,10 +373,10 @@ export default function AnuncioPage() {
             </p>
             <p className="flex items-center gap-4 text-13 text-muted">
               <span className="flex items-center gap-1.5">
-                <Eye aria-hidden="true" className="size-4 text-icon" /> {numeroInteiro(anuncio.views_count)} visualizações
+                <Eye aria-hidden="true" className="size-4 text-icon" /> {numeroInteiro(anuncio.views_count)} {anuncio.views_count === 1 ? 'visualização' : 'visualizações'}
               </span>
               <span className="flex items-center gap-1.5">
-                <Heart aria-hidden="true" className="size-4 text-icon" /> {numeroInteiro(anuncio.favorites_count)} favoritos
+                <Heart aria-hidden="true" className="size-4 text-icon" /> {numeroInteiro(anuncio.favorites_count)} {anuncio.favorites_count === 1 ? 'favorito' : 'favoritos'}
               </span>
             </p>
             <Button
@@ -458,6 +429,43 @@ export default function AnuncioPage() {
           {!dono && <DenunciarDialog usuarioId={anuncio.seller_id} pedidoId={undefined} aberto={denunciar} aoMudar={setDenunciar} />}
           {!dono && <EnviarPropostaDialog anuncioId={anuncio.id} precoAnuncio={anuncio.preco_centavos} aberto={proposta} aoMudar={setProposta} />}
         </aside>
+
+        <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-2">
+          {anuncio.descricao && (
+            <section aria-labelledby="titulo-descricao" className="flex flex-col gap-2">
+              <h2 id="titulo-descricao" className="font-title text-18 font-bold">
+                Descrição
+              </h2>
+              <p className="whitespace-pre-line text-15 text-muted">{anuncio.descricao}</p>
+            </section>
+          )}
+
+          <section aria-labelledby="titulo-specs" className="flex flex-col gap-2">
+            <h2 id="titulo-specs" className="font-title text-18 font-bold">
+              Especificações
+            </h2>
+            {specs.length === 0 ? (
+              <p className="text-14 text-muted">Quem anunciou não informou especificações.</p>
+            ) : (
+              <Cartao className="overflow-hidden">
+                <table className="w-full text-14">
+                  <caption className="sr-only">Especificações técnicas</caption>
+                  <tbody className="divide-y divide-line">
+                    {specs.map(([chave, valor]) => (
+                      <tr key={chave}>
+                        <th scope="row" className="w-2/5 px-4 py-3 text-left font-medium text-muted">
+                          {chave}
+                        </th>
+                        <td className="px-4 py-3">{valor}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Cartao>
+            )}
+          </section>
+        </div>
+
       </div>
     </article>
   )

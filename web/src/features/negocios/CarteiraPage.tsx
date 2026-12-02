@@ -41,7 +41,7 @@ function Movimento({ l }: { l: Lancamento }) {
   )
 }
 
-function DialogoValor({ titulo, aberto, aoMudar, aoConfirmar, carregando, rotuloBotao, aviso }: {
+function DialogoValor({ titulo, aberto, aoMudar, aoConfirmar, carregando, rotuloBotao, aviso, maximoCentavos }: {
   titulo: string
   aberto: boolean
   aoMudar: (v: boolean) => void
@@ -49,18 +49,33 @@ function DialogoValor({ titulo, aberto, aoMudar, aoConfirmar, carregando, rotulo
   carregando: boolean
   rotuloBotao: string
   aviso?: string
+  /** Limite do valor (saldo disponível no saque). Com 0, o diálogo explica e não deixa enviar. */
+  maximoCentavos?: number
 }) {
+  const [erro, setErro] = useState<string | null>(null)
+  const semSaldo = maximoCentavos === 0
   function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const centavos = centavosDe(String(new FormData(e.currentTarget).get('valor') ?? ''))
-    if (!centavos) return avisar('Informe um valor maior que zero.', 'erro')
+    if (!centavos) return setErro('Informe um valor maior que zero.')
+    if (maximoCentavos !== undefined && centavos > maximoCentavos) return setErro(`O valor passa do saldo disponível (${preco(maximoCentavos)}).`)
+    setErro(null)
     aoConfirmar(centavos)
   }
   return (
-    <Modal aberto={aberto} aoMudar={aoMudar} titulo={titulo} descricao={aviso}>
-      <form onSubmit={enviar} className="flex flex-col gap-4">
-        <CampoTexto label="Valor (R$)" name="valor" required inputMode="decimal" placeholder="0,00" />
-        <Button type="submit" full loading={carregando}>
+    <Modal
+      aberto={aberto}
+      aoMudar={(v) => {
+        if (!v) setErro(null)
+        aoMudar(v)
+      }}
+      titulo={titulo}
+      descricao={aviso}
+    >
+      <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
+        {semSaldo && <CaixaInfo>Você ainda não tem saldo para sacar. O valor das vendas entra aqui depois que a entrega é confirmada.</CaixaInfo>}
+        <CampoTexto label="Valor (R$)" name="valor" required inputMode="decimal" placeholder="0,00" disabled={semSaldo} error={erro ?? undefined} onChange={() => erro && setErro(null)} />
+        <Button type="submit" full loading={carregando} disabled={semSaldo}>
           {rotuloBotao}
         </Button>
       </form>
@@ -226,6 +241,7 @@ export default function CarteiraPage() {
         carregando={sacar.isPending}
         rotuloBotao="Sacar"
         aviso={`Saldo disponível: ${preco(money.availableCents)}.`}
+        maximoCentavos={money.availableCents}
         aoConfirmar={(centavos) =>
           sacar.mutate(
             { amountCents: centavos },

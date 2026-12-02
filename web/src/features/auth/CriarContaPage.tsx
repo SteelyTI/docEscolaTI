@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CODIGOS_ERRO, cadastroSchema, formatarCpf, formatarData, type CadastroPayload } from '@steely/schemas'
@@ -19,6 +19,8 @@ const camposApi = ['fullName', 'email', 'cpf', 'birthDate', 'password'] as const
 /** Tela 02 · Criar conta (STY001, STY004; RN01 a RN07). */
 export default function CriarContaPage() {
   const navigate = useNavigate()
+  // Quem veio de uma tela protegida (ex.: comprar) volta para ela depois de criar a conta.
+  const de = (useLocation().state as { de?: string } | null)?.de
   const cadastrar = useCadastrar()
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const [chaveCaptcha, setChaveCaptcha] = useState(0)
@@ -41,9 +43,9 @@ export default function CriarContaPage() {
       { ...dados, captchaToken },
       {
         onSuccess: (envio) => {
-          if (!envio.emailConfirmed) return navigate('/verificar-email', { state: envio })
+          if (!envio.emailConfirmed) return navigate('/verificar-email', { state: { ...envio, de } })
           avisar('Conta criada. Entre com seu e-mail e senha.')
-          navigate('/entrar')
+          navigate('/entrar', { state: de ? { de } : undefined })
         },
         onError: (e) => {
           if (e instanceof ApiError) {
@@ -72,7 +74,7 @@ export default function CriarContaPage() {
             {duplicado ? (
               <>
                 Já existe uma conta com este e-mail ou CPF.{' '}
-                <Link to="/entrar" className="font-semibold text-brand underline underline-offset-2">
+                <Link to="/entrar" state={de ? { de } : undefined} className="font-semibold text-brand underline underline-offset-2">
                   Entrar
                 </Link>{' '}
                 ou{' '}
@@ -120,7 +122,8 @@ export default function CriarContaPage() {
                 autoComplete="bday"
                 required
                 error={erros.birthDate?.message}
-                hint="É preciso ter 18 anos ou mais."
+                // Sem repetir a dica quando o próprio erro já fala da idade.
+                hint={erros.birthDate?.message?.includes('18 anos') ? undefined : 'É preciso ter 18 anos ou mais.'}
                 name={field.name}
                 ref={field.ref}
                 value={field.value}
@@ -180,7 +183,7 @@ export default function CriarContaPage() {
 
       <p className="text-center text-14 text-muted">
         Já tem conta?{' '}
-        <Link to="/entrar" className="font-semibold text-brand hover:underline">
+        <Link to="/entrar" state={de ? { de } : undefined} className="font-semibold text-brand hover:underline">
           Entrar
         </Link>
       </p>

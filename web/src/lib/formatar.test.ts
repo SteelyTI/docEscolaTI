@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { haQuanto, mesAno, mmss, quilos, umaCasa } from './formatar'
+import { cronometro, haQuanto, mesAno, mmss, quilos, umaCasa } from './formatar'
 
 describe('formatação pt-BR', () => {
   it('usa vírgula decimal', () => {
@@ -17,6 +17,9 @@ describe('formatação pt-BR', () => {
   })
   it('formata contagem regressiva', () => {
     expect(mmss(297)).toBe('04:57')
+    expect(cronometro(297)).toBe('04:57')
+    expect(cronometro(7183)).toBe('1:59:43')
+    expect(cronometro(86400)).toBe('24:00:00')
     expect(mmss(-5)).toBe('00:00')
   })
 })

@@ -49,3 +49,10 @@ export function mmss(segundos: number): string {
   const s = Math.max(0, Math.ceil(segundos))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
+
+/** Cronômetro longo: "1:59:43" a partir de 1 hora (evita "119:43"); abaixo disso, o mesmo que `mmss`. */
+export function cronometro(segundos: number): string {
+  const s = Math.max(0, Math.ceil(segundos))
+  if (s < 3600) return mmss(s)
+  return `${Math.floor(s / 3600)}:${mmss(s % 3600)}`
+}

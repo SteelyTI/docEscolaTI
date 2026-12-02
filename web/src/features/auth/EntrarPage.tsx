@@ -195,7 +195,7 @@ export default function EntrarPage() {
           Entrar na plataforma
         </Button>
         {disponivel('loginPorCodigo') && (
-          <Link to="/entrar-com-codigo" className="touch-target flex items-center justify-center text-14 font-medium text-brand hover:underline">
+          <Link to="/entrar-com-codigo" state={location.state} className="touch-target flex items-center justify-center text-14 font-medium text-brand hover:underline">
             Entrar com código temporário
           </Link>
         )}
@@ -207,7 +207,9 @@ export default function EntrarPage() {
 
       <div className="flex flex-col gap-3">
         <Button asChild variant="secondary" full className="border-brand-line text-brand">
-          <Link to="/criar-conta">Criar uma nova conta</Link>
+          <Link to="/criar-conta" state={location.state}>
+            Criar uma nova conta
+          </Link>
         </Button>
         <Link to="/" className="touch-target flex items-center justify-center text-14 text-muted hover:text-fg">
           Explorar sem conta

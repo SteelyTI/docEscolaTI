@@ -43,9 +43,9 @@ export function GraficoBarras({ titulo, periodo, dados, unidade, forma = 'coluna
   return (
     <Cartao aria-labelledby={id} className="flex min-w-0 flex-col gap-3 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={id} className="text-15 font-semibold">
+        <h2 id={id} className="text-15 font-semibold">
           {titulo}
-        </h3>
+        </h2>
         {periodo && <p className="text-11 font-medium text-muted">{periodo}</p>}
       </div>
       <div className="min-w-0">

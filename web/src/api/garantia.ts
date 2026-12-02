@@ -190,9 +190,10 @@ export function useAprovarBanimento() {
 }
 
 /** Papel do usuário logado (GET /me). Decide se a área de moderação aparece. */
-export function useMeuPapel() {
+export function useMeuPapel(ativo = true) {
   return useQuery({
     queryKey: ['sessao', 'papel'],
+    enabled: ativo,
     queryFn: () => api<{ id: string; role: string }>('/me', passa<{ id: string; role: string }>()),
     retry: false,
   })

@@ -8,7 +8,6 @@ import { boostAtivo, categoria, preco, rotuloCondicao } from '@/lib/anuncios'
 import { cn } from '@/lib/cn'
 import { umaCasa } from '@/lib/formatar'
 import { avisar } from '@/stores/avisos'
-import { Carregando } from '@/components/ui/Spinner'
 import { CaixaInfo } from '@/components/ui/Exibicao'
 import { Button } from '@/components/ui/Button'
 
@@ -118,6 +117,31 @@ export function CartaoAnuncio({ anuncio, rodape }: { anuncio: Anuncio; rodape?: 
   )
 }
 
+/**
+ * Cartões provisórios com a mesma altura dos de verdade: enquanto os anúncios chegam, o que vem
+ * abaixo da grade não pula de lugar (CLS, ADR-20).
+ */
+function EsqueletoGrade() {
+  return (
+    <div role="status">
+      <span className="sr-only">Carregando anúncios…</span>
+      <ul aria-hidden="true" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className="flex flex-col overflow-hidden rounded-md border border-line bg-surface motion-safe:animate-pulse">
+            <div className="h-36 bg-field" />
+            <div className="flex flex-col gap-2 p-3">
+              <div className="h-4 w-4/5 rounded-sm bg-field" />
+              <div className="h-5 w-1/2 rounded-sm bg-field" />
+              <div className="h-3 w-3/4 rounded-sm bg-field" />
+              <div className="h-3 w-1/3 rounded-sm bg-field" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** Grade responsiva com estados de carregamento, vazio e erro. */
 export function GradeAnuncios({
   anuncios,
@@ -134,7 +158,7 @@ export function GradeAnuncios({
   aoTentarDeNovo?: () => void
   rodape?: (a: Anuncio) => ReactNode
 }) {
-  if (carregando) return <Carregando texto="Carregando anúncios…" />
+  if (carregando) return <EsqueletoGrade />
   if (erro) {
     return (
       <CaixaInfo tom="danger" role="alert">

@@ -18,13 +18,22 @@ type ModalProps = {
   children: ReactNode
 }
 
-/** Modal acessível (Radix Dialog): foco preso, Esc fecha e o foco volta ao botão que abriu. */
+/** Primeiro campo de formulário do modal: quem abre "Depositar" ou "Fazer proposta" quer digitar, não fechar. */
+function focarPrimeiroCampo(e: Event) {
+  const conteudo = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+  const campo = conteudo?.querySelector<HTMLElement>('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not(:disabled), textarea:not(:disabled)')
+  if (!campo) return
+  e.preventDefault()
+  campo.focus()
+}
+
+/** Modal acessível (Radix Dialog): foco preso no primeiro campo, Esc fecha e o foco volta ao botão que abriu. */
 export function Modal({ aberto, aoMudar, titulo, descricao, children }: ModalProps) {
   return (
     <Dialog.Root open={aberto} onOpenChange={aoMudar}>
       <Dialog.Portal>
         <Dialog.Overlay className={classeFundo} />
-        <Dialog.Content className={classeCaixa}>
+        <Dialog.Content className={classeCaixa} onOpenAutoFocus={focarPrimeiroCampo}>
           <div className="flex items-start justify-between gap-4">
             <Dialog.Title className="font-title text-18 font-bold">{titulo}</Dialog.Title>
             <Dialog.Close asChild>

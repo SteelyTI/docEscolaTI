@@ -2,14 +2,17 @@ import { CircleAlert, CircleCheck, X } from 'lucide-react'
 import { useAvisos } from '@/stores/avisos'
 import { cn } from '@/lib/cn'
 
-/** Região de avisos anunciada a leitores de tela (aria-live). */
+/**
+ * Região de avisos anunciada a leitores de tela (aria-live). No celular fica no topo, logo abaixo
+ * do cabeçalho: embaixo ela cobria a caixa do chat e os botões de ação acima da barra inferior.
+ */
 export function Avisos() {
   const { avisos, fechar } = useAvisos()
   return (
     <div
       aria-live="polite"
       aria-relevant="additions"
-      className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex flex-col items-center gap-2 lg:bottom-6 lg:left-auto lg:right-6 lg:items-end"
+      className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-center gap-2 lg:top-auto lg:bottom-6 lg:left-auto lg:right-6 lg:items-end"
     >
       {avisos.map((aviso) => (
         <div

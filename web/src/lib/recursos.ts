@@ -28,6 +28,7 @@ export const RECURSOS = {
   impactoEsg: ['/esg/me', '/esg/plataforma', '/esg/metodologia'],
   ecopontos: ['/ong/ecopontos'],
   doacao: ['/ong/doacao'],
+  referenciaPreco: ['/offers/price-reference'],
 } as const satisfies Record<string, readonly string[]>
 
 export type Recurso = keyof typeof RECURSOS

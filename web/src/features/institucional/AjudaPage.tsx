@@ -142,11 +142,14 @@ export default function AjudaPage() {
         <Accordion.Root type="multiple" defaultValue={['moderacao']} className="flex flex-col gap-3">
           {filtradas.map((p) => (
             <Accordion.Item key={p.id} value={p.id} className="rounded-md border border-line bg-surface data-[state=open]:border-brand-line">
-              <Accordion.Header>
-                <Accordion.Trigger className="group flex min-h-14 w-full items-center justify-between gap-4 px-4 text-left text-14 font-semibold">
-                  {p.pergunta}
-                  <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-icon transition-transform group-data-[state=open]:rotate-180" />
-                </Accordion.Trigger>
+              {/* h2: as perguntas vêm logo depois do h1 da página (ordem de títulos, WCAG 1.3.1). */}
+              <Accordion.Header asChild>
+                <h2>
+                  <Accordion.Trigger className="group flex min-h-14 w-full items-center justify-between gap-4 px-4 text-left text-14 font-semibold">
+                    {p.pergunta}
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-icon transition-transform group-data-[state=open]:rotate-180" />
+                  </Accordion.Trigger>
+                </h2>
               </Accordion.Header>
               <Accordion.Content className="px-4 pb-4 text-14 text-muted">{p.resposta}</Accordion.Content>
             </Accordion.Item>

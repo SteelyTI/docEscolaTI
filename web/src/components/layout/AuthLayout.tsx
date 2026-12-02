@@ -1,9 +1,11 @@
+import { Suspense } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { Recycle, ScanSearch, ShieldCheck } from 'lucide-react'
 import { useSessao } from '@/api/auth'
 import { disponivel, telaDisponivel } from '@/lib/recursos'
 import { IndisponivelPage } from '@/features/paginas'
 import { Logo } from '@/components/ui/Marca'
+import { Carregando } from '@/components/ui/Spinner'
 import { IconeEmCaixa } from '@/components/ui/Exibicao'
 import { useFocoNaTroca } from './useFocoNaTroca'
 
@@ -60,7 +62,7 @@ export function AuthLayout() {
           <Link to="/" aria-label="Steely, página inicial" className="text-fg lg:hidden">
             <Logo className="h-8" />
           </Link>
-          {telaDisponivel(location.pathname) ? <Outlet /> : <IndisponivelPage />}
+          <Suspense fallback={<Carregando />}>{telaDisponivel(location.pathname) ? <Outlet /> : <IndisponivelPage />}</Suspense>
         </div>
       </main>
     </div>

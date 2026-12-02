@@ -48,7 +48,10 @@ export function ConversasPage() {
         </CaixaInfo>
       ) : lista.length === 0 ? (
         <p className="rounded-md border border-dashed border-line p-8 text-center text-14 text-muted">
-          Você ainda não tem conversas. Abra uma pelo anúncio que te interessar.
+          Você ainda não tem conversas. Abra uma pelo anúncio que te interessar.{' '}
+          <Link to="/buscar" className="font-semibold text-brand hover:underline">
+            Buscar peças
+          </Link>
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-line rounded-md border border-line bg-surface">
@@ -94,6 +97,7 @@ export function ConversaPage() {
   const logRef = useRef<HTMLDivElement>(null)
   const alturaAntes = useRef<number | null>(null)
   const [texto, setTexto] = useState('')
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null)
 
   // Mensagem nova rola para o fim; ao carregar as antigas, a leitura continua onde estava.
   const ultima = mensagens.data?.pages[0]?.data[0]?.id
@@ -112,9 +116,14 @@ export function ConversaPage() {
   if (conversa.isPending) return <Carregando texto="Abrindo conversa…" />
   if (conversa.isError) {
     return (
-      <CaixaInfo tom="danger" role="alert">
-        <span className="text-fg">{mensagemDeErro(conversa.error, 'Conversa não encontrada.')}</span>
-      </CaixaInfo>
+      <div className="mx-auto flex max-w-xl flex-col items-start gap-4 py-10">
+        <CaixaInfo tom="danger" role="alert">
+          <span className="text-fg">{mensagemDeErro(conversa.error, 'Conversa não encontrada.')}</span>
+        </CaixaInfo>
+        <Button asChild variant="secondary">
+          <Link to="/chat">Voltar às conversas</Link>
+        </Button>
+      </div>
     )
   }
 
@@ -125,9 +134,10 @@ export function ConversaPage() {
     e.preventDefault()
     const conteudo = texto.trim()
     if (!conteudo) return
+    setErroEnvio(null)
     enviar.mutate(conteudo, {
       onSuccess: () => setTexto(''),
-      onError: (er) => avisar(mensagemDeErro(er), 'erro'),
+      onError: (er) => setErroEnvio(mensagemDeErro(er)),
     })
   }
 
@@ -152,9 +162,10 @@ export function ConversaPage() {
         </CaixaInfo>
       )}
 
-      {/* Área rolável precisa receber o teclado (axe: scrollable-region-focusable). */}
+      {/* Área rolável precisa receber o teclado (axe: scrollable-region-focusable). No celular a altura
+          acompanha a tela para a caixa de mensagem ficar visível acima da barra inferior. */}
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <div ref={logRef} tabIndex={0} className="flex h-72 flex-col gap-2 overflow-y-auto rounded-md border border-line bg-surface p-4 md:h-120" role="log" aria-live="polite" aria-label="Mensagens">
+      <div ref={logRef} tabIndex={0} className="flex h-[max(12rem,calc(100dvh-37rem))] flex-col gap-2 overflow-y-auto rounded-md border border-line bg-surface p-4 md:h-120" role="log" aria-live="polite" aria-label="Mensagens">
         {mensagens.hasNextPage && (
           <Button size="sm" variant="secondary" className="self-center" loading={mensagens.isFetchingNextPage} onClick={() => {
               alturaAntes.current = (logRef.current?.scrollHeight ?? 0) - (logRef.current?.scrollTop ?? 0)
@@ -195,7 +206,12 @@ export function ConversaPage() {
             id="mensagem"
             value={texto}
             maxLength={2000}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => {
+              setTexto(e.target.value)
+              if (erroEnvio) setErroEnvio(null)
+            }}
+            aria-invalid={erroEnvio ? true : undefined}
+            aria-describedby={erroEnvio ? 'mensagem-erro' : undefined}
             placeholder="Escreva uma mensagem"
             className="control-height min-w-0 flex-1 rounded-md border border-control bg-field px-4 text-14 focus-visible:border-brand focus-visible:outline-offset-0"
           />
@@ -203,6 +219,11 @@ export function ConversaPage() {
             <span className="sr-only">Enviar</span>
           </Button>
         </form>
+      )}
+      {erroEnvio && (
+        <p id="mensagem-erro" role="alert" className="text-13 text-danger">
+          {erroEnvio}
+        </p>
       )}
       <p className="text-11 text-muted">Não compartilhe telefone, e-mail ou endereço no chat. O Steely bloqueia esses dados.</p>
     </div>

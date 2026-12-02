@@ -112,6 +112,15 @@ export function handlersAnuncios(autenticar: Autenticar) {
   }
 
   return [
+    // Faixa de preço (EDTS-415): menor e maior preço dos anúncios ativos da mesma categoria, com 2 ou mais.
+    http.get('*/api/v1/offers/price-reference', async ({ request }) => {
+      await delay(LATENCIA)
+      if (!autenticar(request)) return problema(401, 'UNAUTHENTICATED', 'Envie Authorization: Bearer <jwt>.')
+      const categoria = new URL(request.url).searchParams.get('category') ?? ''
+      const precos = anuncios.filter((a) => a.status === 'ATIVA' && a.categoria === categoria).map((a) => a.preco_centavos)
+      if (precos.length < 2) return problema(404, 'PRICE_REFERENCE_NOT_FOUND', 'Sem referência de preço para esse modelo.')
+      return HttpResponse.json({ minCents: Math.min(...precos), maxCents: Math.max(...precos) })
+    }),
     http.get(`${BASE}/`, async ({ request }) => {
       await delay(LATENCIA)
       const url = new URL(request.url)

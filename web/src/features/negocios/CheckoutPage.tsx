@@ -36,7 +36,8 @@ export default function CheckoutPage() {
           <span className="text-fg">{mensagemDeErro(previa.error, 'Não foi possível abrir o pagamento.')}</span>
         </CaixaInfo>
         <Button asChild variant="secondary">
-          <Link to={`/anuncios/${anuncioId}`}>Voltar ao anúncio</Link>
+          {/* 404: o anúncio não existe mais, então "voltar a ele" levaria a outra página de erro. */}
+          {previa.error instanceof ApiError && previa.error.status === 404 ? <Link to="/buscar">Buscar outras peças</Link> : <Link to={`/anuncios/${anuncioId}`}>Voltar ao anúncio</Link>}
         </Button>
       </div>
     )
