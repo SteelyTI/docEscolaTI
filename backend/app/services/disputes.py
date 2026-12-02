@@ -239,6 +239,7 @@ class DisputeService:
         )
         dispute.status = DisputeStatus.EM_ANALISE_TECNICA
         order = self.ctx.store.orders[dispute.order_id]
+        order = self.ctx.store.orders[dispute.order_id]
         self.orders.add_event(order, "TECHNICAL_REPORT_SUBMITTED", "Laudo técnico enviado")
         dispute.timeline.append(TimelineEvent("REPORT_SUBMITTED", "Laudo técnico enviado", report.created_at))
         return report
@@ -293,6 +294,7 @@ class DisputeService:
         dispute.updated_at = self.ctx.now()
         if user_id == dispute.seller_id and dispute.seller_responded_at is None:
             dispute.seller_responded_at = dispute.updated_at  # a resposta do vendedor (PRM-30)
+        order = self.ctx.store.orders[dispute.order_id]
         self.orders.add_event(order, "TECHNICAL_REPORT_SUBMITTED", "Laudo técnico enviado")
         dispute.timeline.append(TimelineEvent("EVIDENCE_ADDED", "Evidência enviada", report.created_at))
         return report

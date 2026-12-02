@@ -5,7 +5,7 @@ Financial values strictly stored and calculated in integer cents (BRL * 100)
 """
 
 from datetime import datetime
-from typing import Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -38,6 +38,6 @@ class EscrowResponse(BaseModel):
     codigo_encontro_hash: str
     prazo_expiracao_dias: int = 7
     gateway_provider: str = "ASAAS_SANDBOX"
-    gateway_transaction_id: Optional[str] = None
+    gateway_transaction_id: str | None = None
     created_at: datetime
     expira_em: datetime
