@@ -1,5 +1,5 @@
-import { zerarBanco, contar } from './banco'
-import { apagarChaves } from './secureStorage'
+import { zerarBanco, contar, lerInfo, salvarInfo, apagarInfo } from './banco'
+import { apagarChaves, lerUsuario } from './secureStorage'
 import { esquecerAparelho } from './notificacoes'
 import { esquecerChave } from './qr'
 import { enviarFila, encerrarSessao } from './sincronizar'
@@ -36,15 +36,46 @@ export async function limparAparelho(opcoes: any = {}){
       }
     }, erros)
   }
+  let dono = ''
+  let guardadas = 0
+  if(!opcoes.enviarAntes){
+    await passo('contar a fila', async ()=>{
+      const total = await contar('pending_mutations')
+      if(total == 0) return
+      const usuario = opcoes.guardarFila ? await lerUsuario() : null
+      if(usuario && usuario.id){
+        dono = String(usuario.id)
+        guardadas = total
+      }else{
+        descartadas = total
+      }
+    }, erros)
+  }
   encerrarSessao()
   await passo('esquecer o aparelho das notificações', esquecerAparelho, erros)
   await passo('apagar as chaves', apagarChaves, erros)
-  await passo('apagar o banco', zerarBanco, erros)
+  await passo('apagar o banco', async ()=>{
+    await zerarBanco(!!dono)
+    if(dono) await salvarInfo('dono_fila', dono)
+  }, erros)
   if(erros.length > 0){
     const e: any = new Error('Não deu para limpar tudo do aparelho: ' + erros.map(x => x.passo + ' (' + x.mensagem + ')').join('; '))
     e.erros = erros
     e.descartadas = descartadas
+    e.guardadas = guardadas
     throw e
   }
-  return {descartadas: descartadas}
+  return {descartadas: descartadas, guardadas: guardadas}
+}
+
+export async function conferirFila(usuarioId: string){
+  const dono = await lerInfo('dono_fila')
+  if(!dono) return {guardadas: 0, apagadas: 0}
+  const total = await contar('pending_mutations')
+  if(usuarioId && dono == usuarioId){
+    await apagarInfo('dono_fila')
+    return {guardadas: total, apagadas: 0}
+  }
+  await zerarBanco()
+  return {guardadas: 0, apagadas: total}
 }

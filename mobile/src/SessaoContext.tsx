@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import NetInfo from '@react-native-community/netinfo'
 import { URL_API, chamar, lerResposta, renovarToken, quandoExpirar } from './api'
 import { lerAccess, lerRefresh, salvarTokens, salvarChavePublica, salvarUsuario, lerUsuario } from './secureStorage'
-import { limparAparelho } from './limpeza'
+import { limparAparelho, conferirFila } from './limpeza'
 import { ligarSincronizacao, sincronizar } from './sincronizar'
 import { atualizarChave } from './qr'
 import { esquecerEnvios } from './video'
@@ -27,7 +27,8 @@ export function SessaoProvider({children}: any){
     esquecerEnvios()
     esquecerTempoReal()
     try{
-      const r = await limparAparelho({enviarAntes: enviarAntes})
+      const r = await limparAparelho({enviarAntes: enviarAntes, guardarFila: !enviarAntes})
+      if(r.guardadas > 0) alert('Sua sessão expirou. ' + r.guardadas + ' confirmação(ões) de entrega ainda não chegaram ao servidor e ficaram guardadas no aparelho. Entre de novo com a mesma conta para enviar.')
       if(r.descartadas > 0) alert(r.descartadas + ' confirmação(ões) de entrega não chegaram ao servidor antes de sair e foram apagadas do aparelho. Confirme a entrega de novo.')
     }catch(e: any){
       alert(e.message || 'Não deu para limpar o aparelho.')
@@ -106,8 +107,10 @@ export function SessaoProvider({children}: any){
         }
       }
       const res = await chamar('/me')
-      if(res.ok) setUsuario(comNome(await lerResposta(res)))
-      else if(res.status == 401 || res.status >= 500) await abrirSemRede()
+      if(res.ok){
+        setUsuario(comNome(await lerResposta(res)))
+        atualizarChave()
+      }else if(res.status == 401 || res.status >= 500) await abrirSemRede()
     }catch(e){
       const abriu = await abrirSemRede()
       if(!abriu) alert('erro ao abrir sua sessão, entre de novo')
@@ -120,6 +123,8 @@ export function SessaoProvider({children}: any){
   }
 
   async function entrar(dados: any){
+    const fila = await conferirFila(dados.user && dados.user.id)
+    if(fila.apagadas > 0) alert(fila.apagadas + ' confirmação(ões) de entrega guardadas eram de outra conta e foram apagadas do aparelho. Quem leu o QR precisa confirmar a entrega de novo.')
     await salvarTokens(dados.accessToken, dados.refreshToken)
     if(dados.qrPublicKey && dados.qrKeyId){
       try{

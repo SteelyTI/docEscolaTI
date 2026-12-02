@@ -1,6 +1,6 @@
 import nacl from 'tweetnacl'
 import * as SecureStore from 'expo-secure-store'
-import { verificarQr, esquecerChave, lerPartes, paraBase64Url, textoParaBytes, paraBase64, FOLGA, META_MS, MENSAGENS, TIPO_QR, VALIDADE_MAXIMA } from '../src/qr'
+import { verificarQr, esquecerChave, lerPartes, paraBase64Url, textoParaBytes, paraBase64, FOLGA, META_MS, MENSAGENS, TIPO_QR, VALIDADE_MAXIMA, KID_MOCK_FIXO, CHAVE_MOCK_FIXA } from '../src/qr'
 import { confirmarEntrega, confirmarComPin, buscarMeuQr, situacaoEntrega, mensagemErro, guardarLido, pegarLido, esquecerLido } from '../src/entrega'
 import { enviarFila } from '../src/sincronizar'
 import * as banco from '../src/banco'
@@ -392,14 +392,45 @@ describe('chave publica por kid (revisao EDTS-445)', ()=>{
     expect(await codigo(verificarQr(emitirToken('o5').token, 'o5', 'u1'))).toBe('OK')
   })
 
-  it('rotacao adiciona a chave nova sem apagar a anterior', async ()=>{
+  it('rotacao troca a chave guardada pela atual do servidor e o kid antigo deixa de valer', async ()=>{
     const novo = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(5))
     trocarFetch((url)=> url.includes('/qr/public-key') ? new Response(JSON.stringify({keyId: 'k2', algorithm: 'Ed25519', publicKey: paraBase64(novo.publicKey)}), {status: 200}) : null)
+    expect(await codigo(verificarQr(emitirToken('o5').token, 'o5', 'u1'))).toBe('OK')
     const k2 = assinarToken({alg: 'EdDSA', typ: TIPO_QR, kid: 'k2'}, emitirToken('o5').dados, novo.secretKey)
     expect(await codigo(verificarQr(k2, 'o5', 'u1'))).toBe('OK')
-    const mapa = await lerChavesPublicas()
-    expect(mapa[KID_MOCK]).toBe(chavePublica())
-    expect(mapa.k2).toBe(paraBase64(novo.publicKey))
+    expect(await lerChavesPublicas()).toEqual({k2: paraBase64(novo.publicKey)})
+    expect(await codigo(verificarQr(emitirToken('o5').token, 'o5', 'u1'))).toBe('QR_KEY_UNKNOWN')
+    esquecerChave()
+    expect(await codigo(verificarQr(emitirToken('o5').token, 'o5', 'u1'))).toBe('QR_KEY_UNKNOWN')
+  })
+
+  it('fora do modo de desenvolvimento nenhuma chave ou kid do mock e aceito', async ()=>{
+    expect(KID_MOCK).toBe(KID_MOCK_FIXO)
+    expect(chavePublica()).toBe(CHAVE_MOCK_FIXA)
+    const g: any = globalThis
+    const antes = g.__DEV__
+    g.__DEV__ = false
+    try{
+      let buscas = 0
+      trocarFetch((url)=>{
+        if(!url.includes('/qr/public-key')) return null
+        buscas++
+        return new Response(JSON.stringify({keyId: 'k5', algorithm: 'Ed25519', publicKey: chavePublica()}), {status: 200})
+      })
+      esquecerChave()
+      expect(await codigo(verificarQr(emitirToken('o5').token, 'o5', 'u1'))).toBe('QR_KEY_UNKNOWN')
+      expect(buscas).toBe(0)
+      await SecureStore.setItemAsync(CHAVE_ED25519, JSON.stringify({k6: chavePublica()}))
+      esquecerChave()
+      const k6 = assinarToken({alg: 'EdDSA', typ: TIPO_QR, kid: 'k6'}, emitirToken('o5').dados)
+      expect(await codigo(verificarQr(k6, 'o5', 'u1'))).toBe('QR_KEY_UNKNOWN')
+      expect(buscas).toBe(1)
+      expect(await lerChavesPublicas()).toEqual({k6: chavePublica()})
+    }finally{
+      g.__DEV__ = antes
+    }
+    esquecerChave()
+    await salvarChavePublica(chavePublica(), KID_MOCK)
     expect(await codigo(verificarQr(emitirToken('o5').token, 'o5', 'u1'))).toBe('OK')
   })
 
