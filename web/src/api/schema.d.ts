@@ -309,8 +309,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login por e-mail ou CPF */
+        /**
+         * Login por e-mail ou CPF
+         * @description Com 2FA ativo responde `200 {status: TWO_FACTOR_REQUIRED, challengeId, method}`; o segundo passo é `POST /auth/login/2fa`.
+         */
         post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Segundo passo do login: código do app ou de recuperação
+         * @description `code`: 6 números do aplicativo ou um código de recuperação `XXXXX-XXXXX` (vale uma vez). 422 `CODE_INVALID`; 401 `TWO_FACTOR_CHALLENGE_EXPIRED` depois de 5 minutos ou 5 erros.
+         */
+        post: operations["login_two_factor_api_v1_auth_login_2fa_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -544,6 +567,40 @@ export interface paths {
          * @description `offerId` é obrigatório. `proposalId` (opcional) confirma que o valor mostrado é o da proposta aceita: se ela não vale mais, responde `409 PROPOSAL_NOT_ACCEPTED` em vez de mostrar o preço cheio do anúncio.
          */
         get: operations["checkout_preview_api_v1_checkout_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/daas/relatorios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alias em português dos relatórios DaaS (ADR-04) */
+        get: operations["list_daas_reports_pt_api_v1_daas_relatorios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/daas/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relatórios de inteligência de mercado com k-anonimato (ADR-04) */
+        get: operations["list_daas_reports_api_v1_daas_reports_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -830,6 +887,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/internal/jobs/sync-daas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Job de sincronização do DaaS com k >= 30 e >= 3 vendedores (ADR-04 / ADR-16) */
+        post: operations["sync_daas_job_api_v1_internal_jobs_sync_daas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lgpd/exclusao": {
         parameters: {
             query?: never;
@@ -884,6 +958,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desativa o 2FA (senha e código)
+         * @description 422 `CURRENT_PASSWORD_INVALID` ou `CODE_INVALID`.
+         */
+        post: operations["disable_two_factor_api_v1_me_2fa_disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirma o código e ativa o 2FA
+         * @description Devolve os 8 códigos de recuperação, mostrados só agora. 422 `CODE_INVALID`.
+         */
+        post: operations["enable_two_factor_api_v1_me_2fa_enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gera 8 códigos novos
+         * @description Os anteriores deixam de valer. 409 `TWO_FACTOR_DISABLED` sem 2FA ativo.
+         */
+        post: operations["new_recovery_codes_api_v1_me_2fa_recovery_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Começa o 2FA: chave e link do app */
+        post: operations["setup_two_factor_api_v1_me_2fa_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/address": {
         parameters: {
             query?: never;
@@ -900,6 +1051,118 @@ export interface paths {
         put: operations["put_address_api_v1_me_address_put"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Troca a foto do perfil
+         * @description Campo `file`, imagem de até 5 MB. Vira WebP sem EXIF (ADR-11).
+         */
+        post: operations["upload_avatar_api_v1_me_avatar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Troca a senha e encerra as outras sessões
+         * @description 422 `CURRENT_PASSWORD_INVALID`, 422 `PASSWORD_REUSED`, 422 `VALIDATION_ERROR` (senha fraca).
+         */
+        put: operations["change_password_api_v1_me_password_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meu perfil completo */
+        get: operations["my_profile_api_v1_me_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edita nome e bio
+         * @description `version` é a do último `GET`: se o perfil mudou em outro aparelho, 409 `CONFLICT`. Telefone ou e-mail na bio: 422 `PII_OR_CONTACT_DETECTED`.
+         */
+        patch: operations["edit_profile_api_v1_me_profile_patch"];
+        trace?: never;
+    };
+    "/api/v1/me/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 2FA, senha e sessões */
+        get: operations["security_api_v1_me_security_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Encerra todas as sessões, inclusive esta */
+        delete: operations["end_all_sessions_api_v1_me_sessions_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Encerra uma sessão */
+        delete: operations["end_session_api_v1_me_sessions__session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -962,6 +1225,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meetups/{meetup_id}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar chegada no encontro ("Cheguei")
+         * @description Comprador ou vendedor, com o encontro confirmado e dentro da janela de tolerância. A hora gravada é a do servidor; repetir não a altera.
+         */
+        post: operations["check_in_api_v1_meetups__meetup_id__check_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meetups/{meetup_id}/confirm": {
         parameters: {
             query?: never;
@@ -973,6 +1256,26 @@ export interface paths {
         put?: never;
         /** Confirmar encontro (vendedor) */
         post: operations["confirm_meetup_api_v1_meetups__meetup_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meetups/{meetup_id}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rota até o local do encontro
+         * @description Google Routes API chamada só pelo servidor (ADR-26): a chave não vai ao app. Só com o encontro pendente ou confirmado (409 `MEETUP_NOT_ACTIVE`); só comprador e vendedor. 503 `ROUTES_UNAVAILABLE` sem chave ou com o Google fora do ar.
+         */
+        post: operations["meetup_route_api_v1_meetups__meetup_id__route_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1076,6 +1379,26 @@ export interface paths {
         };
         /** Meus anúncios */
         get: operations["my_offers_api_v1_offers_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offers/price-reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Faixa de preço sugerida
+         * @description Menor e maior preço dos anúncios ativos da mesma categoria com o mesmo nome (ou, se faltar amostra, com alguma das palavras do nome). 404 `PRICE_REFERENCE_NOT_FOUND` sem amostra suficiente.
+         */
+        get: operations["price_reference_api_v1_offers_price_reference_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1366,6 +1689,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/evidences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Envia a evidência antes de pedir devolução ou disputa; devolve o id para `evidenceIds`
+         * @description Não há tabela para evidência sem disputa: validamos e devolvemos um id opaco. Para
+         *     mídia o id é a própria `url`, que `evidenceIds` grava em `evidence_paths`; texto recebe
+         *     um id novo (o texto em si só entra no banco quando vai como relato ou série).
+         */
+        post: operations["enviar_evidencia_do_pedido_api_v1_orders__order_id__evidences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_id}/meetups": {
         parameters: {
             query?: never;
@@ -1414,6 +1759,47 @@ export interface paths {
         put?: never;
         /** Pede a devolução na garantia de 7 dias (disputa DEVOLUCAO; ADR-03, PRM-29) */
         post: operations["abrir_devolucao_api_v1_orders__order_id__returns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Minha avaliação deste pedido
+         * @description `null` se ainda não avaliei.
+         */
+        get: operations["my_review_api_v1_orders__order_id__review_get"];
+        put?: never;
+        /**
+         * Avaliar a outra parte do pedido
+         * @description Comprador e vendedor, uma vez cada, depois da entrega confirmada. 409 `REVIEW_NOT_ALLOWED` antes da entrega, 409 `REVIEW_ALREADY_EXISTS` na repetição.
+         */
+        post: operations["review_order_api_v1_orders__order_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/warranty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Garantia do pedido: prazo, se dá para pedir agora e a devolução ou disputa atual */
+        get: operations["garantia_do_pedido_api_v1_orders__order_id__warranty_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1542,6 +1928,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/returns/{return_id}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vendedor recusa a devolução e justifica
+         * @description Conta como a resposta do vendedor (PRM-30): para a revelia e leva o caso à análise. 403 `NOT_ORDER_SELLER`, 409 `RETURN_ALREADY_ANSWERED` e `RETURN_CLOSED`.
+         */
+        post: operations["responder_devolucao_api_v1_returns__return_id__respond_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/safe-points": {
         parameters: {
             query?: never;
@@ -1559,6 +1965,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scanner/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analisa fotos pré-enviadas com o Scanner IA
+         * @description Encaminha a foto para o microserviço DirectML/CUDA (`steely-scraper`) respeitando timeout de 3,5 s e Circuit Breaker (ADR-12), devolvendo `AUTO_L5`, `TOP3_HYPOTHESES`, `MANUAL_CURATION`, `LOW_QUALITY_RECAPTURE` ou `CIRCUIT_OPEN_FALLBACK`.
+         */
+        post: operations["analyze_media_api_v1_scanner_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/offers": {
         parameters: {
             query?: never;
@@ -1568,6 +1994,26 @@ export interface paths {
         };
         /** Anúncios ativos de uma pessoa */
         get: operations["user_offers_api_v1_users__user_id__offers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Perfil público de uma pessoa
+         * @description 404 `NOT_FOUND` se a pessoa não tem perfil.
+         */
+        get: operations["user_profile_api_v1_users__user_id__profile_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2080,6 +2526,16 @@ export interface components {
             title: string;
             winner?: components["schemas"]["WinnerOut"] | null;
         };
+        /** BadgeOut */
+        BadgeOut: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @description `recycler` (descartou em ecoponto) ou `donor` (doou a uma ONG)
+             */
+            kind: string;
+        };
         /** BidIn */
         BidIn: {
             /** Amountcents */
@@ -2117,6 +2573,11 @@ export interface components {
              * @description O lance caiu nos últimos 3 min e prorrogou o fim
              */
             extended: boolean;
+        };
+        /** Body_upload_avatar_api_v1_me_avatar_post */
+        Body_upload_avatar_api_v1_me_avatar_post: {
+            /** File */
+            file: string;
         };
         /** Body_upload_fotos_anuncio_api_v1_anuncios__anuncio_id__fotos_post */
         Body_upload_fotos_anuncio_api_v1_anuncios__anuncio_id__fotos_post: {
@@ -2191,6 +2652,21 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** CheckInIn */
+        CheckInIn: {
+            /**
+             * Checkedinat
+             * @description Hora do aparelho; só informativa, o servidor registra a própria hora
+             */
+            checkedInAt?: string | null;
+        };
+        /** CheckInsOut */
+        CheckInsOut: {
+            /** Buyer */
+            buyer?: string | null;
+            /** Seller */
+            seller?: string | null;
+        };
         /** CheckoutIn */
         CheckoutIn: {
             /**
@@ -2246,6 +2722,11 @@ export interface components {
              */
             sandbox: boolean;
         };
+        /** CodeIn */
+        CodeIn: {
+            /** Code */
+            code: string;
+        };
         /** CodeSentOut */
         CodeSentOut: {
             /** Email */
@@ -2265,6 +2746,11 @@ export interface components {
              * Format: date-time
              */
             resendAvailableAt: string;
+        };
+        /** CodesOut */
+        CodesOut: {
+            /** Codes */
+            codes: string[];
         };
         /** CoinBalance */
         CoinBalance: {
@@ -2406,6 +2892,55 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** DaasIndicatorOut */
+        DaasIndicatorOut: {
+            /** Aggregationlevel */
+            aggregationLevel: string;
+            /** Avgpricecents */
+            avgPriceCents: number;
+            /** Categoryslug */
+            categorySlug: string;
+            /** Distinctsellers */
+            distinctSellers: number;
+            /** Issyntheticdemo */
+            isSyntheticDemo: boolean;
+            /** Macroregion */
+            macroRegion: string;
+            /** Medianpricecents */
+            medianPriceCents: number;
+            /** Referencemonth */
+            referenceMonth: string;
+            /** Reuseratepct */
+            reuseRatePct: number;
+            /** Samplek */
+            sampleK: number;
+            /** Subjectkey */
+            subjectKey: string;
+            /**
+             * Syncedat
+             * Format: date-time
+             */
+            syncedAt: string;
+        };
+        /** DaasMetaOut */
+        DaasMetaOut: {
+            /** Mink */
+            minK: number;
+            /** Minsellers */
+            minSellers: number;
+            /** Notice */
+            notice?: string | null;
+            /** Segregatedproject */
+            segregatedProject: boolean;
+            /** Total */
+            total: number;
+        };
+        /** DaasReportsOut */
+        DaasReportsOut: {
+            /** Data */
+            data: components["schemas"]["DaasIndicatorOut"][];
+            meta: components["schemas"]["DaasMetaOut"];
+        };
         /** DecisionIn */
         DecisionIn: {
             /** Motivo */
@@ -2503,6 +3038,13 @@ export interface components {
          * @enum {string}
          */
         DepositMethod: "PIX_SANDBOX" | "CARTAO_SANDBOX";
+        /** DisableIn */
+        DisableIn: {
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
+        };
         /** DisputeDetailOut */
         DisputeDetailOut: {
             /** Buyerid */
@@ -2804,6 +3346,13 @@ export interface components {
             /** Transactions */
             transactions: number;
         };
+        /** EsgOut */
+        EsgOut: {
+            /** Badges */
+            badges: components["schemas"]["BadgeOut"][];
+            /** Kgavoided */
+            kgAvoided: number;
+        };
         /** EvidenceCreated */
         EvidenceCreated: {
             /**
@@ -2900,6 +3449,19 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ListingCountsOut */
+        ListingCountsOut: {
+            /**
+             * Active
+             * @default 0
+             */
+            active: number;
+            /**
+             * Paused
+             * @default 0
+             */
+            paused: number;
+        };
         /** LoginBody */
         LoginBody: {
             /** Identifier */
@@ -2981,6 +3543,7 @@ export interface components {
         };
         /** MeetupOut */
         MeetupOut: {
+            checkIns?: components["schemas"]["CheckInsOut"];
             /**
              * Confirmby
              * Format: date-time
@@ -3092,6 +3655,8 @@ export interface components {
              * @default 0
              */
             chats: number;
+            /** Coverurl */
+            coverUrl?: string | null;
             /**
              * Createdat
              * Format: date-time
@@ -3128,6 +3693,12 @@ export interface components {
             operationalState: string;
             /** Pricecents */
             priceCents: number;
+            /**
+             * Rewardcoins
+             * @description Moedas do Scanner IA creditadas por este anúncio (`usedScanner`)
+             * @default 0
+             */
+            rewardCoins: number;
             /** Sellerid */
             sellerId: string;
             /** Status */
@@ -3149,6 +3720,58 @@ export interface components {
              * @default 0
              */
             views: number;
+        };
+        /** MyProfileOut */
+        MyProfileOut: {
+            /**
+             * Activeoffers
+             * @default 0
+             */
+            activeOffers: number;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Bio */
+            bio?: string | null;
+            /**
+             * Coins
+             * @default 0
+             */
+            coins: number;
+            /** Displayname */
+            displayName: string;
+            /** Emailmasked */
+            emailMasked?: string | null;
+            /**
+             * Emailverified
+             * @default true
+             */
+            emailVerified: boolean;
+            esg: components["schemas"]["EsgOut"];
+            /** Id */
+            id: string;
+            listings: components["schemas"]["ListingCountsOut"];
+            /** Membersince */
+            memberSince?: string | null;
+            /** Region */
+            region?: string | null;
+            reputation: components["schemas"]["ReputationOut"];
+            /** Trustscore */
+            trustScore?: number | null;
+            /**
+             * Twofactorenabled
+             * @default false
+             */
+            twoFactorEnabled: boolean;
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /**
+             * Version
+             * @description Muda a cada edição; volta em `PATCH` para detectar conflito
+             */
+            version: number;
         };
         /**
          * NotificationCategory
@@ -3192,6 +3815,8 @@ export interface components {
             boostedUntil?: string | null;
             /** Category */
             category: string;
+            /** Coverurl */
+            coverUrl?: string | null;
             /**
              * Distancekm
              * @description Só vem quando a consulta manda `lat` e `lon`
@@ -3225,6 +3850,8 @@ export interface components {
             boostedUntil?: string | null;
             /** Category */
             category: string;
+            /** Coverurl */
+            coverUrl?: string | null;
             /**
              * Createdat
              * Format: date-time
@@ -3540,6 +4167,13 @@ export interface components {
          * @enum {string}
          */
         Party: "COMPRADOR" | "VENDEDOR";
+        /** PasswordIn */
+        PasswordIn: {
+            /** Currentpassword */
+            currentPassword: string;
+            /** Newpassword */
+            newPassword: string;
+        };
         /** PauseIn */
         PauseIn: {
             /** Reason */
@@ -3551,6 +4185,20 @@ export interface components {
          * @enum {string}
          */
         PaymentMethod: "PIX_SANDBOX" | "CARTAO_SANDBOX";
+        /** PointOut */
+        PointOut: {
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+        };
+        /** PriceReferenceOut */
+        PriceReferenceOut: {
+            /** Maxcents */
+            maxCents: number;
+            /** Mincents */
+            minCents: number;
+        };
         /**
          * Problem
          * @description Corpo de erro RFC 9457, usado no contrato OpenAPI.
@@ -3581,6 +4229,20 @@ export interface components {
              * @example https://steely.app/problems/bid-too-low
              */
             type: string;
+        };
+        /** ProfileIn */
+        ProfileIn: {
+            /** Bio */
+            bio?: string | null;
+            /** Displayname */
+            displayName: string;
+            /**
+             * Region
+             * @description Ignorado: a região vem de `/me/address`
+             */
+            region?: string | null;
+            /** Version */
+            version?: number | null;
         };
         /** ProposalIn */
         ProposalIn: {
@@ -3661,6 +4323,32 @@ export interface components {
              */
             publicKey: string;
         };
+        /** PublicProfileOut */
+        PublicProfileOut: {
+            /**
+             * Activeoffers
+             * @default 0
+             */
+            activeOffers: number;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Displayname */
+            displayName: string;
+            /** Id */
+            id: string;
+            /** Membersince */
+            memberSince?: string | null;
+            /** Region */
+            region?: string | null;
+            reputation: components["schemas"]["ReputationOut"];
+            /** Trustscore */
+            trustScore?: number | null;
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+        };
         /** QrCodeOut */
         QrCodeOut: {
             /** Jti */
@@ -3700,6 +4388,28 @@ export interface components {
         RefreshBody: {
             /** Refreshtoken */
             refreshToken?: string | null;
+        };
+        /** ReputationOut */
+        ReputationOut: {
+            /** Average */
+            average?: number | null;
+            /**
+             * Criteria
+             * @description Sem nota por critério ainda: a avaliação é uma só
+             */
+            criteria?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Deals
+             * @default 0
+             */
+            deals: number;
+            /**
+             * Reviews
+             * @default 0
+             */
+            reviews: number;
         };
         /** ResetBody */
         ResetBody: {
@@ -3769,6 +4479,84 @@ export interface components {
             /** Timeline */
             timeline: components["schemas"]["TimelineItem"][];
         };
+        /** ReturnResponseIn */
+        ReturnResponseIn: {
+            /**
+             * Decision
+             * @description Só recusa por enquanto: aceitar a devolução depende de decisão do banco
+             * @constant
+             */
+            decision: "REJECT";
+            /** Message */
+            message: string;
+        };
+        /** ReviewIn */
+        ReviewIn: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Rating */
+            rating: number;
+            /** Tags */
+            tags?: string[];
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Comment */
+            comment: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Id */
+            id: string;
+            /** Orderid */
+            orderId: string;
+            /** Rating */
+            rating: number;
+            /** Reviewedid */
+            reviewedId: string;
+            /** Reviewerid */
+            reviewerId: string;
+            /** Tags */
+            tags: string[];
+        };
+        /** RouteIn */
+        RouteIn: {
+            /**
+             * Mode
+             * @default DRIVE
+             * @enum {string}
+             */
+            mode: "DRIVE" | "WALK" | "TRANSIT";
+            /** Originlat */
+            originLat: number;
+            /** Originlng */
+            originLng: number;
+        };
+        /** RouteOut */
+        RouteOut: {
+            /** Distancemeters */
+            distanceMeters: number;
+            /** Durationseconds */
+            durationSeconds: number;
+            /** Mode */
+            mode: string;
+            /** Polyline */
+            polyline: components["schemas"]["PointOut"][];
+            /** Steps */
+            steps: components["schemas"]["RouteStepOut"][];
+        };
+        /** RouteStepOut */
+        RouteStepOut: {
+            /** Distancemeters */
+            distanceMeters: number;
+            /** Instruction */
+            instruction: string;
+        };
         /** SafePointOut */
         SafePointOut: {
             /** Address */
@@ -3824,18 +4612,57 @@ export interface components {
          * @enum {string}
          */
         SanctionType: "WARNING" | "TEMP_SUSPENSION" | "PERMANENT_BAN";
-        /** SessionOut */
-        SessionOut: {
-            /** Accesstoken */
-            accessToken: string;
-            /** Expiresin */
-            expiresIn: number;
+        /** ScannerAnalyzeIn */
+        ScannerAnalyzeIn: {
+            /** Mediaids */
+            mediaIds: string[];
+        };
+        /** ScannerAnalyzeOut */
+        ScannerAnalyzeOut: {
+            /** Candidates */
+            candidates?: components["schemas"]["ScannerCandidateOut"][];
+            /** Categoria */
+            categoria?: string | null;
+            /** Categoriaconfianca */
+            categoriaConfianca?: number | null;
             /**
-             * Refreshtoken
-             * @description Só para o app, que não tem cookie; o navegador não recebe
+             * Confidence
+             * @default 0
              */
-            refreshToken?: string | null;
-            user: components["schemas"]["SessionUser"];
+            confidence: number;
+            /** Decisionband */
+            decisionBand: string;
+            /** Orientacao */
+            orientacao?: string | null;
+            sugestao?: components["schemas"]["ScannerSuggestionOut"] | null;
+        };
+        /** ScannerCandidateOut */
+        ScannerCandidateOut: {
+            /** Categoria */
+            categoria: string;
+            /** Especificacoes */
+            especificacoes?: string[];
+            /** Score */
+            score: number;
+            /** Titulo */
+            titulo: string;
+        };
+        /** ScannerSuggestionOut */
+        ScannerSuggestionOut: {
+            /** Categoria */
+            categoria: string;
+            /** Especificacoes */
+            especificacoes?: string[];
+            /** Titulo */
+            titulo: string;
+        };
+        /** SecurityOut */
+        SecurityOut: {
+            /** Passwordchangedat */
+            passwordChangedAt?: string | null;
+            /** Sessions */
+            sessions: components["schemas"]["app__api__security__SessionOut"][];
+            twoFactor: components["schemas"]["app__api__security__TwoFactorOut"];
         };
         /** SessionUser */
         SessionUser: {
@@ -3845,6 +4672,21 @@ export interface components {
             displayName: string;
             /** Id */
             id: string;
+        };
+        /** SetupIn */
+        SetupIn: {
+            /**
+             * Method
+             * @default APP
+             */
+            method: string;
+        };
+        /** SetupOut */
+        SetupOut: {
+            /** Otpauthurl */
+            otpauthUrl: string;
+            /** Secret */
+            secret: string;
         };
         /** SignupBody */
         SignupBody: {
@@ -3878,6 +4720,29 @@ export interface components {
             donations: components["schemas"]["SourceOut"];
             ecopoint: components["schemas"]["SourceOut"];
             sales: components["schemas"]["SourceOut"];
+        };
+        /** SyncDaasIn */
+        SyncDaasIn: {
+            /** Referencemonth */
+            referenceMonth?: string | null;
+        };
+        /** SyncDaasOut */
+        SyncDaasOut: {
+            /**
+             * Executedat
+             * Format: date-time
+             */
+            executedAt: string;
+            /** Referencemonth */
+            referenceMonth: string;
+            /** Segregatedproject */
+            segregatedProject: boolean;
+            /** Status */
+            status: string;
+            /** Suppressedslices */
+            suppressedSlices: number;
+            /** Syncedslices */
+            syncedSlices: number;
         };
         /**
          * TechnicalReportIn
@@ -3958,6 +4823,13 @@ export interface components {
             /** Estimatedvaluecents */
             estimatedValueCents: number;
         };
+        /** TwoFactorBody */
+        TwoFactorBody: {
+            /** Challengeid */
+            challengeId: string;
+            /** Code */
+            code: string;
+        };
         /** VerifyBody */
         VerifyBody: {
             /** Code */
@@ -3976,6 +4848,23 @@ export interface components {
              * Format: date-time
              */
             updatedAt: string;
+        };
+        /** WarrantyOut */
+        WarrantyOut: {
+            /** Code */
+            code: string | null;
+            /** Days */
+            days: number;
+            /** Disputeid */
+            disputeId: string | null;
+            /** Eligible */
+            eligible: boolean;
+            /** Endsat */
+            endsAt: string | null;
+            /** Returnid */
+            returnId: string | null;
+            /** Returnstatus */
+            returnStatus: ("AGUARDANDO_VENDEDOR" | "ACEITA" | "RECUSADA" | "EM_DISPUTA" | "DEFERIDA_REVELIA") | null;
         };
         /** WinnerOut */
         WinnerOut: {
@@ -3999,6 +4888,36 @@ export interface components {
             id: string;
             /** Verified */
             verified: boolean;
+        };
+        /** SessionOut */
+        app__api__auth__SessionOut: {
+            /** Accesstoken */
+            accessToken: string;
+            /** Expiresin */
+            expiresIn: number;
+            /**
+             * Refreshtoken
+             * @description Só para o app, que não tem cookie; o navegador não recebe
+             */
+            refreshToken?: string | null;
+            user: components["schemas"]["SessionUser"];
+        };
+        /** TwoFactorOut */
+        app__api__auth__TwoFactorOut: {
+            /** Challengeid */
+            challengeId: string;
+            /**
+             * Method
+             * @default APP
+             * @constant
+             */
+            method: "APP";
+            /**
+             * Status
+             * @default TWO_FACTOR_REQUIRED
+             * @constant
+             */
+            status: "TWO_FACTOR_REQUIRED";
         };
         /** DisputeIn */
         app__api__devolucoes_disputas__DisputeIn: {
@@ -4030,7 +4949,7 @@ export interface components {
         app__api__offers__SellerOut: {
             /**
              * Average
-             * @description Média das avaliações; ainda não vem do banco
+             * @description Média das avaliações; vazio sem avaliações
              */
             average?: number | null;
             /** Displayname */
@@ -4044,7 +4963,7 @@ export interface components {
             reviews: number;
             /**
              * Trustscore
-             * @description Ainda não vem do banco
+             * @description `users.trust_score`, de 0 a 100
              */
             trustScore?: number | null;
             /**
@@ -4052,6 +4971,41 @@ export interface components {
              * @default false
              */
             verified: boolean;
+        };
+        /** SessionOut */
+        app__api__security__SessionOut: {
+            /** Current */
+            current: boolean;
+            /** Device */
+            device: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @description `mobile` ou `desktop`
+             */
+            kind: string;
+            /**
+             * Lastactiveat
+             * Format: date-time
+             */
+            lastActiveAt: string;
+            /**
+             * Location
+             * @description Vazio: a API não guarda nem mostra o IP
+             * @default
+             */
+            location: string;
+        };
+        /** TwoFactorOut */
+        app__api__security__TwoFactorOut: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Method
+             * @description `APP` quando ativo
+             */
+            method?: string | null;
         };
     };
     responses: never;
@@ -6071,6 +7025,102 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["LoginOut"] | components["schemas"]["app__api__auth__TwoFactorOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    login_two_factor_api_v1_auth_login_2fa_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["LoginOut"];
                 };
             };
@@ -6263,7 +7313,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LoginOut"];
+                    "application/json": components["schemas"]["LoginOut"] | components["schemas"]["app__api__auth__TwoFactorOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -6456,7 +7506,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionOut"];
+                    "application/json": components["schemas"]["app__api__auth__SessionOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -6743,7 +7793,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionOut"];
+                    "application/json": components["schemas"]["app__api__auth__SessionOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -7511,6 +8561,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckoutPreview"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_daas_reports_pt_api_v1_daas_relatorios_get: {
+        parameters: {
+            query?: {
+                category?: string | null;
+                macroRegion?: string | null;
+                referenceMonth?: string | null;
+                minK?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaasReportsOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_daas_reports_api_v1_daas_reports_get: {
+        parameters: {
+            query?: {
+                category?: string | null;
+                macroRegion?: string | null;
+                referenceMonth?: string | null;
+                minK?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaasReportsOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -9369,6 +10609,102 @@ export interface operations {
             };
         };
     };
+    sync_daas_job_api_v1_internal_jobs_sync_daas_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Internal-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SyncDaasIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncDaasOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     get_deletion_api_v1_lgpd_exclusao_get: {
         parameters: {
             query?: never;
@@ -9642,6 +10978,376 @@ export interface operations {
             };
         };
     };
+    disable_two_factor_api_v1_me_2fa_disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisableIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    enable_two_factor_api_v1_me_2fa_enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodesOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    new_recovery_codes_api_v1_me_2fa_recovery_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodesOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    setup_two_factor_api_v1_me_2fa_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetupIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     get_address_api_v1_me_address_get: {
         parameters: {
             query?: never;
@@ -9753,6 +11459,644 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AddressOut"];
                 };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    upload_avatar_api_v1_me_avatar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_avatar_api_v1_me_avatar_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyProfileOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    change_password_api_v1_me_password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    my_profile_api_v1_me_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyProfileOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    edit_profile_api_v1_me_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyProfileOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    security_api_v1_me_security_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    end_all_sessions_api_v1_me_sessions_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    end_session_api_v1_me_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
             400: {
@@ -10104,6 +12448,105 @@ export interface operations {
             };
         };
     };
+    check_in_api_v1_meetups__meetup_id__check_in_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14). */
+                "Idempotency-Key": string;
+            };
+            path: {
+                meetup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CheckInIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetupOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     confirm_meetup_api_v1_meetups__meetup_id__confirm_post: {
         parameters: {
             query?: never;
@@ -10126,6 +12569,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetupOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    meetup_route_api_v1_meetups__meetup_id__route_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meetup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -10685,6 +13224,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_MyOfferOut_"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    price_reference_api_v1_offers_price_reference_get: {
+        parameters: {
+            query: {
+                category: string;
+                title: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceReferenceOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -12386,6 +15018,102 @@ export interface operations {
             };
         };
     };
+    enviar_evidencia_do_pedido_api_v1_orders__order_id__evidences_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceCreated"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     create_meetup_api_v1_orders__order_id__meetups_post: {
         parameters: {
             query?: never;
@@ -12599,6 +15327,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReturnOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    my_review_api_v1_orders__order_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"] | null;
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    review_order_api_v1_orders__order_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    garantia_do_pedido_api_v1_orders__order_id__warranty_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -13324,6 +16332,105 @@ export interface operations {
             };
         };
     };
+    responder_devolucao_api_v1_returns__return_id__respond_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14). */
+                "Idempotency-Key": string;
+            };
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnResponseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnOut"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     safe_points_api_v1_safe_points_get: {
         parameters: {
             query?: never;
@@ -13340,6 +16447,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SafePoints"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    analyze_media_api_v1_scanner_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScannerAnalyzeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScannerAnalyzeOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
@@ -13432,6 +16633,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_OfferCardOut_"];
+                };
+            };
+            /** @description Requisição malformada ou cabeçalho obrigatório ausente */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Sem autenticação válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Acesso bloqueado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflito de estado, concorrência ou idempotência */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validação de campo ou regra de negócio violada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Limite de taxa excedido (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    user_profile_api_v1_users__user_id__profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProfileOut"];
                 };
             };
             /** @description Requisição malformada ou cabeçalho obrigatório ausente */
