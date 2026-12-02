@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react-native'
 import DoisFatores from '../app/perfil/doisfatores'
-import { resetarMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
 import { salvarTokens } from '../src/secureStorage'
 import { chamar } from '../src/api'
 
@@ -15,6 +15,7 @@ jest.mock('expo-router', ()=>{
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   await salvarTokens('access-mock-1', 'refresh-mock-1')
 })
 
@@ -99,4 +100,12 @@ it('mostrar senha no desligar', async ()=>{
   expect(campo.props.secureTextEntry).toBe(true)
   await fireEvent.press(screen.getByRole('button', {name: 'Mostrar senha atual'}))
   expect(screen.getByLabelText('Senha atual').props.secureTextEntry).toBe(false)
+})
+
+it('sem a rota no backend mostra ainda nao disponivel em vez de erro', async ()=>{
+  ligarPerfilCompleto(false)
+  await render(<DoisFatores/>)
+  expect(await screen.findByText('Ainda não disponível')).toBeTruthy()
+  expect(screen.getByText('O servidor ainda não tem verificação em duas etapas. Quando tiver, ela aparece aqui.')).toBeTruthy()
+  expect(screen.queryByText('Tentar de novo')).toBeNull()
 })

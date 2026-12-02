@@ -6,7 +6,7 @@ import AlterarSenha from '../app/perfil/senha'
 import DoisFatores from '../app/perfil/doisfatores'
 import ExcluirConta from '../app/perfil/excluir'
 import { SessaoProvider } from '../src/SessaoContext'
-import { resetarMock, mudarConta, CONTA_TESTE, CONTA_2FA } from '../src/mock'
+import { ligarPerfilCompleto, mudarBloqueioExclusao, resetarMock, mudarConta, CONTA_TESTE, CONTA_2FA } from '../src/mock'
 import { salvarTokens, lerAccess, lerRefresh } from '../src/secureStorage'
 import { chamar } from '../src/api'
 
@@ -26,6 +26,7 @@ const fetchOriginal = globalThis.fetch
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   globalThis.fetch = fetchOriginal
   await salvarTokens('access-mock-1', 'refresh-mock-1')
@@ -66,9 +67,8 @@ async function desligarAntes(){
   await chamar('/me/2fa/disable', {method: 'POST', body: JSON.stringify({password: CONTA_TESTE.password, code: CONTA_2FA.code})})
 }
 
-async function preencherExclusao(senha: string, confirmacao: string){
+async function preencherExclusao(confirmacao: string){
   await render(<SessaoProvider><ExcluirConta/></SessaoProvider>)
-  await fireEvent.changeText(screen.getByLabelText('Senha atual'), senha)
   await fireEvent.changeText(screen.getByLabelText('Confirmação'), confirmacao)
   await fireEvent.press(screen.getByRole('button', {name: 'Solicitar exclusão'}))
 }
@@ -612,91 +612,53 @@ describe('excluir conta', ()=>{
   it('palavra de confirmacao errada nao chama o servidor nem apaga tokens', async ()=>{
     const espiao = jest.fn(fetchOriginal)
     globalThis.fetch = espiao as any
-    await preencherExclusao(CONTA_TESTE.password, 'Excluir')
+    await preencherExclusao('Excluir')
     expect(screen.getByText('Digite EXCLUIR em letras maiúsculas.')).toBeTruthy()
-    expect(espiao.mock.calls.some((c: any)=> String(c[0]).endsWith('/me/deletion'))).toBe(false)
+    expect(espiao.mock.calls.some((c: any)=> String(c[0]).includes('/lgpd/'))).toBe(false)
     expect(await lerAccess()).toBe('access-mock-1')
     expect(mockReplace).not.toHaveBeenCalled()
   })
 
   it('palavra com espaco extra e rejeitada', async ()=>{
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR ')
+    await preencherExclusao('EXCLUIR ')
     expect(screen.getByText('Digite EXCLUIR em letras maiúsculas.')).toBeTruthy()
   })
 
-  it('sem senha pede a senha', async ()=>{
-    await preencherExclusao('', 'EXCLUIR')
-    expect(screen.getByText('Informe sua senha atual.')).toBeTruthy()
-    expect(mockReplace).not.toHaveBeenCalled()
+  it('nao pede senha porque o backend nao pede', async ()=>{
+    await render(<SessaoProvider><ExcluirConta/></SessaoProvider>)
+    expect(screen.queryByLabelText('Senha atual')).toBeNull()
   })
 
-  it('senha errada mostra erro e mantem os tokens', async ()=>{
-    await preencherExclusao('Errada@20266', 'EXCLUIR')
-    expect(await screen.findByText('Senha atual incorreta.')).toBeTruthy()
-    expect(screen.queryByText(/moedas/)).toBeNull()
+  it('bloqueio por moedas mostra o motivo e mantem os tokens', async ()=>{
+    mudarBloqueioExclusao('NON_ZERO_COIN_BALANCE_BLOCKS_DELETION')
+    await preencherExclusao('EXCLUIR')
+    expect(await screen.findByText('Ainda não dá pra excluir')).toBeTruthy()
+    expect(screen.getByText(/Use ou doe as moedas/)).toBeTruthy()
     expect(await lerAccess()).toBe('access-mock-1')
     expect(mockReplace).not.toHaveBeenCalled()
   })
 
-  it('com moedas mostra a confirmacao e voltar cancela sem apagar', async ()=>{
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
-    expect(await screen.findByText('Você ainda tem 340 moedas')).toBeTruthy()
-    await fireEvent.press(screen.getByText('Voltar', {exact: true}))
-    expect(screen.queryByText('Você ainda tem 340 moedas')).toBeNull()
-    expect(await lerAccess()).toBe('access-mock-1')
-    expect(mockReplace).not.toHaveBeenCalled()
-  })
-
-  it('confirmar as moedas recebe 202, apaga os tokens e vai pro login', async ()=>{
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
-    await screen.findByText('Você ainda tem 340 moedas')
-    await fireEvent.press(screen.getByRole('button', {name: 'Excluir mesmo assim'}))
+  it('pedido aceito apaga os tokens e vai pro login', async ()=>{
+    await preencherExclusao('EXCLUIR')
     await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/login'))
     expect(await lerAccess()).toBeNull()
     expect(await lerRefresh()).toBeNull()
   })
 
-  it('o segundo envio manda acknowledgeCoins', async ()=>{
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
-    await screen.findByText('Você ainda tem 340 moedas')
+  it('manda Idempotency-Key e nenhum corpo', async ()=>{
     const espiao = jest.fn(fetchOriginal)
     globalThis.fetch = espiao as any
-    await fireEvent.press(screen.getByRole('button', {name: 'Excluir mesmo assim'}))
+    await preencherExclusao('EXCLUIR')
     await waitFor(()=> expect(mockReplace).toHaveBeenCalled())
-    const chamada: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/me/deletion'))
-    expect(JSON.parse(chamada[1].body).acknowledgeCoins).toBe(true)
-  })
-
-  it('o primeiro envio nao manda acknowledgeCoins', async ()=>{
-    const espiao = jest.fn(fetchOriginal)
-    globalThis.fetch = espiao as any
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
-    await screen.findByText('Você ainda tem 340 moedas')
-    const chamada: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/me/deletion'))
-    expect(JSON.parse(chamada[1].body).acknowledgeCoins).toBeUndefined()
-  })
-
-  it('pendencia que nao e moeda mostra a mensagem do servidor', async ()=>{
-    globalThis.fetch = jest.fn(async (url: any, op: any)=>{
-      if(String(url).endsWith('/me/deletion')) return new Response(JSON.stringify({code: 'DELETION_BLOCKED', detail: 'Você tem um leilão aberto.', pending: [{kind: 'AUCTION'}]}), {status: 409})
-      return fetchOriginal(url, op)
-    }) as any
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
-    expect(await screen.findByText('Você tem um leilão aberto.')).toBeTruthy()
-    expect(await lerAccess()).toBe('access-mock-1')
-  })
-
-  it('sem moedas exclui direto e apaga os tokens', async ()=>{
-    mudarConta({coins: 0})
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
-    await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/login'))
-    expect(screen.queryByText(/moedas/)).toBeNull()
-    expect(await lerAccess()).toBeNull()
+    const chamada: any = espiao.mock.calls.find((c: any)=> String(c[0]).endsWith('/lgpd/solicitar-exclusao'))
+    expect(chamada[1].method).toBe('POST')
+    expect(chamada[1].headers['Idempotency-Key']).toMatch(/\w/)
+    expect(chamada[1].body).toBeUndefined()
   })
 
   it('sem conexao mostra aviso e mantem os tokens', async ()=>{
     globalThis.fetch = jest.fn(async ()=>{ throw new Error('sem rede') }) as any
-    await preencherExclusao(CONTA_TESTE.password, 'EXCLUIR')
+    await preencherExclusao('EXCLUIR')
     expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
     expect(await lerAccess()).toBe('access-mock-1')
   })

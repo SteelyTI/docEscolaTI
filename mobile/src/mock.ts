@@ -259,6 +259,10 @@ let falhasLogin = 0
 let carenciaAte: any = null
 let conta: any = {}
 let seguranca: any = {}
+let perfilCompleto = false
+let bloqueioExclusao: any = null
+let pedidoExclusao: any = null
+let chavesExclusao: any = {}
 
 export const CONTA_TESTE = {identifier: 'teste@steely.dev', password: 'Steely@2026x'}
 export const CONTA_2FA = {identifier: 'doisfatores@steely.dev', password: 'Steely@2026x', code: '123456', recuperacao: 'STEEL-Y2026'}
@@ -313,6 +317,26 @@ export function mudarConta(dados: any){
   Object.assign(conta, dados)
 }
 
+export function ligarPerfilCompleto(ligar = true){
+  perfilCompleto = ligar
+}
+
+export function mudarBloqueioExclusao(codigo: any){
+  bloqueioExclusao = codigo
+}
+
+const BLOQUEIOS_EXCLUSAO: any = {
+  ACTIVE_ORDER_OR_ESCROW_BLOCKS_DELETION: 'Há um pedido em andamento, em custódia ou em disputa. Conclua antes de excluir a conta.',
+  ACTIVE_AUCTION_BLOCKS_DELETION: 'Você lidera um leilão em aberto. Aguarde o fim do leilão para excluir a conta.',
+  NON_ZERO_COIN_BALANCE_BLOCKS_DELETION: 'Ainda há saldo de moedas. Use ou doe o saldo antes de excluir a conta.',
+}
+
+function lerCookie(cabecalho: any, nome: string){
+  const texto = String(cabecalho.Cookie || cabecalho.cookie || '')
+  const achou = texto.split(';').map(t => t.trim()).find(t => t.startsWith(nome + '='))
+  return achou ? achou.slice(nome.length + 1) : ''
+}
+
 export function resetarMock(){
   chavesAnuncio = {}
   anuncios = anunciosIniciais()
@@ -326,6 +350,10 @@ export function resetarMock(){
   carenciaAte = null
   conta = contaInicial()
   seguranca = segurancaInicial()
+  perfilCompleto = false
+  bloqueioExclusao = null
+  pedidoExclusao = null
+  chavesExclusao = {}
   resetarLeilao()
   resetarAvisos()
   resetarMapa()
@@ -362,36 +390,46 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     }
     falhasLogin = 0
     if(carenciaAte) return responder(403, {type: 'about:blank', title: 'Conta em exclusão', status: 403, detail: 'Sua conta está em processo de exclusão.', code: 'ACCOUNT_IN_GRACE_PERIOD', effectiveAt: carenciaAte})
-    if(body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'c1', method: 'APP'})
+    if(perfilCompleto && body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'c1', method: 'APP'})
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/reactivate'){
     const certo = body && (body.identifier == CONTA_TESTE.identifier || body.identifier == CONTA_2FA.identifier) && body.password == CONTA_TESTE.password
     if(!certo) return erro(401, 'INVALID_CREDENTIALS', 'E-mail, CPF ou senha incorretos.')
-    if(body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'r1', method: 'APP'})
+    if(perfilCompleto && body.identifier == CONTA_2FA.identifier) return responder(200, {status: 'TWO_FACTOR_REQUIRED', challengeId: 'r1', method: 'APP'})
     carenciaAte = null
+    pedidoExclusao = null
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/login/2fa'){
+    if(!perfilCompleto) return erro(404, 'NOT_FOUND', 'Not Found')
     if(!body || (body.code != CONTA_2FA.code && body.code != CONTA_2FA.recuperacao)) return erro(422, 'CODE_INVALID', 'Código inválido.')
-    if(body.challengeId == 'r1') carenciaAte = null
+    if(body.challengeId == 'r1'){
+      carenciaAte = null
+      pedidoExclusao = null
+    }
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/refresh'){
-    if(!body || !String(body.refreshToken || '').startsWith('refresh-mock')) return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
+    const token = (body && body.refreshToken) || lerCookie(cabecalho, 'steely_refresh')
+    if(!token) return erro(401, 'UNAUTHENTICATED', 'Sem sessão ativa.')
+    if(!String(token).startsWith('refresh-mock')) return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
     return responder(200, sessaoNova())
   }
 
   if(metodo == 'POST' && caminho == '/auth/logout') return new Response(null, {status: 204})
 
-  if((caminho == '/me' || caminho.startsWith('/me/')) && !String(cabecalho.Authorization || '').startsWith('Bearer access-mock')){
+  const interno = cabecalho.Authorization == 'Bearer access-mock-pedidos'
+  if(!perfilCompleto && !interno && caminho.startsWith('/me/')) return erro(404, 'NOT_FOUND', 'Not Found')
+
+  if((caminho == '/me' || caminho.startsWith('/me/') || caminho.startsWith('/lgpd/')) && !String(cabecalho.Authorization || '').startsWith('Bearer access-mock')){
     return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
   }
 
-  if(metodo == 'GET' && caminho == '/me') return responder(200, {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl, email: 'teste@steely.dev', role: 'USER'})
+  if(metodo == 'GET' && caminho == '/me') return responder(200, {id: conta.id, displayName: conta.displayName, avatarUrl: conta.avatarUrl, email: 'teste@steely.dev', role: 'authenticated'})
 
   if(metodo == 'GET' && caminho == '/me/profile') return responder(200, conta)
 
@@ -458,12 +496,23 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
     return new Response(null, {status: 204})
   }
 
-  if(metodo == 'POST' && caminho == '/me/deletion'){
-    if(body.confirmation != 'EXCLUIR') return erro(422, 'VALIDATION_ERROR', 'Digite EXCLUIR em letras maiúsculas.')
-    if(body.password != CONTA_TESTE.password) return erro(422, 'CURRENT_PASSWORD_INVALID', 'Senha atual incorreta.')
-    if(conta.coins > 0 && !body.acknowledgeCoins) return responder(409, {type: 'about:blank', title: 'Você ainda tem moedas', status: 409, detail: 'Você ainda tem ' + conta.coins + ' moedas. Elas serão perdidas.', code: 'DELETION_BLOCKED', pending: [{kind: 'COINS', amount: conta.coins}]})
-    carenciaAte = new Date(Date.now() + 30 * 86400000).toISOString()
-    return responder(202, {effectiveAt: carenciaAte})
+  if(metodo == 'POST' && caminho == '/lgpd/solicitar-exclusao'){
+    const chave = cabecalho['Idempotency-Key']
+    if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Bad Request', 'Mande o cabeçalho Idempotency-Key.')
+    if(chavesExclusao[chave]) return responder(201, chavesExclusao[chave])
+    if(!pedidoExclusao){
+      if(bloqueioExclusao) return erro(409, bloqueioExclusao, 'Conflict', BLOQUEIOS_EXCLUSAO[bloqueioExclusao])
+      const agora = new Date()
+      carenciaAte = new Date(agora.getTime() + 30 * 86400000).toISOString()
+      pedidoExclusao = {id: 'del-1', status: 'EM_CARENCIA', graceDays: 30, requestedAt: agora.toISOString(), effectiveAt: carenciaAte}
+    }
+    chavesExclusao[chave] = pedidoExclusao
+    return responder(201, pedidoExclusao)
+  }
+
+  if(metodo == 'GET' && caminho == '/lgpd/exclusao'){
+    if(!pedidoExclusao) return erro(404, 'NOT_FOUND', 'Pedido de exclusão não encontrado')
+    return responder(200, pedidoExclusao)
   }
 
   if(metodo == 'POST' && caminho == '/media'){

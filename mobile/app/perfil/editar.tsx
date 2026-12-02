@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as ImagePicker from 'expo-image-picker'
-import { chamar, lerResposta } from '../../src/api'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { comprimirFoto, MAX_ENTRADA } from '../../src/foto'
 import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
@@ -33,6 +33,7 @@ export default function EditarPerfil(){
   const sessao = useSessao()
 
   const [perfil, setPerfil] = useState<any>(null)
+  const [soBasico, setSoBasico] = useState(false)
   const [nome, setNome] = useState('')
   const [bio, setBio] = useState('')
   const [regiao, setRegiao] = useState('')
@@ -55,6 +56,13 @@ export default function EditarPerfil(){
         setNome(dados.displayName || '')
         setBio(dados.bio || '')
         setRegiao(dados.region || '')
+      }else if(semRota(res, dados)){
+        let u = (sessao && sessao.usuario) || {}
+        const eu = await chamar('/me')
+        if(eu.ok) u = await lerResposta(eu)
+        setSoBasico(true)
+        setPerfil({displayName: u.displayName, avatarUrl: u.avatarUrl, email: u.email})
+        setNome(u.displayName || '')
       }else if(res.status == 401){
         setErroGeral('Não deu pra confirmar sua sessão. Tente de novo ou entre de novo na conta.')
       }else{
@@ -89,7 +97,8 @@ export default function EditarPerfil(){
       if(envio.ok){
         setPerfil((p: any)=> ({...p, avatarUrl: dados.avatarUrl}))
         if(sessao) sessao.atualizarUsuario({avatarUrl: dados.avatarUrl || null})
-      }else setErroGeral(dados.detail || 'Não deu pra trocar a foto.')
+      }else if(semRota(envio, dados)) setErroGeral(AINDA_NAO + ': o servidor ainda não recebe foto de perfil.')
+      else setErroGeral(dados.detail || 'Não deu pra trocar a foto.')
     }catch(e: any){
       setErroGeral(e.message || 'erro ao enviar a foto')
     }
@@ -111,6 +120,8 @@ export default function EditarPerfil(){
       if(res.ok){
         if(sessao) sessao.atualizarUsuario({displayName: dados.displayName || nome.trim(), avatarUrl: dados.avatarUrl || (perfil && perfil.avatarUrl) || null})
         router.back()
+      }else if(semRota(res, dados)){
+        setErroGeral(AINDA_NAO + ': o servidor ainda não salva o perfil.')
       }else if(res.status == 401){
         setErroGeral('Não deu pra confirmar sua sessão. Tente de novo ou entre de novo na conta.')
       }else{
@@ -156,8 +167,14 @@ export default function EditarPerfil(){
           <View style={{width:32}}/>
         </View>
 
+        {soBasico &&
+          <View style={styles.aviso} accessibilityRole="alert">
+            <Ionicons name="time-outline" size={16} color={cores.cinza}/>
+            <Text style={[styles.dica, {fontSize:12}]}>{AINDA_NAO}: o servidor ainda não salva nome, foto, bio e região. Por enquanto dá só pra ver os dados da conta.</Text>
+          </View>}
+
         <View style={{alignItems:'center', marginTop:24}}>
-          <TouchableOpacity onPress={trocarFoto} disabled={enviandoFoto || !perfil} accessibilityRole="button" accessibilityLabel="Alterar foto">
+          <TouchableOpacity onPress={trocarFoto} disabled={enviandoFoto || !perfil || soBasico} accessibilityRole="button" accessibilityLabel="Alterar foto">
             {perfil.avatarUrl
               ? <Image source={{uri: perfil.avatarUrl}} style={styles.avatar}/>
               : <View style={styles.avatar}><Ionicons name="person-outline" size={34} color={cores.branco}/></View>}
@@ -165,7 +182,7 @@ export default function EditarPerfil(){
               {enviandoFoto ? <ActivityIndicator size="small" color={cores.fundo}/> : <Ionicons name="camera" size={13} color={cores.fundo}/>}
             </View>
           </TouchableOpacity>
-          <TouchableOpacity onPress={trocarFoto} disabled={enviandoFoto || !perfil} style={{marginTop:10}} accessible={false} importantForAccessibility="no">
+          <TouchableOpacity onPress={trocarFoto} disabled={enviandoFoto || !perfil || soBasico} style={{marginTop:10}} accessible={false} importantForAccessibility="no">
             <Text style={styles.link}>Alterar foto</Text>
           </TouchableOpacity>
         </View>
@@ -175,11 +192,13 @@ export default function EditarPerfil(){
           style={[styles.campo, erros.nome && styles.campoerro]}
           value={nome}
           onChangeText={setNome}
+          editable={!soBasico}
           maxLength={60}
           accessibilityLabel="Nome de exibição"
         />
         {erros.nome ? <Text style={styles.erro}>{erros.nome}</Text> : <Dica texto="Aparece no perfil, nos anúncios e no chat."/>}
 
+        {!soBasico && <>
         <View style={styles.linharotulo}>
           <Text style={[styles.rotulo, {marginTop:0}]}>Sobre você</Text>
           <Text style={[styles.contador, bio.length > 160 && {color:cores.vermelho}]}>{bio.length}/160</Text>
@@ -207,11 +226,12 @@ export default function EditarPerfil(){
           />
         </View>
         {erros.regiao ? <Text style={styles.erro}>{erros.regiao}</Text> : <Dica texto="Só o bairro aparece. Telefone, e-mail e endereço nunca ficam públicos."/>}
+        </>}
 
         <Text style={styles.rotulo}>E-mail</Text>
         <View style={[styles.campo, styles.campoemail]}>
           <Ionicons name="lock-closed-outline" size={15} color={cores.cinza}/>
-          <Text style={styles.email}>{perfil.emailMasked}</Text>
+          <Text style={styles.email}>{perfil.emailMasked || perfil.email}</Text>
           {perfil.emailVerified &&
             <View style={styles.chip}>
               <Ionicons name="checkmark" size={12} color={cores.verde}/>
@@ -226,7 +246,7 @@ export default function EditarPerfil(){
         <TouchableOpacity style={styles.botaosecundario} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Cancelar">
           <Text style={styles.textosecundario}>Cancelar</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.botao} onPress={salvar} disabled={salvando || !perfil} accessibilityRole="button" accessibilityLabel="Salvar alterações">
+        <TouchableOpacity style={[styles.botao, soBasico && {opacity:0.4}]} onPress={salvar} disabled={salvando || !perfil || soBasico} accessibilityRole="button" accessibilityLabel="Salvar alterações" accessibilityState={{disabled: salvando || !perfil || soBasico}}>
           {salvando
             ? <ActivityIndicator color={cores.fundo}/>
             : <View style={{flexDirection:'row', alignItems:'center'}}>
@@ -261,6 +281,7 @@ const styles = StyleSheet.create({
   chip:        {flexDirection:'row', alignItems:'center', backgroundColor:cores.verdeForte, borderRadius:999, paddingHorizontal:8, height:22},
   textochip:   {fontFamily:fontes.textoMedio, fontSize:11, color:cores.verde, marginLeft:4},
   linhadica:   {flexDirection:'row', alignItems:'center', marginTop:6},
+  aviso:       {flexDirection:'row', alignItems:'center', marginTop:16, padding:12, borderRadius:12, borderWidth:1, borderColor:cores.borda},
   dica:        {fontFamily:fontes.textoMedio, fontSize:11, color:cores.cinza, marginLeft:5, flex:1},
   erro:        {fontFamily:fontes.texto, fontSize:13, color:cores.vermelho, marginTop:6},
   textoerro:   {fontFamily:fontes.texto, fontSize:14, color:cores.cinza, textAlign:'center', marginTop:12},

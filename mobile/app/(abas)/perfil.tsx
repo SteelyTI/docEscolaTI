@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, Modal, Act
 import { useState, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { chamar, lerResposta } from '../../src/api'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { useSessao } from '../../src/SessaoContext'
 import { cores, fontes } from '../../src/cores'
 
@@ -40,11 +40,17 @@ function plural(n: number, um: string, varios: string){
   return n == 1 ? '1 ' + um : n + ' ' + varios
 }
 
+function papel(role?: string){
+  if(role == 'moderador') return 'Moderador'
+  return 'Usuário'
+}
+
 export default function Perfil(){
   const router = useRouter()
-  const {sair} = useSessao()
+  const {sair, usuario, atualizarUsuario} = useSessao()
 
   const [perfil, setPerfil] = useState<any>(null)
+  const [soBasico, setSoBasico] = useState(false)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [confirmarSaida, setConfirmarSaida] = useState(false)
@@ -55,12 +61,31 @@ export default function Perfil(){
     try{
       const res = await chamar('/me/profile')
       const dados = await lerResposta(res)
-      if(res.ok) setPerfil(dados)
+      if(res.ok){
+        setPerfil(dados)
+        setSoBasico(false)
+      }
+      else if(semRota(res, dados)) await carregarBasico()
       else if(res.status != 401) setErro(dados.detail || 'Não deu pra carregar seu perfil.')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
     }
     setCarregando(false)
+  }
+
+  async function carregarBasico(){
+    setSoBasico(true)
+    try{
+      const res = await chamar('/me')
+      if(res.ok){
+        const eu = await lerResposta(res)
+        setPerfil(eu)
+        if(atualizarUsuario) atualizarUsuario({displayName: eu.displayName, avatarUrl: eu.avatarUrl, email: eu.email, role: eu.role})
+        return
+      }
+    }catch(e){}
+    if(usuario) setPerfil(usuario)
+    else setErro('Não deu pra carregar seu perfil.')
   }
 
   useFocusEffect(useCallback(()=>{
@@ -114,9 +139,9 @@ export default function Perfil(){
   if(perfil.twoFactorEnabled) verificacoes.push('2FA ativo')
 
   const menu = [
-    {icone: 'pricetags-outline', titulo: 'Meus anúncios', texto: plural(anuncios.active || 0, 'ativo', 'ativos') + ' · ' + plural(anuncios.paused || 0, 'pausado', 'pausados'), tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/anuncios')},
+    {icone: 'pricetags-outline', titulo: 'Meus anúncios', texto: soBasico ? 'Ver seus anúncios' : plural(anuncios.active || 0, 'ativo', 'ativos') + ' · ' + plural(anuncios.paused || 0, 'pausado', 'pausados'), tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/anuncios')},
     {icone: 'receipt-outline', titulo: 'Meus pedidos', texto: 'Compras, vendas e entregas', tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/pedidos')},
-    {icone: 'logo-bitcoin', titulo: 'Carteira', texto: (perfil.coins || 0) + ' moedas disponíveis', tile: styles.tileneutro, cor: cores.branco, ir: emBreve},
+    {icone: 'logo-bitcoin', titulo: 'Carteira', texto: soBasico ? AINDA_NAO : (perfil.coins || 0) + ' moedas disponíveis', tile: styles.tileneutro, cor: cores.branco, ir: emBreve},
     {icone: 'leaf-outline', titulo: 'Meu impacto ESG', texto: 'Ver dashboard e certificado', tile: styles.tileesg, cor: cores.verdeEsg, ir: ()=> router.push('/esg')},
     {icone: 'shield-outline', titulo: 'Segurança da conta', texto: 'Senha, 2FA e sessões', tile: styles.tileneutro, cor: cores.branco, ir: ()=> router.push('/perfil/seguranca')},
   ]
@@ -148,6 +173,8 @@ export default function Perfil(){
               <Ionicons name="location-outline" size={11} color={cores.cinza}/>
               <Text style={[styles.cinza, {marginTop:0, marginLeft:3}]}>{[perfil.region, desde(perfil.memberSince)].filter(t => t).join(' · ')}</Text>
             </View>
+            {soBasico &&
+              <Text style={styles.cinza}>{[perfil.email, papel(perfil.role)].filter(t => t).join(' · ')}</Text>}
             {verificacoes.length > 0 &&
               <View style={styles.linhaverificado}>
                 <Ionicons name="shield-checkmark-outline" size={12} color={cores.verde}/>
@@ -156,6 +183,16 @@ export default function Perfil(){
           </View>
         </View>
 
+        {soBasico ? (
+        <View style={styles.card}>
+          <View style={{flexDirection:'row', alignItems:'center'}}>
+            <Ionicons name="time-outline" size={16} color={cores.cinza}/>
+            <Text style={[styles.tituloitem, {marginLeft:6}]}>{AINDA_NAO}</Text>
+          </View>
+          <Text style={[styles.cinza, {marginTop:6, lineHeight:16}]}>Nota, avaliações, bio, região e selos ESG ainda não vêm do servidor. Por enquanto o perfil mostra só nome, foto, e-mail e papel.</Text>
+        </View>
+        ) : (
+        <>
         <View style={styles.card}>
           <View style={{flexDirection:'row', alignItems:'center'}}>
             <Text style={styles.nota}>{virgula(rep.average)}</Text>
@@ -195,6 +232,8 @@ export default function Perfil(){
             <Text style={styles.textochip}>{virgula(esg.kgAvoided)} kg evitados</Text>
           </View>
         </View>
+        </>
+        )}
 
         <View style={[styles.card, {paddingVertical:4, paddingHorizontal:0, marginTop:20}]}>
           {menu.map((m, i)=> (

@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
 import EditarPerfil, { validarPerfil } from '../app/perfil/editar'
-import { resetarMock } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock } from '../src/mock'
 import { salvarTokens } from '../src/secureStorage'
 import { URL_API } from '../src/api'
 import { Text } from 'react-native'
@@ -19,6 +19,7 @@ jest.mock('expo-image-picker', ()=> ({
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   await salvarTokens('access-mock-1', 'refresh-mock-1')
 })
@@ -105,4 +106,28 @@ it('depois de salvar o nome novo vai pra sessao', async ()=>{
   await fireEvent.press(screen.getByRole('button', {name: 'Salvar alterações'}))
   await waitFor(()=> expect(mockBack).toHaveBeenCalled())
   expect(await screen.findByText('Olá, Joana Lima')).toBeTruthy()
+})
+
+it('sem /me/profile no backend mostra os dados do /me e nao deixa salvar', async ()=>{
+  ligarPerfilCompleto(false)
+  await render(<EditarPerfil/>)
+  expect(await screen.findByDisplayValue('Usuário Teste')).toBeTruthy()
+  expect(screen.getByText(/^Ainda não disponível: o servidor ainda não salva nome, foto, bio e região/)).toBeTruthy()
+  expect(screen.getByText('teste@steely.dev')).toBeTruthy()
+  expect(screen.queryByLabelText('Sobre você')).toBeNull()
+  expect(screen.queryByLabelText('Região')).toBeNull()
+  expect(screen.getByLabelText('Nome de exibição').props.editable).toBe(false)
+  expect(screen.getByRole('button', {name: 'Salvar alterações'}).props.accessibilityState.disabled).toBe(true)
+})
+
+it('PATCH sem rota mostra ainda nao disponivel em vez de erro generico', async ()=>{
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn(async (url: any, op: any)=>{
+    if(String(url).endsWith('/me/profile') && op && op.method == 'PATCH') return new Response(JSON.stringify({code: 'METHOD_NOT_ALLOWED', detail: 'Method Not Allowed'}), {status: 405})
+    return original(url, op)
+  }) as any
+  await abrir()
+  await fireEvent.press(screen.getByRole('button', {name: 'Salvar alterações'}))
+  expect(await screen.findByText('Ainda não disponível: o servidor ainda não salva o perfil.')).toBeTruthy()
+  globalThis.fetch = original
 })

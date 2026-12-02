@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, TextInput, TouchableOpacity, ActivityIndicator,
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { URL_API, lerResposta } from '../src/api'
+import { URL_API, lerResposta, semRota, AINDA_NAO } from '../src/api'
 import { useSessao } from '../src/SessaoContext'
 import { cores, fontes } from '../src/cores'
 
@@ -71,6 +71,7 @@ export default function Login(){
       const res = await fetch(URL_API + '/auth/login', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
+        credentials: 'include',
         body: JSON.stringify({identifier: identificador.trim(), password: senha})
       })
       const dados = await lerResposta(res)
@@ -111,6 +112,7 @@ export default function Login(){
       const res = await fetch(URL_API + '/auth/reactivate', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
+        credentials: 'include',
         body: JSON.stringify({identifier: identificador.trim(), password: senha})
       })
       const dados = await lerResposta(res)
@@ -142,6 +144,7 @@ export default function Login(){
       })
       const dados = await lerResposta(res)
       if(res.ok) await terminar(dados)
+      else if(semRota(res, dados)) setErro(AINDA_NAO + ': o servidor ainda não confere o código de duas etapas.')
       else setErro(dados.detail || 'Código inválido.')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')

@@ -141,7 +141,7 @@ export function SessaoProvider({children}: any){
     setUsuario(null)
     const h: any = {'Content-Type': 'application/json'}
     if(access) h.Authorization = 'Bearer ' + access
-    fetch(URL_API + '/auth/logout', {method: 'POST', headers: h, body: JSON.stringify({refreshToken: refresh})}).catch(()=>{})
+    fetch(URL_API + '/auth/logout', {method: 'POST', headers: h, credentials: 'include', body: JSON.stringify(refresh ? {refreshToken: refresh} : {})}).catch(()=>{})
   }
 
   return (

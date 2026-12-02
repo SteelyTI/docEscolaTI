@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
 import Perfil from '../app/(abas)/perfil'
 import { SessaoProvider } from '../src/SessaoContext'
-import { resetarMock, mudarConta } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock, mudarConta } from '../src/mock'
 import { salvarTokens, lerAccess } from '../src/secureStorage'
 
 const mockPush = jest.fn()
@@ -18,6 +18,7 @@ jest.mock('expo-router', ()=>{
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   await salvarTokens('access-mock-1', 'refresh-mock-1')
 })
@@ -108,4 +109,16 @@ it('criterio sem nota nao quebra a barra', async ()=>{
   const arvore = JSON.stringify(screen.toJSON())
   expect(arvore).toContain('"width":"0%"')
   expect(arvore).not.toContain('NaN')
+})
+
+it('sem /me/profile no backend monta o basico pelo /me e avisa o que falta', async ()=>{
+  ligarPerfilCompleto(false)
+  await abrir()
+  expect(screen.getByText('teste@steely.dev · Usuário')).toBeTruthy()
+  expect(screen.getAllByText('Ainda não disponível').length).toBeGreaterThan(0)
+  expect(screen.getByText(/Nota, avaliações, bio, região e selos ESG ainda não vêm do servidor/)).toBeTruthy()
+  expect(screen.queryByText('23 avaliações · 31 negociações')).toBeNull()
+  expect(screen.queryByText('Reciclador')).toBeNull()
+  expect(screen.queryByText(/Não deu pra carregar/)).toBeNull()
+  expect(screen.getByText('Ver seus anúncios')).toBeTruthy()
 })
