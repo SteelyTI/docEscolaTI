@@ -2,6 +2,7 @@ import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, Modal, Lin
 import { useState, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
+import { File } from 'expo-file-system'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import Topo from '../../src/Topo'
 import Recaptura from '../../src/Recaptura'
@@ -100,7 +101,7 @@ export default function Fotos(){
           continue
         }
         const form = new FormData()
-        form.append('file', {uri: f.uri, name: f.id + '.webp', type: 'image/webp'} as any)
+        form.append('file', new File(f.uri) as any)
         const res = await chamar('/media', {method: 'POST', body: form}, false)
         const dados = await lerResposta(res)
         if(!res.ok) throw new Error(dados.detail)

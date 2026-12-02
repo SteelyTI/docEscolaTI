@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as ImagePicker from 'expo-image-picker'
+import { File } from 'expo-file-system'
 import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { comprimirFoto, MAX_ENTRADA } from '../../src/foto'
 import { useSessao } from '../../src/SessaoContext'
@@ -91,7 +92,7 @@ export default function EditarPerfil(){
     try{
       const pronta = await comprimirFoto(f.uri, f.width, f.height)
       const form = new FormData()
-      form.append('file', {uri: pronta.uri, name: 'avatar.webp', type: 'image/webp'} as any)
+      form.append('file', new File(pronta.uri) as any)
       const envio = await chamar('/me/avatar', {method: 'POST', body: form}, false)
       const dados = await lerResposta(envio)
       if(envio.ok){
