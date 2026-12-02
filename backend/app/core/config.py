@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     scanner_cb_window_seconds: float = Field(default=60.0, gt=0)
     scanner_cb_open_seconds: float = Field(default=60.0, gt=0)
 
+    # DaaS (ADR-04, ADR-08, ADR-16): Projeto 2 Supabase segregado e token interno de jobs
+    database_url_daas: str = Field(default="", repr=False)
+    internal_job_token: str = Field(default="", repr=False)
+
     @model_validator(mode="after")
     def _jwks_from_project(self) -> "Settings":
         # Com o login real, os tokens são assinados pelas chaves do projeto (JWKS), que têm

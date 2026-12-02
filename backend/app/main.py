@@ -22,6 +22,7 @@ from app.repositories.accounts import AccountRepository, PostgresAccountReposito
 from app.repositories.auctions import PostgresAuctionRepository
 from app.repositories.chat import PostgresChatRepository
 from app.repositories.complaints import PostgresComplaintRepository
+from app.repositories.daas import InMemoryDaasRepository, PostgresDaasRepository
 from app.repositories.deletions import PostgresDeletionRepository
 from app.repositories.esg import PostgresEsgRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
@@ -94,6 +95,11 @@ def create_app(
         pool = await database.create_pool(
             settings.database_url, max_size=settings.database_pool_max_size
         )
+        daas_pool = None
+        if settings.database_url_daas:
+            daas_pool = await database.create_pool(
+                settings.database_url_daas, max_size=settings.database_pool_max_size
+            )
         storage_http = httpx.AsyncClient(timeout=15)
         storage = None
         if settings.supabase_url and settings.supabase_service_role_key:
@@ -103,7 +109,11 @@ def create_app(
         app.state.listings = PostgresListingRepository(
             pool, storage, supabase_url=settings.supabase_url
         )
-        app.state.health_checks = {"core_db": partial(database.check, pool)}
+        app.state.daas = PostgresDaasRepository(pool, daas_pool)
+        health_checks = {"core_db": partial(database.check, pool)}
+        if daas_pool is not None:
+            health_checks["daas_db"] = partial(database.check, daas_pool)
+        app.state.health_checks = health_checks
         app.state.services.chat.repository = PostgresChatRepository(pool)
         app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
         app.state.services.notifications.repository = PostgresNotificationRepository(pool)
@@ -159,6 +169,8 @@ def create_app(
             with suppress(asyncio.CancelledError):
                 await sweep
             await storage_http.aclose()
+            if daas_pool is not None:
+                await daas_pool.close()
             await pool.close()
 
     app = FastAPI(
@@ -174,6 +186,7 @@ def create_app(
     app.state.settings = settings
     # Com `DATABASE_URL`, o repositório só existe depois que o lifespan abre a conexão.
     app.state.listings = None if use_database else listings or InMemoryListingRepository(clock)
+    app.state.daas = InMemoryDaasRepository(segregated=bool(settings.database_url_daas))
     app.state.idempotency_store = idempotency_store or InMemoryIdempotencyStore(
         ttl_seconds=settings.idempotency_ttl_hours * 3600
     )

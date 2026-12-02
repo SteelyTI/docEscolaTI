@@ -1897,6 +1897,134 @@
         "title": "CustomPlaceIn",
         "type": "object"
       },
+      "DaasIndicatorOut": {
+        "properties": {
+          "aggregationLevel": {
+            "title": "Aggregationlevel",
+            "type": "string"
+          },
+          "avgPriceCents": {
+            "title": "Avgpricecents",
+            "type": "integer"
+          },
+          "categorySlug": {
+            "title": "Categoryslug",
+            "type": "string"
+          },
+          "distinctSellers": {
+            "title": "Distinctsellers",
+            "type": "integer"
+          },
+          "isSyntheticDemo": {
+            "title": "Issyntheticdemo",
+            "type": "boolean"
+          },
+          "macroRegion": {
+            "title": "Macroregion",
+            "type": "string"
+          },
+          "medianPriceCents": {
+            "title": "Medianpricecents",
+            "type": "integer"
+          },
+          "referenceMonth": {
+            "title": "Referencemonth",
+            "type": "string"
+          },
+          "reuseRatePct": {
+            "title": "Reuseratepct",
+            "type": "number"
+          },
+          "sampleK": {
+            "title": "Samplek",
+            "type": "integer"
+          },
+          "subjectKey": {
+            "title": "Subjectkey",
+            "type": "string"
+          },
+          "syncedAt": {
+            "format": "date-time",
+            "title": "Syncedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "categorySlug",
+          "aggregationLevel",
+          "subjectKey",
+          "macroRegion",
+          "referenceMonth",
+          "sampleK",
+          "distinctSellers",
+          "avgPriceCents",
+          "medianPriceCents",
+          "reuseRatePct",
+          "isSyntheticDemo",
+          "syncedAt"
+        ],
+        "title": "DaasIndicatorOut",
+        "type": "object"
+      },
+      "DaasMetaOut": {
+        "properties": {
+          "minK": {
+            "title": "Mink",
+            "type": "integer"
+          },
+          "minSellers": {
+            "title": "Minsellers",
+            "type": "integer"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "segregatedProject": {
+            "title": "Segregatedproject",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minK",
+          "minSellers",
+          "segregatedProject",
+          "total"
+        ],
+        "title": "DaasMetaOut",
+        "type": "object"
+      },
+      "DaasReportsOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DaasIndicatorOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DaasMetaOut"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "DaasReportsOut",
+        "type": "object"
+      },
       "DecisionIn": {
         "additionalProperties": false,
         "properties": {
@@ -6313,6 +6441,64 @@
           "ecopoint"
         ],
         "title": "SourcesOut",
+        "type": "object"
+      },
+      "SyncDaasIn": {
+        "additionalProperties": false,
+        "properties": {
+          "referenceMonth": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencemonth"
+          }
+        },
+        "title": "SyncDaasIn",
+        "type": "object"
+      },
+      "SyncDaasOut": {
+        "properties": {
+          "executedAt": {
+            "format": "date-time",
+            "title": "Executedat",
+            "type": "string"
+          },
+          "referenceMonth": {
+            "title": "Referencemonth",
+            "type": "string"
+          },
+          "segregatedProject": {
+            "title": "Segregatedproject",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suppressedSlices": {
+            "title": "Suppressedslices",
+            "type": "integer"
+          },
+          "syncedSlices": {
+            "title": "Syncedslices",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "referenceMonth",
+          "syncedSlices",
+          "suppressedSlices",
+          "segregatedProject",
+          "executedAt"
+        ],
+        "title": "SyncDaasOut",
         "type": "object"
       },
       "TechnicalReportIn": {
@@ -11628,6 +11814,324 @@
         ]
       }
     },
+    "/api/v1/daas/relatorios": {
+      "get": {
+        "operationId": "list_daas_reports_pt_api_v1_daas_relatorios_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "macroRegion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Macroregion"
+            }
+          },
+          {
+            "in": "query",
+            "name": "referenceMonth",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Referencemonth"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minK",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "minimum": 30,
+              "title": "Mink",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaasReportsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "summary": "Alias em português dos relatórios DaaS (ADR-04)",
+        "tags": [
+          "daas"
+        ]
+      }
+    },
+    "/api/v1/daas/reports": {
+      "get": {
+        "operationId": "list_daas_reports_api_v1_daas_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "macroRegion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Macroregion"
+            }
+          },
+          {
+            "in": "query",
+            "name": "referenceMonth",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Referencemonth"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minK",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "minimum": 30,
+              "title": "Mink",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaasReportsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "summary": "Relatórios de inteligência de mercado com k-anonimato (ADR-04)",
+        "tags": [
+          "daas"
+        ]
+      }
+    },
     "/api/v1/denuncias": {
       "get": {
         "operationId": "listar_denuncias_api_v1_denuncias_get",
@@ -13890,6 +14394,139 @@
         "summary": "Health check",
         "tags": [
           "infra"
+        ]
+      }
+    },
+    "/api/v1/internal/jobs/sync-daas": {
+      "post": {
+        "operationId": "sync_daas_job_api_v1_internal_jobs_sync_daas_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Internal-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Internal-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SyncDaasIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDaasOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "summary": "Job de sincronização do DaaS com k >= 30 e >= 3 vendedores (ADR-04 / ADR-16)",
+        "tags": [
+          "daas"
         ]
       }
     },

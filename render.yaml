@@ -45,3 +45,7 @@ services:
         sync: false
       - key: SCANNER_API_TOKEN
         sync: false
+      - key: DATABASE_URL_DAAS
+        sync: false
+      - key: INTERNAL_JOB_TOKEN
+        sync: false
