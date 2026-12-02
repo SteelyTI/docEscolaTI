@@ -149,6 +149,7 @@ class ChatService:
             recipient, "MESSAGE_RECEIVED", "Nova mensagem", preview,
             reference=("CHAT", thread.id),
         )
+        await self.notifications.flush()
         return message
 
     async def _ensure_not_split(self, thread: ChatThread, user_id: str, content: str) -> None:

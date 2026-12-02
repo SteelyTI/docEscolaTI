@@ -285,8 +285,22 @@ export default function AnunciarPage() {
     const primeira = r.fotos[0]
     if (!primeira || escaneando) return
     setEscaneando(true)
-    setAvisoScanner(null)
+    setAvisoScanner('Analisando foto no Scanner IA…')
     setCandidatosScanner([])
+    const t0 = performance.now()
+    const controle = new AbortController()
+    const avisoLento = setTimeout(() => {
+      setAvisoScanner('Aguardando resposta da GPU (pode levar até 10 s)…')
+      console.info('[Steely Scanner] Aguardando resposta da GPU (> 3 s)…')
+    }, 3000)
+    const cancelamento = setTimeout(() => {
+      controle.abort()
+    }, 10_000)
+    console.info('[Steely Scanner] Enviando foto para análise:', {
+      nome: primeira.name,
+      tipo: primeira.type,
+      tamanhoBytes: primeira.size,
+    })
     try {
       const form = new FormData()
       form.append('file', primeira)
@@ -296,14 +310,18 @@ export default function AnunciarPage() {
           bodySerializer: (b) => b as unknown as FormData,
         }),
       )
+      console.info('[Steely Scanner] Foto salva em /media:', media)
       const res = await api<RespostaScannerApi>(
         '/scanner/analyze',
         { parse: (v: unknown) => v as RespostaScannerApi },
         {
           method: 'POST',
           body: { mediaIds: [media.mediaId] },
+          signal: controle.signal,
         },
       )
+      const ms = Math.round(performance.now() - t0)
+      console.info(`[Steely Scanner] Resposta (${ms} ms):`, res)
       if (res.decisionBand === 'AUTO_L5' && res.sugestao) {
         aplicarSugestaoScanner(res.sugestao)
         setAvisoScanner(`Peça identificada (${Math.round(res.confidence * 100)}% de confiança). Detalhes preenchidos na próxima etapa!`)
@@ -318,8 +336,16 @@ export default function AnunciarPage() {
         setAvisoScanner('O Scanner está indisponível agora. Você pode preencher os detalhes normalmente.')
       }
     } catch (e) {
-      setAvisoScanner(mensagemDeErro(e, 'Não foi possível analisar a foto agora. Continue manualmente.'))
+      const ms = Math.round(performance.now() - t0)
+      console.error(`[Steely Scanner] Falha após ${ms} ms:`, e)
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        setAvisoScanner('O Scanner demorou mais de 10 s e foi cancelado. Você pode preencher manualmente.')
+      } else {
+        setAvisoScanner(mensagemDeErro(e, 'Não foi possível analisar a foto agora. Continue manualmente.'))
+      }
     } finally {
+      clearTimeout(avisoLento)
+      clearTimeout(cancelamento)
       setEscaneando(false)
     }
   }

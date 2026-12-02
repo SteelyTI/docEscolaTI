@@ -98,7 +98,7 @@ class Settings(BaseSettings):
     # Scanner IA (ADR-01, ADR-12): URL do microserviço externo (steely-scraper) e Circuit Breaker
     scanner_api_url: str = ""
     scanner_api_token: str = Field(default="", repr=False)
-    scanner_timeout_seconds: float = Field(default=3.5, gt=0.1)
+    scanner_timeout_seconds: float = Field(default=10.0, gt=0.1)
     scanner_cb_failure_threshold: int = Field(default=3, ge=1)
     scanner_cb_window_seconds: float = Field(default=60.0, gt=0)
     scanner_cb_open_seconds: float = Field(default=60.0, gt=0)

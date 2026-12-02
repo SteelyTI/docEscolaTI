@@ -228,7 +228,11 @@ class ScannerClient:
         )
 
     async def analyze(self, image_urls: list[str]) -> ScannerResult:
-        if not self.base_url or not image_urls or self.breaker.is_open():
+        if not self.base_url or not image_urls:
+            logger.info("Scanner IA sem URL configurada; retornando CIRCUIT_OPEN_FALLBACK.")
+            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+        if self.breaker.is_open():
+            logger.warning("Scanner IA com Circuit Breaker aberto; retornando CIRCUIT_OPEN_FALLBACK.")
             return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
 
         headers: dict[str, str] = {}
@@ -236,6 +240,8 @@ class ScannerClient:
             headers["Authorization"] = f"Bearer {self.token}"
 
         payload = {"image_url": image_urls[0], "return_listing_draft": True}
+        started = time.perf_counter()
+        logger.info("Scanner IA: enviando imagem para %s/api/v1/scan_url (timeout=%.1fs)", self.base_url, self.timeout_seconds)
         try:
             async with httpx.AsyncClient(
                 timeout=self.timeout_seconds, transport=self.transport
@@ -246,17 +252,27 @@ class ScannerClient:
                     headers=headers,
                 )
         except httpx.HTTPError as exc:
-            logger.warning("Scanner IA indisponível (%s); usando fallback manual.", exc)
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logger.warning("Scanner IA indisponível após %.0f ms (%s); usando fallback manual.", elapsed_ms, exc)
             self.breaker.record_failure()
             return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
 
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        if response.status_code in (401, 403):
+            logger.warning(
+                "Scanner IA recusou autenticação (HTTP %s em %.0f ms): verifique SCANNER_API_TOKEN.",
+                response.status_code,
+                elapsed_ms,
+            )
+            return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
+
         if response.status_code == 429 or response.status_code >= 500:
-            logger.warning("Scanner IA retornou HTTP %s; usando fallback manual.", response.status_code)
+            logger.warning("Scanner IA retornou HTTP %s em %.0f ms; usando fallback manual.", response.status_code, elapsed_ms)
             self.breaker.record_failure()
             return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
 
         if response.status_code >= 400:
-            logger.warning("Scanner IA recusou payload (HTTP %s).", response.status_code)
+            logger.warning("Scanner IA recusou payload (HTTP %s em %.0f ms).", response.status_code, elapsed_ms)
             return ScannerResult(decision_band="MANUAL_CURATION", confidence=0.0)
 
         self.breaker.record_success()
@@ -265,4 +281,11 @@ class ScannerClient:
         except ValueError:
             return ScannerResult(decision_band="CIRCUIT_OPEN_FALLBACK", confidence=0.0)
 
-        return _translate_payload(data if isinstance(data, dict) else {})
+        result = _translate_payload(data if isinstance(data, dict) else {})
+        logger.info(
+            "Scanner IA concluído em %.0f ms: band=%s confidence=%.2f",
+            elapsed_ms,
+            result.decision_band,
+            result.confidence,
+        )
+        return result
