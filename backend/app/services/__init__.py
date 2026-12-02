@@ -9,6 +9,7 @@ from app.repositories.deletions import DeletionRepository, InMemoryDeletionRepos
 from app.repositories.notifications import InMemoryNotificationRepository
 from app.repositories.profiles import InMemoryProfileDirectory, ProfileDirectory
 from app.repositories.proposals import InMemoryProposalRepository
+from app.repositories.reviews import InMemoryReviewRepository, ReviewRepository
 from app.security.qr_signature import QrSigner
 from app.services.auctions import AuctionService
 from app.services.base import Clock, Context, utc_now
@@ -79,6 +80,7 @@ class Services:
         # O que as rotas de pedido e carteira usam; com banco, `main.py` os troca.
         self.sales: Sales = MemorySales(self)
         self.profiles: ProfileDirectory = InMemoryProfileDirectory()
+        self.reviews: ReviewRepository = InMemoryReviewRepository()
         self.deletions: DeletionRepository = InMemoryDeletionRepository(ctx.now)
         self.balances: Balances = MemoryBalances(self)
         self.rewards: Rewards = MemoryRewards(self)

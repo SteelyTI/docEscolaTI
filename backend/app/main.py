@@ -32,6 +32,7 @@ from app.repositories.notifications import PostgresNotificationRepository
 from app.repositories.ong import PostgresOngRepository
 from app.repositories.profiles import PostgresProfileDirectory
 from app.repositories.proposals import PostgresProposalRepository
+from app.repositories.reviews import PostgresReviewRepository
 from app.repositories.security import PostgresSecurityStore
 from app.security.turnstile import (
     CaptchaGate,
@@ -131,6 +132,7 @@ def create_app(
         services.profiles = PostgresProfileDirectory(
             pool, storage, supabase_url=settings.supabase_url
         )
+        services.reviews = PostgresReviewRepository(pool)
         services.deletions = PostgresDeletionRepository(pool)
         services.sales = PostgresSales(
             pool,
