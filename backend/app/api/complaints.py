@@ -66,7 +66,7 @@ class SanctionOut(CamelModel):
     dependencies=[Idempotent],
 )
 async def abrir_denuncia(body: ComplaintIn, user: User, services: Svc):
-    complaint = services.complaints.abrir(
+    complaint = await services.complaints.abrir(
         user.id, body.reported_user_id, body.reason, body.description,
         tuple(body.evidence_urls), body.order_id,
     )
@@ -77,7 +77,7 @@ async def abrir_denuncia(body: ComplaintIn, user: User, services: Svc):
     "/denuncias", response_model=list[ComplaintOut], summary="Minhas denúncias enviadas"
 )
 async def listar_denuncias(user: User, services: Svc):
-    return [ComplaintOut.model_validate(c) for c in services.complaints.list_for(user.id)]
+    return [ComplaintOut.model_validate(c) for c in await services.complaints.list_for(user.id)]
 
 
 @router.get(
@@ -85,14 +85,14 @@ async def listar_denuncias(user: User, services: Svc):
     summary="Fila de moderação de denúncias",
 )
 async def fila_denuncias(_: Moderator, services: Svc):
-    return [ComplaintOut.model_validate(c) for c in services.complaints.fila_moderacao()]
+    return [ComplaintOut.model_validate(c) for c in await services.complaints.fila_moderacao()]
 
 
 @router.get(
     "/denuncias/{complaint_id}", response_model=ComplaintOut, summary="Detalhe da denúncia"
 )
 async def get_denuncia(complaint_id: str, user: User, services: Svc):
-    return ComplaintOut.model_validate(services.complaints.get(user.id, complaint_id))
+    return ComplaintOut.model_validate(await services.complaints.get(user.id, complaint_id))
 
 
 @router.post(
@@ -103,7 +103,7 @@ async def get_denuncia(complaint_id: str, user: User, services: Svc):
 async def decidir_denuncia(
     complaint_id: str, body: ComplaintDecisionIn, moderator: Moderator, services: Svc
 ):
-    complaint = services.complaints.decidir(
+    complaint = await services.complaints.decidir(
         moderator.id, complaint_id, body.procedente, body.motivo
     )
     return ComplaintOut.model_validate(complaint)
@@ -115,7 +115,7 @@ async def decidir_denuncia(
     dependencies=[Idempotent],
 )
 async def sancionar(complaint_id: str, body: SanctionIn, moderator: Moderator, services: Svc):
-    sanction = services.complaints.sancionar(
+    sanction = await services.complaints.sancionar(
         moderator.id, complaint_id, body.tipo, body.motivo, suspension_days=body.dias_suspensao
     )
     return SanctionOut.model_validate(sanction)

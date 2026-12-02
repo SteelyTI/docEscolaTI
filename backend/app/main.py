@@ -19,6 +19,7 @@ from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
 from app.repositories.chat import PostgresChatRepository
+from app.repositories.complaints import PostgresComplaintRepository
 from app.repositories.listings import InMemoryListingRepository, ListingRepository
 from app.repositories.listings_postgres import PostgresListingRepository
 from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
@@ -94,6 +95,7 @@ def create_app(
         app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
         app.state.services.notifications.repository = PostgresNotificationRepository(pool)
         app.state.services.proposals.repository = PostgresProposalRepository(pool)
+        app.state.services.complaints.repository = PostgresComplaintRepository(pool)
         app.state.services.proposals.expire_on_request = False
         services = app.state.services
         services.balances = PostgresBalances(pool, services.ctx)
