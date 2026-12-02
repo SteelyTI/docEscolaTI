@@ -32,6 +32,7 @@ from app.repositories.notifications import PostgresNotificationRepository
 from app.repositories.ong import PostgresOngRepository
 from app.repositories.profiles import PostgresProfileDirectory
 from app.repositories.proposals import PostgresProposalRepository
+from app.repositories.reviews import PostgresReviewRepository
 from app.security.turnstile import (
     CaptchaGate,
     InMemoryLoginAttemptStore,
@@ -128,6 +129,7 @@ def create_app(
         services.balances = PostgresBalances(pool, services.ctx)
         services.rewards = PostgresRewards(pool, services.ctx)
         services.profiles = PostgresProfileDirectory(pool)
+        services.reviews = PostgresReviewRepository(pool)
         services.deletions = PostgresDeletionRepository(pool)
         services.sales = PostgresSales(
             pool,
