@@ -153,8 +153,7 @@ def test_aceite_reserva_e_cancela_as_concorrentes(s):
     s.post(f"/proposals/{mine}/accept", SELLER)
     assert s.get(f"/proposals/{other}", OTHER).json()["status"] == "CANCELADA"
     assert s.checkout(user=OTHER).json()["code"] == "OFFER_NOT_AVAILABLE"
-    assert s.get("/checkout/preview", params={"offerId": OFFER}).status_code == 422
-    preview = s.get("/checkout/preview", params={"offer_id": OFFER}).json()
+    preview = s.get("/checkout/preview", params={"offerId": OFFER}).json()
     assert preview["amountCents"] == 155_000 and preview["proposalId"] == mine
 
 
@@ -194,3 +193,33 @@ def test_marcar_notificacoes_como_lidas(s):
     assert s.get("/notifications", SELLER).json()["unreadCount"] == 0
     empty = s.get("/notifications", SELLER, params={"category": "CONTA"}).json()
     assert empty["data"] == []
+
+
+# ---------- resumo do checkout: os nomes que o site e o app mandam ----------
+
+def test_preview_do_checkout_le_offerId_e_proposalId(s):
+    preco_cheio = s.get("/checkout/preview", params={"offerId": OFFER})
+    assert preco_cheio.status_code == 200 and preco_cheio.json()["proposalId"] is None
+
+    mine = propose(s).json()["id"]
+    s.post(f"/proposals/{mine}/accept", SELLER)
+    da_proposta = s.get("/checkout/preview", params={"offerId": OFFER, "proposalId": mine})
+    assert da_proposta.status_code == 200
+    assert da_proposta.json()["amountCents"] == 155_000 and da_proposta.json()["proposalId"] == mine
+
+
+def test_preview_do_checkout_recusa_proposta_que_nao_vale_mais(s):
+    sem_proposta = s.get("/checkout/preview", params={"offerId": OFFER, "proposalId": "qualquer"})
+    assert sem_proposta.status_code == 409 and sem_proposta.json()["code"] == "PROPOSAL_NOT_ACCEPTED"
+
+    mine = propose(s).json()["id"]
+    s.post(f"/proposals/{mine}/accept", SELLER)
+    outra = s.get("/checkout/preview", params={"offerId": OFFER, "proposalId": "outra-proposta"})
+    assert outra.status_code == 409 and outra.json()["code"] == "PROPOSAL_NOT_ACCEPTED"
+
+
+def test_preview_do_checkout_exige_offerId(s):
+    for params in ({}, {"offer_id": OFFER}, {"proposalId": "x"}):
+        resposta = s.get("/checkout/preview", params=params)
+        assert resposta.status_code == 422, params
+        assert resposta.json()["errors"][0]["field"] == "query.offerId"

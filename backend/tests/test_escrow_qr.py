@@ -62,7 +62,7 @@ def test_checkout_registra_o_gateway(s):
 
 def test_desconto_em_moedas_nao_reduz_o_que_o_vendedor_recebe(s):
     give_coins(s)
-    preview = s.get("/checkout/preview", params={"offer_id": OFFER}).json()
+    preview = s.get("/checkout/preview", params={"offerId": OFFER}).json()
     assert (preview["coinsAvailable"], preview["maxCoinsDiscount"]) == (200, 200)
     r = s.checkout(amount=164_820, coins=180)
     order = r.json()
