@@ -10,6 +10,7 @@ from app.security.jwt import CurrentUser, get_current_user
 from app.services import Services
 
 MODERATOR_ROLE = "moderador"
+MODERATOR_ROLES = frozenset({MODERATOR_ROLE, "admin"})
 
 
 async def get_services(request: Request) -> AsyncIterator[Services]:
@@ -26,8 +27,8 @@ async def get_services(request: Request) -> AsyncIterator[Services]:
 async def _require_moderator(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> CurrentUser:
-    """Mesa de arbitragem (ADR-06): só o papel `moderador` decide disputas e sanções."""
-    if user.role != MODERATOR_ROLE:
+    """Mesa de arbitragem (ADR-06): só os papéis `moderador` e `admin` decidem disputas e sanções."""
+    if user.role not in MODERATOR_ROLES:
         raise ProblemError(
             403, "MODERATOR_ROLE_REQUIRED", "Esta ação é restrita à mesa de arbitragem."
         )

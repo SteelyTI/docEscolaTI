@@ -57,6 +57,26 @@ def decode_token(token: str, settings: Settings) -> dict[str, Any]:
     raise ProblemError(401, "UNAUTHENTICATED", "Validação de JWT não configurada.", headers=_WWW)
 
 
+_ROLE_ALIASES: dict[str, str] = {
+    "moderator": "moderador",
+    "moderador": "moderador",
+    "admin": "admin",
+    "administrator": "admin",
+    "ong": "ong",
+}
+
+
+def _resolve_role(claims: dict[str, Any]) -> str:
+    app_meta = claims.get("app_metadata")
+    if isinstance(app_meta, dict):
+        raw_role = app_meta.get("steely_role") or app_meta.get("role")
+        if isinstance(raw_role, str) and raw_role.strip():
+            norm = raw_role.strip().lower()
+            return _ROLE_ALIASES.get(norm, norm)
+    raw = str(claims.get("role") or "authenticated").strip()
+    return _ROLE_ALIASES.get(raw.lower(), raw)
+
+
 async def get_current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
@@ -67,6 +87,6 @@ async def get_current_user(
 
     claims = await run_in_threadpool(decode_token, credentials.credentials, request.app.state.settings)
     return CurrentUser(
-        id=claims["sub"], email=claims.get("email"), role=claims.get("role", "authenticated"),
+        id=claims["sub"], email=claims.get("email"), role=_resolve_role(claims),
         claims=claims, token=credentials.credentials,
     )
