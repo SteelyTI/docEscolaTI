@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
 import Perfil from '../app/(abas)/perfil'
 import { SessaoProvider } from '../src/SessaoContext'
 import { resetarMock, mudarConta } from '../src/mock'
@@ -6,11 +6,12 @@ import { salvarTokens, lerAccess } from '../src/secureStorage'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
+const mockFoco: any = {cb: null}
 jest.mock('expo-router', ()=>{
   const React = require('react')
   return {
     useRouter: ()=> ({push: mockPush, replace: mockReplace, back: jest.fn()}),
-    useFocusEffect: (cb: any)=> React.useEffect(()=>{ cb() }, []),
+    useFocusEffect: (cb: any)=>{ mockFoco.cb = cb; React.useEffect(()=>{ cb() }, []) },
     router: {push: jest.fn(), replace: jest.fn(), back: jest.fn()},
   }
 })
@@ -50,13 +51,13 @@ it('botoes levam pras telas certas', async ()=>{
   await abrir()
   await fireEvent.press(screen.getByRole('button', {name: 'Editar perfil'}))
   expect(mockPush).toHaveBeenCalledWith('/perfil/editar')
-  await fireEvent.press(screen.getByRole('button', {name: 'Segurança da conta'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Segurança da conta, Senha, 2FA e sessões'}))
   expect(mockPush).toHaveBeenCalledWith('/perfil/seguranca')
-  await fireEvent.press(screen.getByRole('button', {name: 'Meus anúncios'}))
+  await fireEvent.press(screen.getByRole('button', {name: /^Meus anúncios, /}))
   expect(mockPush).toHaveBeenCalledWith('/anuncios')
-  await fireEvent.press(screen.getByRole('button', {name: 'Meu impacto ESG'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Meu impacto ESG, Ver dashboard e certificado'}))
   expect(mockPush).toHaveBeenCalledWith('/esg')
-  await fireEvent.press(screen.getByRole('button', {name: 'Meus pedidos'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Meus pedidos, Compras, vendas e entregas'}))
   expect(mockPush).toHaveBeenCalledWith('/pedidos')
   expect(screen.getByText('Compras, vendas e entregas')).toBeTruthy()
   expect(global.alert).not.toHaveBeenCalled()
@@ -88,4 +89,23 @@ it('sem internet mostra erro e tentar de novo', async ()=>{
   globalThis.fetch = original
   await fireEvent.press(screen.getByRole('button', {name: 'Tentar de novo'}))
   expect(await screen.findByText('Usuário Teste')).toBeTruthy()
+})
+
+it('erro ao recarregar com o perfil na tela mostra um aviso', async ()=>{
+  await abrir()
+  expect(screen.queryByText('Não deu pra atualizar. Mostrando os últimos dados.')).toBeNull()
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn(async ()=>{ throw new Error('offline') }) as any
+  await act(async ()=>{ await mockFoco.cb() })
+  expect(await screen.findByText('Não deu pra atualizar. Mostrando os últimos dados.')).toBeTruthy()
+  expect(screen.getByText('Usuário Teste')).toBeTruthy()
+  globalThis.fetch = original
+})
+
+it('criterio sem nota nao quebra a barra', async ()=>{
+  mudarConta({reputation: {average: 4.8, reviews: 23, deals: 31, criteria: [{key: 'communication'}]}})
+  await abrir()
+  const arvore = JSON.stringify(screen.toJSON())
+  expect(arvore).toContain('"width":"0%"')
+  expect(arvore).not.toContain('NaN')
 })

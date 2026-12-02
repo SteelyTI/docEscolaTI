@@ -46,3 +46,17 @@ it('sem moedas exclui direto', async ()=>{
   await preencher(CONTA_TESTE.password, 'EXCLUIR')
   await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/login'))
 })
+
+it('mostra a data em que a conta vai ser apagada', async ()=>{
+  mudarConta({coins: 0})
+  await preencher(CONTA_TESTE.password, 'EXCLUIR')
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/login'))
+  expect(global.alert).toHaveBeenCalledWith(expect.stringMatching(/^Pedido de exclusão feito\. Sua conta será apagada em \d{2}\/\d{2}\/\d{4}\./))
+})
+
+it('botao mostra a senha atual', async ()=>{
+  await render(<SessaoProvider><ExcluirConta/></SessaoProvider>)
+  expect(screen.getByLabelText('Senha atual').props.secureTextEntry).toBe(true)
+  await fireEvent.press(screen.getByRole('button', {name: 'Mostrar senha atual'}))
+  expect(screen.getByLabelText('Senha atual').props.secureTextEntry).toBe(false)
+})

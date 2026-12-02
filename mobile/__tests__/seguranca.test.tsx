@@ -77,3 +77,17 @@ it('mostra erro quando nao carrega', async ()=>{
   expect(await screen.findByText('Sem conexão. Confira a internet.')).toBeTruthy()
   globalThis.fetch = original
 })
+
+it('voltar do android fecha os codigos e nao deixa eles na tela', async ()=>{
+  await abrir()
+  await fireEvent.press(screen.getByRole('button', {name: 'Códigos de recuperação'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Gerar códigos'}))
+  await screen.findByText('Seus códigos de recuperação')
+  const codigos = screen.getAllByText(/^[A-Z0-9]+-[A-Z0-9]+$/).map((t: any)=> t.props.children)
+  expect(codigos.length).toBe(8)
+  await fireEvent(screen.getByTestId('modalseguranca'), 'requestClose')
+  expect(screen.queryByText('Seus códigos de recuperação')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', {name: 'Códigos de recuperação'}))
+  expect(await screen.findByRole('button', {name: 'Gerar códigos'})).toBeTruthy()
+  for(const c of codigos) expect(screen.queryByText(c)).toBeNull()
+})
