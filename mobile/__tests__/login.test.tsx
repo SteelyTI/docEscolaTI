@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
 import Login from '../app/login'
 import { SessaoProvider } from '../src/SessaoContext'
-import { resetarMock, respostaMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock, respostaMock, CONTA_TESTE, CONTA_2FA } from '../src/mock'
 import { lerAccess, lerChavePublica, apagarChaves } from '../src/secureStorage'
 import { KID_MOCK } from '../src/mockEntrega'
 
@@ -13,6 +13,7 @@ jest.mock('expo-router', ()=> ({
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   await apagarChaves()
 })
@@ -71,8 +72,8 @@ it('conta com 2fa pede o codigo', async ()=>{
 })
 
 async function pedirExclusao(){
-  const res = await respostaMock('/me/deletion', 'POST', {confirmation: 'EXCLUIR', password: CONTA_TESTE.password, acknowledgeCoins: true}, {Authorization: 'Bearer access-mock'})
-  expect(res.status).toBe(202)
+  const res = await respostaMock('/lgpd/solicitar-exclusao', 'POST', undefined, {Authorization: 'Bearer access-mock', 'Idempotency-Key': 'chave-1'})
+  expect(res.status).toBe(201)
 }
 
 it('conta em carencia pode ser reativada no login e a exclusao e cancelada (ADR-07, STY010)', async ()=>{
@@ -182,4 +183,13 @@ it('falha ao guardar o login no aparelho nao aparece como sem conexao', async ()
   expect(await screen.findByText('Não deu para guardar o login neste aparelho. Tente de novo.')).toBeTruthy()
   expect(screen.queryByText('Sem conexão. Confira a internet.')).toBeNull()
   expect(mockReplace).not.toHaveBeenCalled()
+})
+
+it('como no backend de hoje, a conta de 2fa entra direto porque o servidor nao pede codigo', async ()=>{
+  ligarPerfilCompleto(false)
+  await abrir()
+  await tentar(CONTA_2FA.identifier, CONTA_2FA.password)
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/perfil'))
+  const res = await respostaMock('/auth/login/2fa', 'POST', {challengeId: 'c1', code: CONTA_2FA.code})
+  expect(res.status).toBe(404)
 })

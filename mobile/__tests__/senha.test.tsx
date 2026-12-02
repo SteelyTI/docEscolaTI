@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react-native'
 import AlterarSenha from '../app/perfil/senha'
-import { resetarMock, CONTA_TESTE } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock, CONTA_TESTE } from '../src/mock'
 import { salvarTokens } from '../src/secureStorage'
 
 jest.mock('expo-router', ()=> ({
@@ -10,6 +10,7 @@ jest.mock('expo-router', ()=> ({
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   await salvarTokens('access-mock-1', 'refresh-mock-1')
 })
 
@@ -49,4 +50,10 @@ it('senha atual errada mostra o erro da api', async ()=>{
 it('troca a senha', async ()=>{
   await preencher(CONTA_TESTE.password, 'Nova@Senha2026', 'Nova@Senha2026')
   expect(await screen.findByText('Senha alterada. Mandamos um aviso pro seu e-mail.')).toBeTruthy()
+})
+
+it('sem a rota no backend avisa que ainda nao esta disponivel', async ()=>{
+  ligarPerfilCompleto(false)
+  await preencher(CONTA_TESTE.password, 'Nova@Senha2026', 'Nova@Senha2026')
+  expect(await screen.findByText('Ainda não disponível: o servidor ainda não troca a senha pelo app.')).toBeTruthy()
 })

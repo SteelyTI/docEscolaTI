@@ -157,7 +157,7 @@ describe('mock sem token nas rotas de anuncio', ()=>{
     expect(c.status).toBe(201)
     const d = await fetch(URL_API + '/offers/price-reference?category=' + encodeURIComponent('Placa de vídeo') + '&title=x')
     expect(d.status).toBe(200)
-    const e = await fetch(URL_API + '/me/profile')
+    const e = await fetch(URL_API + '/me')
     expect(e.status).toBe(401)
   })
 })

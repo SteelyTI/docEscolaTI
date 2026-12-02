@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, Activi
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { chamar, lerResposta } from '../../src/api'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 function problemasSenha(senha: string){
@@ -78,6 +78,7 @@ export default function AlterarSenha(){
       }else{
         const d = await lerResposta(res)
         if(d.code == 'CURRENT_PASSWORD_INVALID') setErros({atual: d.detail || 'Senha atual incorreta.'})
+        else if(semRota(res, d)) setErroGeral(AINDA_NAO + ': o servidor ainda não troca a senha pelo app.')
         else if(d.code == 'PASSWORD_REUSED') setErros({nova: d.detail || 'A nova senha precisa ser diferente da atual.'})
         else setErroGeral(d.detail || 'Não deu pra trocar a senha.')
       }

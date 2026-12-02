@@ -4,7 +4,7 @@ import PedidoConfirmado from '../app/checkout/confirmado/[id]'
 import Pedidos from '../app/pedidos/index'
 import DetalhePedido from '../app/pedidos/[id]'
 import Detalhes from '../app/detalhes/[id]'
-import { resetarMock, respostaMock, pegarVitrine, mudarConta } from '../src/mock'
+import { resetarMock, respostaMock, pegarVitrine, mudarConta, ligarPerfilCompleto } from '../src/mock'
 import { listarPedidos, pegarPedido } from '../src/mockPedidos'
 import { mudarStatusEncontro } from '../src/mockEncontro'
 
@@ -275,6 +275,7 @@ describe('checkout (028)', ()=>{
     await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/checkout/confirmado/n1'), longo)
     expect(pegarPedido('n1').coinsUsed).toBe(340)
     expect(pegarPedido('n1').amountCents).toBe(25660)
+    ligarPerfilCompleto()
     const perfil = await respostaMock('/me/profile', 'GET', null, {Authorization: 'Bearer access-mock-1'})
     expect((await perfil.json()).coins).toBe(0)
     await screen.unmount()

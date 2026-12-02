@@ -18,6 +18,14 @@ export async function lerResposta(res: Response){
   return dados || {}
 }
 
+export const AINDA_NAO = 'Ainda não disponível'
+
+export function semRota(res: Response, dados?: any){
+  if(res.status == 405) return true
+  if(res.status != 404) return false
+  return !dados || !dados.detail || dados.detail == 'Not Found'
+}
+
 let renovando: any = null
 let aoExpirar: any = null
 
@@ -27,13 +35,10 @@ export function quandoExpirar(funcao: any){
 
 async function pedirRefresh(){
   const refresh = await lerRefresh()
-  if(!refresh) return 'invalido'
   try{
-    const res = await fetch(URL_API + '/auth/refresh', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({refreshToken: refresh})
-    })
+    const opcoes: any = {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'include'}
+    if(refresh) opcoes.body = JSON.stringify({refreshToken: refresh})
+    const res = await fetch(URL_API + '/auth/refresh', opcoes)
     if(res.status == 400 || res.status == 401 || res.status == 403 || res.status == 404) return 'invalido'
     if(!res.ok) return 'erro'
     const dados = await lerResposta(res)

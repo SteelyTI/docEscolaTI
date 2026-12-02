@@ -3,7 +3,7 @@ import { useState, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import QRCode from 'react-native-qrcode-svg'
-import { chamar, lerResposta } from '../../src/api'
+import { chamar, lerResposta, semRota, AINDA_NAO } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
 
 export default function DoisFatores(){
@@ -20,12 +20,14 @@ export default function DoisFatores(){
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [desligou, setDesligou] = useState(false)
+  const [indisponivel, setIndisponivel] = useState(false)
 
   async function carregar(){
     try{
       const res = await chamar('/me/security')
       const d = await lerResposta(res)
       if(res.ok) setAtivo(!!(d.twoFactor && d.twoFactor.enabled))
+      else if(semRota(res, d)) setIndisponivel(true)
       else setErro(d.detail || 'erro ao carregar a verificação em duas etapas')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -44,6 +46,7 @@ export default function DoisFatores(){
       const res = await chamar('/me/2fa/setup', {method: 'POST', body: JSON.stringify({method: 'APP'})})
       const d = await lerResposta(res)
       if(res.ok) setChave(d)
+      else if(semRota(res, d)) setErro(AINDA_NAO + '.')
       else setErro(d.detail || 'Não deu pra começar a configuração.')
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -67,6 +70,8 @@ export default function DoisFatores(){
         setCodigos(d.codes || [])
         setChave(null)
         setCodigo('')
+      }else if(semRota(res, d)){
+        setErro(AINDA_NAO + '.')
       }else{
         setErro(d.detail || 'Código inválido.')
       }
@@ -94,7 +99,7 @@ export default function DoisFatores(){
         setAtivo(false)
       }else{
         const d = await lerResposta(res)
-        setErro(d.detail || 'Não deu pra desligar.')
+        setErro(semRota(res, d) ? AINDA_NAO + '.' : d.detail || 'Não deu pra desligar.')
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -118,6 +123,16 @@ export default function DoisFatores(){
 
   if(carregando){
     conteudo = <ActivityIndicator color={cores.verde} style={{marginTop:40}}/>
+  }else if(indisponivel){
+    conteudo = (
+      <>
+        <Text style={styles.titulo}>{AINDA_NAO}</Text>
+        <Text style={styles.texto} accessibilityLiveRegion="polite">O servidor ainda não tem verificação em duas etapas. Quando tiver, ela aparece aqui.</Text>
+        <TouchableOpacity style={styles.botao} onPress={()=> router.back()} accessibilityRole="button">
+          <Text style={styles.textobotao}>Voltar</Text>
+        </TouchableOpacity>
+      </>
+    )
   }else if(ativo === null){
     conteudo = (
       <>

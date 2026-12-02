@@ -2,7 +2,7 @@ import { render, screen, waitFor, act } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { SessaoProvider, useSessao, comNome } from '../src/SessaoContext'
 import { chamar, TEMPO_LIMITE } from '../src/api'
-import { resetarMock } from '../src/mock'
+import { ligarPerfilCompleto, resetarMock } from '../src/mock'
 import { salvarTokens, lerAccess, apagarChaves, salvarUsuario, lerUsuario } from '../src/secureStorage'
 import NetInfo from '@react-native-community/netinfo'
 
@@ -13,6 +13,7 @@ jest.mock('expo-router', ()=> ({
 
 beforeEach(async ()=>{
   resetarMock()
+  ligarPerfilCompleto()
   jest.clearAllMocks()
   await apagarChaves()
 })
@@ -198,7 +199,7 @@ it('guarda so o usuario minimo no cofre depois de abrir a sessao', async ()=>{
   await salvarTokens('access-mock-1', 'refresh-mock-1')
   await render(<SessaoProvider><MostraOffline/></SessaoProvider>)
   await screen.findByText('Usuário Teste')
-  await waitFor(async ()=> expect(await lerUsuario()).toEqual({id: 'u1', displayName: 'Usuário Teste', avatarUrl: null, role: 'USER'}))
+  await waitFor(async ()=> expect(await lerUsuario()).toEqual({id: 'u1', displayName: 'Usuário Teste', avatarUrl: null, role: 'authenticated'}))
 })
 
 it('sem internet abre com o usuario guardado e tenta o /me de novo quando a rede volta', async ()=>{
