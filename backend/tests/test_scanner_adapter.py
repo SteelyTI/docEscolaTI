@@ -268,3 +268,48 @@ def test_scanner_traduz_classified_components_com_ocr_e_marca_parcial(s: Scenari
     assert body2["marca"] == "AMD"
     assert body2["marcaConfianca"] == 0.74
     assert body2["debugDetails"]["ocr"]["corrected_text"] == "AMD RYZEN"
+
+
+def test_scanner_usa_joint_score_e_similarity_score_das_hipoteses_l5(s: Scenario):
+    media_id = _upload_foto(s)
+
+    def handler_top3(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "vision_scan": {
+                    "classified_components": [
+                        {
+                            "detected_class": "gpu",
+                            "detector_confidence": 0.99,
+                            "hierarchy_prediction": {
+                                "L1_category": {"prediction": "gpu", "confidence": 1.0},
+                                "L2_brand": {"prediction": "ASROCK", "confidence": 0.78},
+                                "L3_generation": {"prediction": "RX 7000", "confidence": 0.45},
+                                "L4_tier": {"prediction": "Challenger", "confidence": 0.65},
+                                "L5_top3_hypotheses": [
+                                    {"sku": "ASROCK-RX7600-CHALLENGER", "joint_score": 0.71, "similarity_score": 0.68},
+                                    {"sku": "ASROCK-RX6600-CHALLENGER", "joint_score": 0.64, "similarity_score": 0.61},
+                                ],
+                            },
+                        }
+                    ]
+                }
+            },
+        )
+
+    s.app.state.scanner_client = ScannerClient(
+        Settings(scanner_api_url="http://scanner.local"),
+        transport=httpx.MockTransport(handler_top3),
+    )
+    res = s.client.post(
+        "/api/v1/scanner/analyze",
+        headers=s.headers(SELLER),
+        json={"mediaIds": [media_id]},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["decisionBand"] == "TOP3_HYPOTHESES"
+    assert body["confidence"] == 0.71
+    assert body["debugDetails"]["topHypotheses"][0]["jointScore"] == 0.71
+    assert body["debugDetails"]["topHypotheses"][0]["similarityScore"] == 0.68

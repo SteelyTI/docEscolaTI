@@ -120,6 +120,14 @@ def _safe_conf(val: Any) -> float:
         return 0.0
 
 
+def _hyp_score(h: dict[str, Any]) -> float:
+    for key in ("joint_score", "similarity_score", "confidence", "score", "similarity"):
+        val = _safe_conf(h.get(key))
+        if val > 0.0:
+            return val
+    return 0.0
+
+
 def _clean_brand(raw: Any) -> str | None:
     if not raw:
         return None
@@ -184,10 +192,12 @@ def _translate_classified_components(
     draft_listing = data.get("draft_listing") if isinstance(data.get("draft_listing"), dict) else {}
 
     detector_conf = _safe_conf(primary.get("detector_confidence"))
-    top_hyp_conf = _safe_conf(
-        top_hyps[0].get("confidence") or top_hyps[0].get("score") or top_hyps[0].get("similarity")
-    ) if top_hyps else 0.0
-    confidence = top_hyp_conf if top_hyp_conf > 0.0 else (l1_conf or detector_conf)
+    top_hyp_conf = _hyp_score(top_hyps[0]) if top_hyps else 0.0
+    if top_hyp_conf > 0.0:
+        confidence = top_hyp_conf
+    else:
+        base_conf = l1_conf or detector_conf
+        confidence = min(base_conf, l2_conf) if l2_conf > 0.0 else base_conf
 
     specs: list[str] = []
     if l2_pred:
@@ -213,7 +223,7 @@ def _translate_classified_components(
         h_brand = _clean_brand(h.get("brand") or l2_pred)
         if h_brand and h_brand.lower() not in h_title.lower():
             h_title = f"{h_brand} {h_title}"
-        h_score = _safe_conf(h.get("confidence") or h.get("score") or h.get("similarity") or confidence)
+        h_score = _hyp_score(h) or confidence
         candidates.append(
             ScannerCandidate(
                 titulo=h_title,
@@ -234,9 +244,9 @@ def _translate_classified_components(
             {
                 "sku": h.get("sku") or h.get("model_name") or h.get("titulo"),
                 "brand": h.get("brand") or l2_pred,
-                "confidence": round(
-                    _safe_conf(h.get("confidence") or h.get("score") or h.get("similarity")), 4
-                ),
+                "confidence": round(_hyp_score(h), 4),
+                "jointScore": round(_safe_conf(h.get("joint_score")), 4),
+                "similarityScore": round(_safe_conf(h.get("similarity_score")), 4),
             }
             for h in top_hyps[:5]
         ],
