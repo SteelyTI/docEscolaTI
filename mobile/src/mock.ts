@@ -423,7 +423,7 @@ export async function respostaMock(caminho: string, metodo: string, body: any, c
   if(metodo == 'POST' && caminho == '/auth/logout') return new Response(null, {status: 204})
 
   const interno = cabecalho.Authorization == 'Bearer access-mock-pedidos'
-  if(!perfilCompleto && !interno && caminho.startsWith('/me/')) return erro(404, 'NOT_FOUND', 'Not Found')
+  if(!perfilCompleto && !interno && caminho.startsWith('/me/') && !caminho.startsWith('/me/address')) return erro(404, 'NOT_FOUND', 'Not Found')
 
   if((caminho == '/me' || caminho.startsWith('/me/') || caminho.startsWith('/lgpd/')) && !String(cabecalho.Authorization || '').startsWith('Bearer access-mock')){
     return erro(401, 'TOKEN_EXPIRED', 'Sessão expirada.')
