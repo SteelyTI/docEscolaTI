@@ -61,7 +61,8 @@ def main() -> int:
     password = f"Teste@{uuid.uuid4().hex}"
     cpf = random_cpf()
     user_id = None
-    with TestClient(create_app(settings)) as client:
+    origin = (settings.cors_origin_list or ["http://localhost:5173"])[0]
+    with TestClient(create_app(settings), headers={"Origin": origin}) as client:
         try:
             created = client.post(
                 f"{AUTH}/signup",
@@ -95,6 +96,61 @@ def main() -> int:
             bearer = {"Authorization": f"Bearer {session['accessToken']}"}
             expect(client.post(f"{AUTH}/logout", headers=bearer), 204, "sair")
             expect(client.post(f"{AUTH}/refresh"), 401, "sessão encerrada não renova")
+
+            # O app não manda `Origin`: o token de renovação vai e volta no corpo.
+            app = client.headers.pop("Origin")
+            client.cookies.clear()
+            session = expect(client.post(f"{AUTH}/login", json=login), 200, "app: entrar")
+            old = session["refreshToken"]
+            session = expect(
+                client.post(f"{AUTH}/refresh", json={"refreshToken": old}), 200, "app: renovar"
+            )
+            assert session["refreshToken"] != old, "o token de renovação não girou"
+            expect(
+                client.post(f"{AUTH}/logout", json={"refreshToken": session["refreshToken"]}),
+                204,
+                "app: sair",
+            )
+            expect(
+                client.post(f"{AUTH}/refresh", json={"refreshToken": session["refreshToken"]}),
+                401,
+                "app: sessão encerrada não renova",
+            )
+            client.headers["Origin"] = app
+
+            # Conta na carência de exclusão (como `request_account_deletion` deixa): o login
+            # avisa a data, a reativação entra e cancela a exclusão no banco.
+            pool = client.app.state.auth.accounts.pool
+            client.portal.call(
+                pool.execute,
+                "UPDATE public.users SET status = 'PENDING_DELETION', deletion_requested_at = now(),"
+                " grace_period_until = now() + interval '10 days' WHERE id = $1::uuid",
+                user_id,
+            )
+            client.portal.call(
+                pool.execute,
+                "INSERT INTO public.account_deletion_requests (user_id, requested_at, effective_at,"
+                " status) VALUES ($1::uuid, now(), now() + interval '10 days', 'EM_CARENCIA')"
+                " ON CONFLICT (user_id) DO UPDATE SET status = 'EM_CARENCIA'",
+                user_id,
+            )
+            blocked = client.post(f"{AUTH}/login", json=login)
+            expect(blocked, 403, "login da conta em exclusão avisa")
+            assert "effectiveAt" in blocked.json(), "o aviso não traz a data (effectiveAt)"
+            wrong = {"identifier": email, "password": "errada"}
+            expect(client.post(f"{AUTH}/reactivate", json=wrong), 401, "reativar com senha errada")
+            expect(client.post(f"{AUTH}/reactivate", json=login), 200, "reativar a conta")
+            state = client.portal.call(
+                pool.fetchrow,
+                "SELECT u.status::text AS user_status, r.status AS request_status"
+                "  FROM public.users u JOIN public.account_deletion_requests r ON r.user_id = u.id"
+                " WHERE u.id = $1::uuid",
+                user_id,
+            )
+            assert (state["user_status"], state["request_status"]) == (
+                "ACTIVE", "CANCELADA_POR_LOGIN",
+            ), f"estado no banco: {dict(state)}"
+            print("OK  banco: conta ativa e pedido de exclusão cancelado")
             print("Tudo certo.")
             return 0
         except AssertionError as exc:

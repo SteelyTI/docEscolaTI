@@ -181,8 +181,12 @@ class AuthService:
             raise ProblemError(403, "ACCOUNT_SUSPENDED", "Sua conta está suspensa.")
         if profile.status == "PENDING_DELETION":
             await self._drop(session)
+            extensions = (
+                {"effectiveAt": profile.effective_at.isoformat()} if profile.effective_at else None
+            )
             raise ProblemError(
-                403, "ACCOUNT_IN_GRACE_PERIOD", "Sua conta está em processo de exclusão."
+                403, "ACCOUNT_IN_GRACE_PERIOD", "Sua conta está em processo de exclusão.",
+                extensions=extensions,
             )
         return SignedIn(session, profile)
 
@@ -277,6 +281,37 @@ class AuthService:
     async def login(
         self, identifier: str, password: str, captcha: str | None, ip: str, correlation_id: str
     ) -> SignedIn:
+        session, key = await self._authenticate(identifier, password, captcha, ip)
+        await self.gate.attempts.reset(key)
+        signed = await self._signed_in(session)
+        await self.accounts.log_access(session.user_id, correlation_id)
+        return signed
+
+    async def reactivate(
+        self, identifier: str, password: str, captcha: str | None, ip: str, correlation_id: str
+    ) -> SignedIn:
+        """Quem pediu a exclusão volta a usar a conta dentro da carência (STY010-RN04, ADR-07).
+
+        A senha é conferida como no login. Conta ativa só entra; suspensa ou apagada é recusada
+        como no login; fora da carência a conta já não existe mais.
+        """
+        session, key = await self._authenticate(identifier, password, captcha, ip)
+        profile = await self.accounts.profile(session.user_id)
+        if profile is not None and profile.status == "PENDING_DELETION":
+            if not await self.accounts.reactivate(session.user_id):
+                await self._drop(session)
+                raise _bad_credentials()
+            await self.accounts.log_access(session.user_id, correlation_id, "ACCOUNT_REACTIVATED")
+        await self.gate.attempts.reset(key)
+        signed = await self._signed_in(session)
+        await self.accounts.log_access(session.user_id, correlation_id)
+        return signed
+
+    async def _authenticate(
+        self, identifier: str, password: str, captcha: str | None, ip: str
+    ) -> tuple[AuthSession, str]:
+        """Confere e-mail ou CPF e senha, com bloqueio e captcha. Devolve a sessão e a chave
+        do contador de falhas."""
         typed = identifier.strip().lower()
         if "@" in typed:
             email, key = typed, typed
@@ -310,11 +345,7 @@ class AuthService:
                 await self.gate.attempts.block(key, LOCK_SECONDS)
                 raise _locked(LOCK_SECONDS) from exc
             raise _bad_credentials() from exc
-
-        await self.gate.attempts.reset(key)
-        signed = await self._signed_in(session)
-        await self.accounts.log_access(session.user_id, correlation_id)
-        return signed
+        return session, key
 
     async def refresh(self, refresh_token: str) -> SignedIn:
         try:

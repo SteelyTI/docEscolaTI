@@ -2197,6 +2197,18 @@
             "title": "Expiresin",
             "type": "integer"
           },
+          "refreshToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só para o app, que não tem cookie; o navegador não recebe",
+            "title": "Refreshtoken"
+          },
           "status": {
             "const": "AUTHENTICATED",
             "default": "AUTHENTICATED",
@@ -4005,6 +4017,27 @@
         "title": "ReadAll",
         "type": "object"
       },
+      "RefreshBody": {
+        "additionalProperties": false,
+        "description": "Só o app usa: o navegador manda o cookie.",
+        "properties": {
+          "refreshToken": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshtoken"
+          }
+        },
+        "title": "RefreshBody",
+        "type": "object"
+      },
       "ResetBody": {
         "additionalProperties": false,
         "properties": {
@@ -4252,6 +4285,18 @@
           "expiresIn": {
             "title": "Expiresin",
             "type": "integer"
+          },
+          "refreshToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só para o app, que não tem cookie; o navegador não recebe",
+            "title": "Refreshtoken"
           },
           "user": {
             "$ref": "#/components/schemas/SessionUser"
@@ -6884,6 +6929,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -6967,6 +7029,149 @@
           }
         },
         "summary": "Encerra a sessão",
+        "tags": [
+          "autenticação"
+        ]
+      }
+    },
+    "/api/v1/auth/reactivate": {
+      "post": {
+        "description": "Mesma conferência do login (e-mail ou CPF e senha). Só vale para conta em exclusão que ainda está nos 30 dias; o login dessa conta responde `403 ACCOUNT_IN_GRACE_PERIOD` com `effectiveAt`.",
+        "operationId": "reactivate_api_v1_auth_reactivate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Turnstile-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Turnstile-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "summary": "Cancela a exclusão da conta dentro da carência e entra",
         "tags": [
           "autenticação"
         ]
@@ -7133,6 +7338,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -7222,7 +7444,7 @@
             "description": "Limite de taxa excedido (Retry-After)"
           }
         },
-        "summary": "Renova a sessão pelo cookie",
+        "summary": "Renova a sessão (cookie no navegador, `refreshToken` no corpo no app)",
         "tags": [
           "autenticação"
         ]

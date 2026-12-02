@@ -2,6 +2,11 @@
 
 O token de acesso volta no corpo (o web guarda só em memória). O token de renovação fica num
 cookie HttpOnly restrito a `/api/v1/auth`, fora do alcance do JavaScript.
+
+O app (React Native) não tem cookie: quem não manda o cabeçalho `Origin` (todo navegador manda
+em POST) recebe o token de renovação no corpo e o devolve no corpo de `/auth/refresh` e de
+`/auth/logout`. Navegador nunca recebe o token no corpo, para que um script injetado na página
+não o leia.
 """
 
 from datetime import date, datetime
@@ -31,6 +36,12 @@ class AuthBody(CamelModel):
 class LoginBody(AuthBody):
     identifier: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+
+
+class RefreshBody(AuthBody):
+    """Só o app usa: o navegador manda o cookie."""
+
+    refresh_token: str | None = Field(default=None, min_length=10, max_length=2048)
 
 
 class SignupBody(AuthBody):
@@ -65,6 +76,9 @@ class SessionOut(CamelModel):
     access_token: str
     expires_in: int
     user: SessionUser
+    refresh_token: str | None = Field(
+        default=None, description="Só para o app, que não tem cookie; o navegador não recebe"
+    )
 
 
 class LoginOut(SessionOut):
@@ -118,15 +132,14 @@ def _cookie_options(request: Request) -> dict:
             "samesite": "lax" if local else "none"}
 
 
+def _is_app(request: Request) -> bool:
+    """Navegador sempre manda `Origin` em POST e o JavaScript não consegue tirá-lo."""
+    return request.headers.get("origin") is None
+
+
 def _start_session(request: Request, response: Response, signed: SignedIn) -> dict:
-    response.set_cookie(
-        REFRESH_COOKIE,
-        signed.session.refresh_token,
-        max_age=COOKIE_MAX_AGE,
-        **_cookie_options(request),
-    )
     response.headers["Cache-Control"] = "no-store"
-    return {
+    session = {
         "access_token": signed.session.access_token,
         "expires_in": signed.session.expires_in,
         "user": SessionUser(
@@ -135,21 +148,59 @@ def _start_session(request: Request, response: Response, signed: SignedIn) -> di
             avatar_url=signed.profile.avatar_url,
         ),
     }
+    if _is_app(request):
+        return {**session, "refresh_token": signed.session.refresh_token}
+    response.set_cookie(
+        REFRESH_COOKIE,
+        signed.session.refresh_token,
+        max_age=COOKIE_MAX_AGE,
+        **_cookie_options(request),
+    )
+    return session
 
 
-@router.post("/login", response_model=LoginOut, summary="Login por e-mail ou CPF")
+def _refresh_token(request: Request, body: RefreshBody | None) -> str | None:
+    """O app manda no corpo; o navegador, no cookie."""
+    return (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
+
+
+@router.post(
+    "/login", response_model=LoginOut, response_model_exclude_unset=True,
+    summary="Login por e-mail ou CPF",
+)
 async def login(
     body: LoginBody, request: Request, response: Response, auth: Auth, captcha: Captcha = None
 ) -> LoginOut:
     signed = await auth.login(
         body.identifier, body.password, captcha, _client_ip(request), current_correlation_id()
     )
-    return LoginOut(**_start_session(request, response, signed))
+    return LoginOut(status="AUTHENTICATED", **_start_session(request, response, signed))
 
 
-@router.post("/refresh", response_model=SessionOut, summary="Renova a sessão pelo cookie")
-async def refresh(request: Request, response: Response, auth: Auth) -> SessionOut:
-    token = request.cookies.get(REFRESH_COOKIE)
+@router.post(
+    "/reactivate", response_model=LoginOut, response_model_exclude_unset=True,
+    summary="Cancela a exclusão da conta dentro da carência e entra",
+    description="Mesma conferência do login (e-mail ou CPF e senha). Só vale para conta em "
+    "exclusão que ainda está nos 30 dias; o login dessa conta responde "
+    "`403 ACCOUNT_IN_GRACE_PERIOD` com `effectiveAt`.",
+)
+async def reactivate(
+    body: LoginBody, request: Request, response: Response, auth: Auth, captcha: Captcha = None
+) -> LoginOut:
+    signed = await auth.reactivate(
+        body.identifier, body.password, captcha, _client_ip(request), current_correlation_id()
+    )
+    return LoginOut(status="AUTHENTICATED", **_start_session(request, response, signed))
+
+
+@router.post(
+    "/refresh", response_model=SessionOut, response_model_exclude_unset=True,
+    summary="Renova a sessão (cookie no navegador, `refreshToken` no corpo no app)",
+)
+async def refresh(
+    request: Request, response: Response, auth: Auth, body: RefreshBody | None = None
+) -> SessionOut:
+    token = _refresh_token(request, body)
     if not token:
         raise ProblemError(401, "UNAUTHENTICATED", "Sem sessão ativa.")
     signed = await auth.refresh(token)
@@ -158,12 +209,13 @@ async def refresh(request: Request, response: Response, auth: Auth) -> SessionOu
 
 @router.post("/logout", status_code=204, summary="Encerra a sessão")
 async def logout(
-    request: Request, auth: Auth, authorization: Annotated[str | None, Header()] = None
+    request: Request,
+    auth: Auth,
+    authorization: Annotated[str | None, Header()] = None,
+    body: RefreshBody | None = None,
 ) -> Response:
     scheme, _, token = (authorization or "").partition(" ")
-    await auth.logout(
-        token if scheme.lower() == "bearer" else None, request.cookies.get(REFRESH_COOKIE)
-    )
+    await auth.logout(token if scheme.lower() == "bearer" else None, _refresh_token(request, body))
     response = Response(status_code=204)
     response.delete_cookie(REFRESH_COOKIE, **_cookie_options(request))
     return response
@@ -179,7 +231,10 @@ async def signup(
     return CodeSentOut.model_validate(sent)
 
 
-@router.post("/verify-email", response_model=SessionOut, summary="Confirma o código e entra")
+@router.post(
+    "/verify-email", response_model=SessionOut, response_model_exclude_unset=True,
+    summary="Confirma o código e entra",
+)
 async def verify_email(
     body: VerifyBody, request: Request, response: Response, auth: Auth
 ) -> SessionOut:
