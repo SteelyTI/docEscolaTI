@@ -6,8 +6,8 @@ import { MSG, codigoSchema, senhaForteSchema } from './comum'
 export const perfilSchema = z.object({
   id: z.string(),
   displayName: z.string(),
-  bio: z.string(),
-  region: z.string(),
+  bio: z.string().nullish().transform((v) => v ?? ''),
+  region: z.string().nullish().transform((v) => v ?? ''),
   memberSince: z.string(),
   avatarUrl: z.string().nullable(),
   emailMasked: z.string(),
@@ -44,7 +44,7 @@ export const FOTO_MAX_BYTES = 5 * 1024 * 1024
 
 export const segurancaSchema = z.object({
   twoFactor: z.object({ enabled: z.boolean(), method: z.enum(['APP', 'EMAIL']).nullable() }),
-  passwordChangedAt: z.string(),
+  passwordChangedAt: z.string().nullish().transform((v) => v ?? ''),
   sessions: z.array(
     z.object({
       id: z.string(),
