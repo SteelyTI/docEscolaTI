@@ -69,7 +69,10 @@ class Services:
             MemoryOfferLookup(self.offers),
             self.notifications,
         )
-        self.gateway = SandboxGateway(settings.payment_gateway_provider)
+        self.gateway = SandboxGateway(
+            settings.payment_gateway_provider,
+            stripe_secret_key=settings.stripe_secret_key,
+        )
         self.orders = OrderService(
             ctx, self.offers, self.proposals, self.wallet, self.notifications, self.gateway
         )

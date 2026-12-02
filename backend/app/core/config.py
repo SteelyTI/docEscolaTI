@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     payment_gateway_provider: Literal[
         "ASAAS_SANDBOX", "MERCADOPAGO_SANDBOX", "STRIPE_SANDBOX"
     ] = "ASAAS_SANDBOX"
+    stripe_secret_key: str = Field(default="", repr=False)
     coin_discount_max_percent: int = Field(default=15, ge=0, le=99)
     coin_discount_max_coins: int = Field(default=500, ge=0)
 

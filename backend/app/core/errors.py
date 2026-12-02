@@ -70,6 +70,8 @@ CODES = {
     # Leilões e lances (STY037)
     "AUCTION_NOT_FOUND", "AUCTION_NOT_STARTED", "AUCTION_ALREADY_EXISTS", "OWN_AUCTION",
     "ELIGIBILITY_FAILED",
+    # Gateway de pagamento sandbox (ADR-03)
+    "PAYMENT_GATEWAY_ERROR",
 }
 
 

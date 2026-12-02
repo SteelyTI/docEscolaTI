@@ -19,6 +19,8 @@ services:
         value: "false"
       - key: PAYMENT_GATEWAY_PROVIDER
         value: ASAAS_SANDBOX
+      - key: STRIPE_SECRET_KEY
+        sync: false
       - key: DEMO_SEED
         value: "false"
       - key: SCANNER_TIMEOUT_SECONDS
