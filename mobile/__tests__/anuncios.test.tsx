@@ -4,10 +4,13 @@ import { RascunhoProvider } from '../src/RascunhoContext'
 import { resetarMock } from '../src/mock'
 
 const mockPush = jest.fn()
+const mockReplace = jest.fn()
+const mockBack = jest.fn()
+let mockTemHistorico = true
 jest.mock('expo-router', ()=>{
   const React = require('react')
   return {
-    useRouter: ()=> ({push: mockPush, replace: jest.fn(), back: jest.fn()}),
+    useRouter: ()=> ({push: mockPush, replace: mockReplace, back: mockBack, canGoBack: ()=> mockTemHistorico}),
     useFocusEffect: (cb: any)=> React.useEffect(()=>{ cb() }, []),
   }
 })
@@ -15,6 +18,7 @@ jest.mock('expo-router', ()=>{
 beforeEach(()=>{
   resetarMock()
   jest.clearAllMocks()
+  mockTemHistorico = true
 })
 
 async function abrir(){
@@ -104,4 +108,18 @@ it('excluir tira o anuncio da lista', async ()=>{
 it('sem pausedAt conta os dias pelo updatedAt', async ()=>{
   await abrir()
   expect(screen.getByText('Pausado há 3 dias · encerra sozinho com 30 dias')).toBeTruthy()
+})
+
+it('voltar volta para a tela anterior', async ()=>{
+  await abrir()
+  await fireEvent.press(screen.getByRole('button', {name: 'Voltar'}))
+  expect(mockBack).toHaveBeenCalled()
+})
+
+it('voltar sem tela anterior vai para o perfil', async ()=>{
+  mockTemHistorico = false
+  await abrir()
+  await fireEvent.press(screen.getByRole('button', {name: 'Voltar'}))
+  expect(mockBack).not.toHaveBeenCalled()
+  expect(mockReplace).toHaveBeenCalledWith('/perfil')
 })

@@ -228,7 +228,7 @@ export default function MeusAnuncios(){
   return (
     <View style={styles.container}>
       <View style={styles.topo}>
-        <TouchableOpacity style={styles.botaoicone} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
+        <TouchableOpacity style={styles.botaoicone} onPress={()=> router.canGoBack() ? router.back() : router.replace('/perfil')} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
           <Ionicons name="chevron-back" size={18} color={cores.branco}/>
         </TouchableOpacity>
         <Text style={styles.titulotela}>Meus anúncios</Text>
