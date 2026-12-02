@@ -16,6 +16,7 @@ from app.core.config import API_PREFIX, Settings, get_settings
 from app.core.correlation import CorrelationIdMiddleware
 from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
+from app.idempotency.postgres_store import PostgresIdempotencyStore
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
 from app.repositories.accounts import AccountRepository, PostgresAccountRepository
 from app.repositories.chat import PostgresChatRepository
@@ -124,9 +125,14 @@ def create_app(
                 app.state.captcha_gate,
                 clock,
             )
-        # Fotos órfãs: o banco apaga as linhas e enfileira os arquivos; aqui saem do Storage.
+        # Fotos órfãs + chaves de idempotência no banco (salvo se passado de fora em testes).
         cleaner = OrphanMediaCleaner(pool, storage)
-        sweep = asyncio.create_task(_sweep_database(app.state.services, (cleaner.run,)))
+        extra_jobs: list = [cleaner.run]
+        if idempotency_store is None:
+            persistent = PostgresIdempotencyStore(pool, settings.idempotency_ttl_hours * 3600)
+            app.state.idempotency_store = persistent
+            extra_jobs.append(persistent.purge_expired)
+        sweep = asyncio.create_task(_sweep_database(app.state.services, tuple(extra_jobs)))
         try:
             yield
         finally:
