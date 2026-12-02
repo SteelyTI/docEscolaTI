@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl } from 'react-native'
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl, Image } from 'react-native'
 import { useState, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -117,12 +117,18 @@ export default function Inicio(){
     )
   }
 
+  function temFoto(url: any){
+    return typeof url == 'string' && url.startsWith('http')
+  }
+
   function Item({a}: {a: any}){
     return (
       <TouchableOpacity style={styles.item} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={a.title + ', R$ ' + reais(a.priceCents) + (a.distanceKm != null ? ', a ' + km(a.distanceKm) : '')}>
-        <View style={styles.icone}>
-          <Ionicons name="hardware-chip-outline" size={22} color={cores.verde}/>
-        </View>
+        {temFoto(a.coverUrl)
+          ? <Image source={{uri: a.coverUrl}} style={styles.icone} accessibilityIgnoresInvertColors/>
+          : <View style={styles.icone}>
+              <Ionicons name="hardware-chip-outline" size={22} color={cores.verde}/>
+            </View>}
         <View style={{flex:1, gap:4}}>
           <Text style={styles.titulo} numberOfLines={2}>{a.title}</Text>
           <Text style={styles.caption}>{a.distanceKm != null ? km(a.distanceKm) + ' · ' : ''}{a.neighborhood}</Text>
@@ -180,9 +186,11 @@ export default function Inicio(){
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10, paddingHorizontal:24}}>
             {destaques.map(a => (
               <TouchableOpacity key={a.id} style={styles.destaque} onPress={()=> router.push('/detalhes/' + a.id)} accessibilityRole="button" accessibilityLabel={'Impulsionado: ' + a.title + ', R$ ' + reais(a.priceCents)}>
-                <View style={styles.fotodestaque}>
-                  <Ionicons name="hardware-chip-outline" size={30} color={cores.verde}/>
-                </View>
+                {temFoto(a.coverUrl)
+                  ? <Image source={{uri: a.coverUrl}} style={styles.fotodestaque} accessibilityIgnoresInvertColors/>
+                  : <View style={styles.fotodestaque}>
+                      <Ionicons name="hardware-chip-outline" size={30} color={cores.verde}/>
+                    </View>}
                 <Tag texto="Impulsionado" cor={cores.verde}/>
                 <Text style={styles.titulo} numberOfLines={2}>{a.title}</Text>
                 <Text style={styles.preco}>R$ {reais(a.priceCents)}</Text>

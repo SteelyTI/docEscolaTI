@@ -75,7 +75,7 @@ export default function Revisao(){
         allowsProposals: anuncio.aceitaPropostas,
         minPriceCents: anuncio.aceitaPropostas ? anuncio.precoMinimoCents : null,
         deliveryMethod: anuncio.entrega,
-        neighborhood: anuncio.bairro,
+        neighborhood: anuncio.bairro.trim(),
         mediaIds: mediaIds,
         defectMediaIds: defectMediaIds,
         fieldOrigin: anuncio.origem,
@@ -147,7 +147,7 @@ export default function Revisao(){
               <Text style={styles.preco}>{anuncio.precoCents ? 'R$ ' + reais(anuncio.precoCents) : ''}</Text>
               <View style={styles.linha}>
                 <Ionicons name="location-outline" size={12} color={cores.cinza}/>
-                <Text style={styles.caption}>{anuncio.bairro}{anuncio.cidade ? ', ' + anuncio.cidade : ''}</Text>
+                <Text style={styles.caption}>{[anuncio.bairro.trim(), (anuncio.cidade || '').trim()].filter(t => t).join(', ')}</Text>
               </View>
             </View>
 

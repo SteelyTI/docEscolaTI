@@ -228,6 +228,9 @@ export default function MeusAnuncios(){
   return (
     <View style={styles.container}>
       <View style={styles.topo}>
+        <TouchableOpacity style={styles.botaoicone} onPress={()=> router.back()} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={8}>
+          <Ionicons name="chevron-back" size={18} color={cores.branco}/>
+        </TouchableOpacity>
         <Text style={styles.titulotela}>Meus anúncios</Text>
         <TouchableOpacity style={styles.botaonovo} onPress={novoAnuncio} accessibilityRole="button" accessibilityLabel="Criar anúncio">
           <Ionicons name="add" size={22} color={cores.fundo}/>
@@ -356,6 +359,7 @@ const styles = StyleSheet.create({
   container:      {flex:1, backgroundColor:cores.fundo},
   topo:           {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingHorizontal:24, paddingTop:42},
   titulotela:     {fontFamily:fontes.titulo, fontSize:24, color:cores.branco},
+  botaoicone:     {width:44, height:44, borderRadius:12, borderWidth:1, borderColor:cores.borda, alignItems:'center', justifyContent:'center'},
   botaonovo:      {width:44, height:44, borderRadius:12, backgroundColor:cores.verde, alignItems:'center', justifyContent:'center'},
   chips:          {gap:8, paddingHorizontal:24, paddingTop:16},
   chip:           {minHeight:44, paddingHorizontal:14, borderRadius:999, borderWidth:1, borderColor:cores.borda, backgroundColor:cores.campo, justifyContent:'center'},

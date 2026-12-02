@@ -170,8 +170,8 @@ export default function Perfil(){
           <View style={{flex:1, marginLeft:14}}>
             <Text style={styles.nome}>{perfil.displayName}</Text>
             <View style={styles.linhalocal}>
-              <Ionicons name="location-outline" size={11} color={cores.cinza}/>
-              <Text style={[styles.cinza, {marginTop:0, marginLeft:3}]}>{[perfil.region, desde(perfil.memberSince)].filter(t => t).join(' · ')}</Text>
+              {perfil.region ? <Ionicons name="location-outline" size={11} color={cores.cinza}/> : null}
+              <Text style={[styles.cinza, {marginTop:0, marginLeft:perfil.region ? 3 : 0}]}>{[perfil.region, desde(perfil.memberSince)].filter(t => t).join(' · ')}</Text>
             </View>
             {soBasico &&
               <Text style={styles.cinza}>{[perfil.email, papel(perfil.role)].filter(t => t).join(' · ')}</Text>}
