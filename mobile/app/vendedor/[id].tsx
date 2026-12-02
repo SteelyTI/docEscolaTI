@@ -35,13 +35,17 @@ export default function Vendedor(){
     try{
       const res = await chamar('/users/' + id + '/profile')
       const dados = await lerResposta(res)
-      if(!res.ok){
-        setErro(res.status == 404 ? 'Vendedor não encontrado.' : (dados.detail || 'erro ao abrir o perfil'))
-      }else{
+      const res2 = await chamar('/users/' + id + '/offers')
+      const lista = await lerResposta(res2)
+      const deles = res2.ok ? (lista.data || []) : []
+      if(res.ok){
         setPerfil(dados)
-        const res2 = await chamar('/users/' + id + '/offers')
-        const lista = await lerResposta(res2)
-        if(res2.ok) setAnuncios(lista.data || [])
+        setAnuncios(deles)
+      }else if(res.status == 404 && deles.length > 0){
+        setPerfil({displayName: 'Vendedor', semPerfil: true})
+        setAnuncios(deles)
+      }else{
+        setErro(res.status == 404 ? 'Vendedor não encontrado.' : (dados.detail || 'erro ao abrir o perfil'))
       }
     }catch(e){
       setErro('Sem conexão. Confira a internet.')
@@ -97,8 +101,8 @@ export default function Vendedor(){
         </View>
         <View style={{flex:1, gap:4}}>
           <Text style={styles.nome}>{p.displayName}</Text>
-          <Text style={styles.caption}>{p.region} · desde {desde(p.memberSince)}</Text>
-          {p.verified ? (
+          {p.region ? <Text style={styles.caption}>{p.region} · desde {desde(p.memberSince)}</Text> : null}
+          {p.semPerfil ? null : p.verified ? (
             <View style={styles.linha}>
               <Ionicons name="shield-checkmark" size={14} color={cores.verde}/>
               <Text style={[styles.caption, {color:cores.verde}]}>Vendedor verificado</Text>
@@ -109,9 +113,10 @@ export default function Vendedor(){
         </View>
       </View>
 
+      {p.reputation ? (
       <View style={styles.numeros}>
         <View style={styles.numero}>
-          <Text style={[styles.valor, {color: corScore}]}>{p.trustScore}%</Text>
+          <Text style={[styles.valor, {color: corScore}]}>{p.trustScore == null ? '–' : p.trustScore + '%'}</Text>
           <Text style={styles.caption}>Trust Score</Text>
         </View>
         <View style={styles.numero}>
@@ -123,6 +128,7 @@ export default function Vendedor(){
           <Text style={styles.caption}>negociações</Text>
         </View>
       </View>
+      ) : null}
 
       {p.esg ? (
         <View style={styles.esg}>

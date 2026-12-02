@@ -34,9 +34,9 @@ it('mostra o nome e os impulsionados em destaque', async ()=>{
   expect(screen.getAllByText('Impulsionado').length).toBe(3)
 })
 
-it('perto de voce mostra distancia e bairro aproximado', async ()=>{
+it('perto de voce mostra o bairro aproximado (o feed do backend nao traz distancia)', async ()=>{
   await abrir()
-  expect(screen.getByText('2,1 km · Zona 1')).toBeTruthy()
+  expect(screen.getByText('Zona 1')).toBeTruthy()
   expect(screen.getByText('Leilão')).toBeTruthy()
 })
 
@@ -67,7 +67,7 @@ it('carrega mais quando chega no fim da lista', async ()=>{
 
 it('tocar no anuncio abre os detalhes', async ()=>{
   await abrir()
-  await fireEvent.press(screen.getByRole('button', {name: 'Placa de vídeo 6GB, R$ 890, a 2,1 km'}))
+  await fireEvent.press(screen.getByRole('button', {name: 'Placa de vídeo 6GB, R$ 890'}))
   expect(mockPush).toHaveBeenCalledWith('/detalhes/v4')
 })
 

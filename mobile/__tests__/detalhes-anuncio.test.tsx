@@ -36,7 +36,7 @@ it('mostra titulo, preco, estado e bairro aproximado (RB-06)', async ()=>{
 it('mostra o vendedor e abre o perfil dele', async ()=>{
   mockParams = {id: 'v1'}
   await render(<Detalhes/>)
-  await fireEvent.press(await screen.findByRole('button', {name: 'Ver perfil de Lucas M., Trust Score 98%'}))
+  await fireEvent.press(await screen.findByRole('button', {name: 'Ver perfil de Lucas M., Trust Score 98% · 4,9 (41 avaliações)'}))
   expect(mockPush).toHaveBeenCalledWith('/vendedor/s1')
 })
 
@@ -114,4 +114,44 @@ it('vendedor que nao existe', async ()=>{
   mockParams = {id: 's99'}
   await render(<Vendedor/>)
   expect(await screen.findByText('Vendedor não encontrado.')).toBeTruthy()
+})
+
+it('vendedor sem trust score nem avaliacoes nao mostra null', async ()=>{
+  mockParams = {id: 'a1'}
+  await render(<Detalhes/>)
+  expect(await screen.findByText('Sem avaliações ainda')).toBeTruthy()
+  expect(screen.queryByText(/null/)).toBeNull()
+})
+
+it('mostra as fotos que vem do backend', async ()=>{
+  const { URL_API } = require('../src/api')
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn(async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/offers/v1')){
+      const res = await original(url, opcoes)
+      const dados = await res.json()
+      return new Response(JSON.stringify({...dados, photos: ['https://exemplo.invalid/1.webp', 'https://exemplo.invalid/2.webp']}), {status: 200})
+    }
+    return original(url, opcoes)
+  }) as any
+  mockParams = {id: 'v1'}
+  await render(<Detalhes/>)
+  expect(await screen.findByLabelText('Foto 1 de 2')).toBeTruthy()
+  expect(screen.getByLabelText('Foto 2 de 2')).toBeTruthy()
+  globalThis.fetch = original
+  expect(URL_API).toBeTruthy()
+})
+
+it('sem a rota de perfil ainda mostra os anuncios do vendedor', async ()=>{
+  const original = globalThis.fetch
+  globalThis.fetch = jest.fn(async (url: any, opcoes: any)=>{
+    if(String(url).endsWith('/profile')) return new Response(JSON.stringify({status: 404, code: 'NOT_FOUND', detail: 'Not Found'}), {status: 404})
+    return original(url, opcoes)
+  }) as any
+  mockParams = {id: 's1'}
+  await render(<Vendedor/>)
+  expect(await screen.findByText('Anúncios ativos (3)')).toBeTruthy()
+  expect(screen.getByText('Vendedor')).toBeTruthy()
+  expect(screen.queryByText(/null/)).toBeNull()
+  globalThis.fetch = original
 })

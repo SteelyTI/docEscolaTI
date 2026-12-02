@@ -8,7 +8,7 @@ export const ESTADOS = [
   {valor: 'FUNCIONA_EM_PARTES',        texto: 'Funciona em partes'},
 ]
 
-export const CATEGORIAS = ['Placa-mãe', 'Processador', 'Memória RAM', 'Placa de vídeo', 'Fonte', 'Gabinete', 'Armazenamento']
+export const CATEGORIAS = ['Placa-mãe', 'Processador', 'Memória RAM', 'Placa de vídeo', 'Fonte', 'Gabinete', 'Armazenamento', 'Cooler', 'Ventoinha', 'Outros']
 
 export const TEMPOS_USO = ['Menos de 1 ano', '1 a 2 anos', 'Mais de 2 anos']
 
@@ -31,6 +31,8 @@ export const rascunhoVazio = {
   precoMinimoCents: null as number | null,
   entrega: '',
   bairro: '',
+  cidade: '',
+  uf: '',
   origem: {} as any,
   aceite: false,
   scanner: null as any,

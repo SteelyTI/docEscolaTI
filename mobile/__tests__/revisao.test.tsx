@@ -1,13 +1,16 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native'
 import Revisao from '../app/anunciar/revisao'
 import { RascunhoProvider, rascunhoVazio } from '../src/RascunhoContext'
-import { resetarMock } from '../src/mock'
+import { resetarMock, mudarEndereco } from '../src/mock'
+import { URL_API } from '../src/api'
+import { salvarTokens } from '../src/secureStorage'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
 jest.mock('expo-router', ()=> ({ useRouter: ()=> ({push: mockPush, replace: mockReplace, back: jest.fn(), canDismiss: ()=> false, dismissAll: jest.fn()}) }))
 
-beforeEach(()=>{
+beforeEach(async ()=>{
+  await salvarTokens('access-mock-1', 'refresh-mock-1')
   resetarMock()
   jest.clearAllMocks()
 })
@@ -120,10 +123,31 @@ it('foto que ja subiu no scanner nao sobe de novo na revisao', async ()=>{
     if(String(url).endsWith('/media')) fotos++
     return original(url, opcoes)
   }) as any
-  const comId = {...pronto, aceite: true, fotos: [{...pronto.fotos[0], mediaId: 'm9'}]}
+  const subiu = await (await original(URL_API + '/media', {method: 'POST', body: JSON.stringify({})})).json()
+  const comId = {...pronto, aceite: true, fotos: [{...pronto.fotos[0], mediaId: subiu.mediaId}]}
   await render(<RascunhoProvider inicial={comId}><Revisao/></RascunhoProvider>)
   await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
   await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/anuncios'))
   expect(fotos).toBe(0)
   globalThis.fetch = original
+})
+
+it('sem bairro cadastrado mostra o aviso e leva pra etapa do preco', async ()=>{
+  mudarEndereco(null)
+  await render(<RascunhoProvider inicial={{...pronto, aceite: true}}><Revisao/></RascunhoProvider>)
+  await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
+  expect(await screen.findByText('Falta o seu bairro')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', {name: 'Cadastrar bairro'}))
+  expect(mockPush).toHaveBeenCalledWith('/anunciar/preco')
+  expect(mockReplace).not.toHaveBeenCalled()
+})
+
+it('publica ativo, com o bairro do endereco cadastrado', async ()=>{
+  await render(<RascunhoProvider inicial={{...pronto, aceite: true}}><Revisao/></RascunhoProvider>)
+  await fireEvent.press(screen.getByRole('button', {name: 'Publicar anúncio'}))
+  await waitFor(()=> expect(mockReplace).toHaveBeenCalledWith('/anuncios'))
+  const lista = await (await fetch(URL_API + '/offers/me')).json()
+  const novo = lista.data.find((a: any)=> a.title == 'Placa de vídeo genérica 8GB' && a.id.startsWith('novo'))
+  expect(novo.status).toBe('ATIVA')
+  expect(novo.neighborhood).toBe('Zona 7')
 })
