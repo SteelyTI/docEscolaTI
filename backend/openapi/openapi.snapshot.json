@@ -1323,6 +1323,56 @@
         "title": "ChatParticipant",
         "type": "object"
       },
+      "CheckInIn": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedInAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hora do aparelho; só informativa, o servidor registra a própria hora",
+            "title": "Checkedinat"
+          }
+        },
+        "title": "CheckInIn",
+        "type": "object"
+      },
+      "CheckInsOut": {
+        "properties": {
+          "buyer": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer"
+          },
+          "seller": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller"
+          }
+        },
+        "title": "CheckInsOut",
+        "type": "object"
+      },
       "CheckoutIn": {
         "additionalProperties": false,
         "properties": {
@@ -3388,6 +3438,9 @@
       },
       "MeetupOut": {
         "properties": {
+          "checkIns": {
+            "$ref": "#/components/schemas/CheckInsOut"
+          },
           "confirmBy": {
             "format": "date-time",
             "title": "Confirmby",
@@ -14308,6 +14361,149 @@
           }
         ],
         "summary": "Cancelar ou recusar encontro",
+        "tags": [
+          "entrega"
+        ]
+      }
+    },
+    "/api/v1/meetups/{meetup_id}/check-in": {
+      "post": {
+        "description": "Comprador ou vendedor, com o encontro confirmado e dentro da janela de tolerância. A hora gravada é a do servidor; repetir não a altera.",
+        "operationId": "check_in_api_v1_meetups__meetup_id__check_in_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meetup_id",
+            "required": true,
+            "schema": {
+              "title": "Meetup Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "UUID v4 por intenção; repita a mesma chave no reenvio (ADR-14).",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckInIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Requisição malformada ou cabeçalho obrigatório ausente"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Sem autenticação válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Acesso bloqueado"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflito de estado, concorrência ou idempotência"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validação de campo ou regra de negócio violada"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Limite de taxa excedido (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registrar chegada no encontro (\"Cheguei\")",
         "tags": [
           "entrega"
         ]

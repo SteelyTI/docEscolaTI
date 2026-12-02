@@ -126,6 +126,10 @@ class Sales(Protocol):
 
     async def cancel_meetup(self, user_id: str, meetup_id: str) -> Meetup: ...
 
+    async def check_in(
+        self, user_id: str, meetup_id: str, *, checked_in_at: datetime | None
+    ) -> Meetup: ...
+
     async def generate_qr(self, user_id: str, order_id: str) -> QrCode: ...
 
     async def confirm_delivery(
@@ -272,6 +276,11 @@ class MemorySales:
 
     async def cancel_meetup(self, user_id: str, meetup_id: str) -> Meetup:
         return self.services.meetups.cancel(user_id, meetup_id)
+
+    async def check_in(
+        self, user_id: str, meetup_id: str, *, checked_in_at: datetime | None
+    ) -> Meetup:
+        return self.services.meetups.check_in(user_id, meetup_id, checked_in_at=checked_in_at)
 
     async def generate_qr(self, user_id: str, order_id: str) -> QrCode:
         return self.services.meetups.generate_qr(user_id, order_id)

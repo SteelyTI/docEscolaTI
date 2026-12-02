@@ -89,7 +89,8 @@ SELECT o.id, o.order_number, o.offer_id, f.title AS offer_title, o.buyer_id, o.s
 
 _MEETUP_COLUMNS = (
     "id, order_id, safe_point_id, safe_point_name, safe_point_address, scheduled_at,"
-    " status::text AS status, confirm_by, notes, created_at"
+    " status::text AS status, confirm_by, notes, created_at,"
+    " buyer_checked_in_at, seller_checked_in_at"
 )
 
 _CODE_COLUMNS = (
@@ -122,6 +123,8 @@ def _meetup(row: asyncpg.Record) -> Meetup:
         status=MeetupStatus(_MEETUP_FROM_DB.get(row["status"], row["status"])),
         confirm_by=row["confirm_by"] or row["scheduled_at"], notes=row["notes"],
         created_at=row["created_at"],
+        buyer_checked_in_at=row["buyer_checked_in_at"],
+        seller_checked_in_at=row["seller_checked_in_at"],
     )
 
 
@@ -561,6 +564,29 @@ class PostgresSales:
             await self._revoke_codes(conn, key)  # STY027-RN02
             await self._event(conn, key, "MEETUP_CANCELLED", "Encontro cancelado")
         notices.meetup_cancelled(self.notifications, order, user_id)
+        await self.notifications.flush()
+        return meetup
+
+    async def check_in(
+        self, user_id: str, meetup_id: str, *, checked_in_at: datetime | None
+    ) -> Meetup:
+        await self.expire_meetups()
+        async with self._transaction() as conn:
+            meetup, order = await self._meetup_for_update(conn, user_id, meetup_id)
+            rules.ensure_can_check_in(self.ctx.settings, meetup, self.ctx.now())
+            is_buyer = user_id == order.buyer_id
+            column = "buyer_checked_in_at" if is_buyer else "seller_checked_in_at"
+            if getattr(meetup, column) is None:  # repetir não muda a hora registrada
+                now = self.ctx.now()
+                await conn.execute(
+                    f"UPDATE escrow.meetups SET {column} = $2, updated_at = now() WHERE id = $1",
+                    uuid.UUID(meetup.id), now,
+                )
+                setattr(meetup, column, now)
+                await self._event(
+                    conn, uuid.UUID(order.id), "MEETUP_CHECKED_IN", "Chegada registrada"
+                )
+                notices.meetup_checked_in(self.notifications, order, user_id)
         await self.notifications.flush()
         return meetup
 

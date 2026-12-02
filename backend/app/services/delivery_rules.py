@@ -118,6 +118,19 @@ def qr_window(
     return valid_from, valid_until
 
 
+def ensure_can_check_in(settings: Settings, meetup: Meetup, now: datetime) -> None:
+    """Check-in ("Cheguei"): só com o encontro confirmado e dentro da janela de tolerância."""
+    if meetup.status is not MeetupStatus.CONFIRMADO:
+        raise ProblemError(409, "MEETUP_NOT_CONFIRMED", "O check-in exige um encontro confirmado.")
+    tolerance = timedelta(minutes=settings.meetup_tolerance_minutes)
+    if not meetup.scheduled_at - tolerance <= now <= meetup.scheduled_at + tolerance:
+        raise ProblemError(
+            409, "MEETUP_WINDOW_CLOSED",
+            f"O check-in só vale {settings.meetup_tolerance_minutes} min antes ou depois "
+            "do horário.",
+        )
+
+
 def sign_code(
     signer: QrSigner,
     order: Order,
