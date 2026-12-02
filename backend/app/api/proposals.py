@@ -63,12 +63,13 @@ def proposal_out(proposal: Proposal) -> ProposalOut:
 async def create_proposal(offer_id: str, body: ProposalIn, user: User, services: Svc):
     trade = body.trade_item
     return proposal_out(
-        services.proposals.create(
+        await services.proposals.create(
             user.id, offer_id, amount_cents=body.amount_cents,
             delivery_mode=body.delivery_mode, safe_point_id=body.safe_point_id,
             message=body.message,
             trade_description=trade.description if trade else None,
             trade_value_cents=trade.estimated_value_cents if trade else 0,
+            buyer_email=user.email,
         )
     )
 
@@ -85,14 +86,14 @@ async def list_proposals(
 ):
     """`role=VENDEDOR` são as recebidas (tela 024); `role=COMPRADOR`, as enviadas."""
     page, meta = paginate(
-        services.proposals.list_for(user.id, role, status, offer_id), cursor, limit
+        await services.proposals.list_for(user.id, role, status, offer_id), cursor, limit
     )
     return Page[ProposalOut](data=[proposal_out(p) for p in page], meta=meta)
 
 
 @router.get("/proposals/{proposal_id}", response_model=ProposalOut, summary="Detalhe")
 async def get_proposal(proposal_id: str, user: User, services: Svc):
-    return proposal_out(services.proposals.get(user.id, proposal_id))
+    return proposal_out(await services.proposals.get(user.id, proposal_id))
 
 
 @router.post(
@@ -100,13 +101,15 @@ async def get_proposal(proposal_id: str, user: User, services: Svc):
 )
 async def counter_proposal(proposal_id: str, body: CounterIn, user: User, services: Svc):
     return proposal_out(
-        services.proposals.counter(user.id, proposal_id, body.amount_cents, body.message)
+        await services.proposals.counter(
+            user.id, proposal_id, body.amount_cents, body.message
+        )
     )
 
 
 @router.post("/proposals/{proposal_id}/accept", response_model=ProposalOut, summary="Aceitar")
 async def accept_proposal(proposal_id: str, user: User, services: Svc):
-    return proposal_out(services.proposals.accept(user.id, proposal_id))
+    return proposal_out(await services.proposals.accept(user.id, proposal_id))
 
 
 @router.post(
@@ -114,4 +117,4 @@ async def accept_proposal(proposal_id: str, user: User, services: Svc):
     summary="Recusar ou cancelar",
 )
 async def reject_proposal(proposal_id: str, user: User, services: Svc):
-    return proposal_out(services.proposals.reject(user.id, proposal_id))
+    return proposal_out(await services.proposals.reject(user.id, proposal_id))

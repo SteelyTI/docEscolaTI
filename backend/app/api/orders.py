@@ -12,12 +12,12 @@ from app.domain.models import (
     CustodyReleaseStatus,
     EscrowFinalType,
     EscrowStatus,
-    Order,
     OrderStatus,
+    OrderView,
     Party,
     PaymentMethod,
 )
-from app.services import Services
+from app.services.content_moderation import ensure_clean
 from app.services.wallet import COIN_VALUE_CENTS
 
 router = APIRouter(tags=["pedidos"])
@@ -32,6 +32,10 @@ class CheckoutIn(RequestModel):
     )
     coins_discount: int = Field(0, ge=0, strict=True, description="Moedas usadas como desconto")
     proposal_id: str | None = None
+
+
+class CancelOrderIn(RequestModel):
+    reason: str | None = Field(None, max_length=300)
 
 
 class CheckoutPreview(CamelModel):
@@ -93,26 +97,26 @@ class OrderOut(CamelModel):
     completed_at: datetime | None = None
 
 
-def order_out(services: Services, order: Order) -> OrderOut:
-    meetup = services.meetups.for_order(order.id)
+def order_out(view: OrderView) -> OrderOut:
+    order = view.order
     data = {k: v for k, v in vars(order).items() if k not in ("timeline", "seq")}
     return OrderOut(
         **data,
         discount_cents=order.discount_cents,
-        escrow=EscrowOut.model_validate(services.orders.escrow(order)),
-        meetup=MeetupOut.model_validate(meetup) if meetup else None,
+        escrow=EscrowOut.model_validate(view.escrow),
+        meetup=MeetupOut.model_validate(view.meetup) if view.meetup else None,
         timeline=[TimelineOut.model_validate(e) for e in order.timeline],
     )
 
 
 @router.get("/checkout/preview", response_model=CheckoutPreview, summary="Resumo do pagamento")
 async def checkout_preview(offer_id: str, user: User, services: Svc):
-    quote = services.orders.quote(user.id, offer_id)
+    quote = await services.sales.quote(user.id, offer_id)
     return CheckoutPreview(
-        offer_id=quote.offer.id, offer_title=quote.offer.title, proposal_id=quote.proposal_id,
+        offer_id=quote.offer_id, offer_title=quote.offer_title, proposal_id=quote.proposal_id,
         amount_cents=quote.amount_cents,
-        coins_available=services.wallet.get(user.id).coins_available,
-        max_coins_discount=services.orders.max_coin_discount(user.id, quote.amount_cents),
+        coins_available=quote.coins_available,
+        max_coins_discount=quote.max_coins_discount,
         coin_value_cents=COIN_VALUE_CENTS,
         payment_methods=list(PaymentMethod),
         gateway_provider=services.gateway.provider,
@@ -127,12 +131,12 @@ async def checkout_preview(offer_id: str, user: User, services: Svc):
     "500 moedas); o vendedor recebe o valor cheio.",
 )
 async def checkout(body: CheckoutIn, user: User, services: Svc):
-    order = services.orders.checkout(
-        user.id, body.offer_id, payment_method=body.payment_method,
+    view = await services.sales.checkout(
+        user.id, user.email, body.offer_id, payment_method=body.payment_method,
         expected_amount_cents=body.expected_amount_cents, proposal_id=body.proposal_id,
         coins_discount=body.coins_discount,
     )
-    return order_out(services, order)
+    return order_out(view)
 
 
 @router.get("/orders", response_model=Page[OrderOut], summary="Meus pedidos")
@@ -144,8 +148,10 @@ async def list_orders(
     cursor: Cursor = None,
     limit: Limit = 20,
 ):
-    page, meta = paginate(services.orders.list_for(user.id, role, status), cursor, limit)
-    return Page[OrderOut](data=[order_out(services, o) for o in page], meta=meta)
+    page, meta = paginate(
+        await services.sales.list_for(user.id, role, status), cursor, limit
+    )
+    return Page[OrderOut](data=[order_out(v) for v in page], meta=meta)
 
 
 @router.get(
@@ -153,4 +159,19 @@ async def list_orders(
     summary="Detalhes, custódia e rastreamento do pedido",
 )
 async def get_order(order_id: str, user: User, services: Svc):
-    return order_out(services, services.orders.get(user.id, order_id))
+    return order_out(await services.sales.get(user.id, order_id))
+
+
+@router.post(
+    "/orders/{order_id}/cancel", response_model=OrderOut,
+    summary="Cancelar o pedido antes da entrega", dependencies=[Idempotent],
+    description="Comprador ou vendedor. O valor pago volta ao saldo do comprador, as moedas "
+    "do desconto são devolvidas e o anúncio é reaberto. Com a janela do encontro aberta, só o "
+    "vendedor cancela.",
+)
+async def cancel_order(
+    order_id: str, user: User, services: Svc, body: CancelOrderIn | None = None
+):
+    reason = body.reason if body else None
+    ensure_clean(reason, "body.reason", user.id)
+    return order_out(await services.sales.cancel(user.id, order_id, reason))

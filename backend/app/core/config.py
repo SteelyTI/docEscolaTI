@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_PREFIX = "/api/v1"
@@ -15,11 +15,28 @@ class Settings(BaseSettings):
     environment: str = "local"
     cors_origins: str = ""
 
+    # Banco Core no Supabase. Vazio = anúncios em memória (somem ao reiniciar).
+    database_url: str = Field(default="", repr=False)
+    database_pool_max_size: int = Field(default=5, ge=1)
+
+    # Supabase Storage (ADR-11): fotos dos anúncios. A chave secreta fica só no servidor.
+    supabase_url: str = ""
+    supabase_service_role_key: str = Field(default="", repr=False)
+
     # Supabase Auth (JWKS tem prioridade sobre o segredo HS256)
     supabase_jwks_url: str = ""
     supabase_jwt_secret: str = ""
     supabase_jwt_audience: str = "authenticated"
     supabase_jwt_issuer: str = ""
+
+    # Login pela API (ADR-18, ADR-21). Sem a chave publicável, `/auth` responde 503.
+    supabase_publishable_key: str = ""
+    # Segredo do HMAC do CPF: o mesmo em todas as instâncias que usam o mesmo banco.
+    cpf_hash_pepper: str = Field(default="", repr=False)
+    # Só vale com ENVIRONMENT=local: cria a conta já confirmada, sem enviar e-mail.
+    auth_skip_email_confirmation: bool = False
+    auth_code_ttl_minutes: int = Field(default=60, ge=1)
+    web_url: str = "http://localhost:5173"
 
     # Cloudflare Turnstile (ADR-21)
     turnstile_secret_key: str = ""
@@ -44,6 +61,10 @@ class Settings(BaseSettings):
     coin_monthly_cap: int = Field(default=3000, ge=0)  # ADR-10, adendo EDTS-455
     coin_lot_days: int = Field(default=365, ge=1)  # ADR-10
 
+    # Boost (STY018): plano em horas -> preço em moedas. O servidor define o preço; os valores
+    # são os que a tela do web oferece (não há tabela nos documentos).
+    boost_prices: dict[int, int] = {24: 20, 72: 50, 168: 100}
+
     # Pagamento em gateway sandbox (ADR-03) e desconto em moedas no checkout (ADR-10)
     payment_gateway_provider: Literal[
         "ASAAS_SANDBOX", "MERCADOPAGO_SANDBOX", "STRIPE_SANDBOX"
@@ -56,8 +77,26 @@ class Settings(BaseSettings):
     qr_manual_max_attempts: int = Field(default=5, ge=1)
     offline_sync_hours: int = Field(default=72, ge=0)  # ADR-23
 
+    # Garantia, disputa e arbitragem (ADR-06; PRM-29 a PRM-34)
+    dispute_response_days: int = Field(default=3, ge=1)  # PRM-30: prazo do vendedor para responder
+    dispute_mediation_days: int = Field(default=3, ge=1)  # PRM-31: mediação direta
+    dispute_defense_days: int = Field(default=5, ge=1)  # PRM-32: prazo de defesa
+    dispute_escalation_request_days: int = Field(default=10, ge=1)  # PRM-33: pedir escalamento
+    arbitration_dual_approval_threshold_cents: int = Field(default=50_000, ge=0)  # R$ 500,00
+    temp_suspension_default_days: int = Field(default=30, ge=1)  # STY050
+
     # Anúncios fictícios para testar localmente (ignorado fora de `local`)
     demo_seed: bool = False
+
+    @model_validator(mode="after")
+    def _jwks_from_project(self) -> "Settings":
+        # Com o login real, os tokens são assinados pelas chaves do projeto (JWKS), que têm
+        # prioridade sobre o segredo HS256 de teste.
+        if self.supabase_publishable_key and self.supabase_url and not self.supabase_jwks_url:
+            self.supabase_jwks_url = (
+                f"{self.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1,15 +1,30 @@
 """Ponto de entrada: `uvicorn app.main:app`."""
 
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from functools import partial
+
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import router as v1_router
+from app.core import database
 from app.core.config import API_PREFIX, Settings, get_settings
 from app.core.correlation import CorrelationIdMiddleware
 from app.core.errors import register_error_handlers
 from app.idempotency.middleware import IdempotencyMiddleware
 from app.idempotency.store import IdempotencyStore, InMemoryIdempotencyStore
+from app.repositories.accounts import AccountRepository, PostgresAccountRepository
+from app.repositories.chat import PostgresChatRepository
+from app.repositories.listings import InMemoryListingRepository, ListingRepository
+from app.repositories.listings_postgres import PostgresListingRepository
+from app.repositories.login_attempts_postgres import PostgresLoginAttemptStore
+from app.repositories.notifications import PostgresNotificationRepository
+from app.repositories.profiles import PostgresProfileDirectory
+from app.repositories.proposals import PostgresProposalRepository
 from app.security.turnstile import (
     CaptchaGate,
     InMemoryLoginAttemptStore,
@@ -17,7 +32,29 @@ from app.security.turnstile import (
     TurnstileVerifier,
 )
 from app.services import Services, demo_seed
+from app.services.auth import AuthService
 from app.services.base import Clock, utc_now
+from app.services.chat import ListingOfferLookup
+from app.services.orphan_media import OrphanMediaCleaner
+from app.services.sales_postgres import PostgresSales
+from app.services.storage import SupabaseStorage
+from app.services.supabase_auth import SupabaseAuth
+from app.services.wallet_postgres import PostgresBalances
+
+logger = logging.getLogger("steely")
+
+SWEEP_SECONDS = 60
+
+
+async def _sweep_database(services: Services, extra_jobs: tuple = ()) -> None:
+    """Prazos de negociação, encontro e custódia no banco; faz o papel do `pg_cron` (ADR-16)."""
+    while True:
+        for job in (services.proposals.expire_due, services.sales.run_jobs, *extra_jobs):
+            try:
+                await job()
+            except Exception:  # uma falha não pode encerrar a varredura
+                logger.exception("Falha numa varredura de prazos.")
+        await asyncio.sleep(SWEEP_SECONDS)
 
 
 def create_app(
@@ -27,9 +64,78 @@ def create_app(
     login_attempts: LoginAttemptStore | None = None,
     http_client: httpx.AsyncClient | None = None,
     clock: Clock = utc_now,
+    listings: ListingRepository | None = None,
+    auth_provider: SupabaseAuth | None = None,
+    accounts: AccountRepository | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    use_database = listings is None and bool(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if not use_database:
+            yield
+            return
+        # Se o banco não responder, a API não sobe: melhor que gravar em memória sem avisar.
+        pool = await database.create_pool(
+            settings.database_url, max_size=settings.database_pool_max_size
+        )
+        storage_http = httpx.AsyncClient(timeout=15)
+        storage = None
+        if settings.supabase_url and settings.supabase_service_role_key:
+            storage = SupabaseStorage(
+                settings.supabase_url, settings.supabase_service_role_key, storage_http
+            )
+        app.state.listings = PostgresListingRepository(
+            pool, storage, supabase_url=settings.supabase_url
+        )
+        app.state.health_checks = {"core_db": partial(database.check, pool)}
+        app.state.services.chat.repository = PostgresChatRepository(pool)
+        app.state.services.chat.offers = ListingOfferLookup(app.state.listings)
+        app.state.services.notifications.repository = PostgresNotificationRepository(pool)
+        app.state.services.proposals.repository = PostgresProposalRepository(pool)
+        app.state.services.proposals.expire_on_request = False
+        services = app.state.services
+        services.balances = PostgresBalances(pool, services.ctx)
+        services.profiles = PostgresProfileDirectory(pool)
+        services.sales = PostgresSales(
+            pool,
+            services.ctx,
+            services.notifications,
+            services.proposals,
+            services.gateway,
+            services.meetups,
+        )
+        if settings.supabase_publishable_key and settings.supabase_url:
+            # Contas no banco: o contador de falhas também passa a ser persistente (ADR-21).
+            app.state.captcha_gate.attempts = login_attempts or PostgresLoginAttemptStore(pool)
+            provider = SupabaseAuth(
+                settings.supabase_url,
+                settings.supabase_publishable_key,
+                storage_http,
+                service_key=settings.supabase_service_role_key,
+            )
+            app.state.auth = AuthService(
+                settings,
+                provider,
+                PostgresAccountRepository(pool),
+                app.state.captcha_gate,
+                clock,
+            )
+        # Fotos órfãs: o banco apaga as linhas e enfileira os arquivos; aqui saem do Storage.
+        cleaner = OrphanMediaCleaner(pool, storage)
+        sweep = asyncio.create_task(_sweep_database(app.state.services, (cleaner.run,)))
+        try:
+            yield
+        finally:
+            sweep.cancel()
+            with suppress(asyncio.CancelledError):
+                await sweep
+            await storage_http.aclose()
+            await pool.close()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Steely API",
         version="1.0.0",
         summary="Marketplace de hardware de TI reaproveitável com laudo por IA",
@@ -39,6 +145,8 @@ def create_app(
     )
 
     app.state.settings = settings
+    # Com `DATABASE_URL`, o repositório só existe depois que o lifespan abre a conexão.
+    app.state.listings = None if use_database else listings or InMemoryListingRepository(clock)
     app.state.idempotency_store = idempotency_store or InMemoryIdempotencyStore(
         ttl_seconds=settings.idempotency_ttl_hours * 3600
     )
@@ -47,6 +155,13 @@ def create_app(
         login_attempts or InMemoryLoginAttemptStore(),
         TurnstileVerifier(settings, http_client),
     )
+
+    # Sem banco, o login só existe quando um provedor é injetado (testes).
+    app.state.auth = None
+    if auth_provider is not None and accounts is not None:
+        app.state.auth = AuthService(
+            settings, auth_provider, accounts, app.state.captcha_gate, clock
+        )
 
     app.state.services = Services(settings, clock=clock)
     if settings.demo_seed and settings.environment == "local":
@@ -60,6 +175,7 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origin_list,
+            allow_credentials=True,  # cookie de renovação do login
             allow_methods=["*"],
             allow_headers=["*"],
             expose_headers=["X-Correlation-Id", "Idempotent-Replayed", "Retry-After"],

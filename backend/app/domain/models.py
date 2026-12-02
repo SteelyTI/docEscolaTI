@@ -49,11 +49,21 @@ class EntryType(StrEnum):
     SERVICE_DISCOUNT = "SERVICE_DISCOUNT"
     CASHBACK_HOLD = "CASHBACK_HOLD"
     CASHBACK_RELEASE = "CASHBACK_RELEASE"
+    BID_HOLD = "BID_HOLD"  # lances em leilão (gravados pelo banco)
+    BID_RELEASE = "BID_RELEASE"
+    BID_CAPTURE_BURN = "BID_CAPTURE_BURN"
+    ADMIN_ADJUSTMENT = "ADMIN_ADJUSTMENT"  # ex.: moedas devolvidas no cancelamento
+    CASHBACK_CANCEL = "CASHBACK_CANCEL"  # estorno por disputa (ADR-03, ADR-06): cashback não chega a liberar
     DEBIT_EXPIRATION = "DEBIT_EXPIRATION"
 
     @property
     def category(self) -> EntryCategory:
-        if self in (EntryType.PURCHASE_HOLD, EntryType.SALE_HOLD, EntryType.CASHBACK_HOLD):
+        if self in (
+            EntryType.PURCHASE_HOLD,
+            EntryType.SALE_HOLD,
+            EntryType.CASHBACK_HOLD,
+            EntryType.BID_HOLD,
+        ):
             return EntryCategory.BLOQUEIO
         if self in (
             EntryType.WITHDRAWAL,
@@ -61,6 +71,8 @@ class EntryType(StrEnum):
             EntryType.BOOST_PURCHASE,
             EntryType.SERVICE_DISCOUNT,
             EntryType.DEBIT_EXPIRATION,
+            EntryType.CASHBACK_CANCEL,
+            EntryType.BID_CAPTURE_BURN,
         ):
             return EntryCategory.GASTO
         return EntryCategory.GANHO
@@ -104,9 +116,13 @@ class CustodyReleaseStatus(StrEnum):
 
 
 class OrderStatus(StrEnum):
+    CREATED = "CREATED"
     AWAITING_MEETUP = "AWAITING_MEETUP"
+    DISPUTED = "DISPUTED"
+    CANCELLED = "CANCELLED"  # desfeito antes da entrega
     IN_CUSTODY = "IN_CUSTODY"
     COMPLETED = "COMPLETED"
+    REFUNDED = "REFUNDED"  # estornado por decisão da mesa de arbitragem (ADR-06)
 
 
 class EscrowStatus(StrEnum):
@@ -117,6 +133,8 @@ class EscrowStatus(StrEnum):
 
 class EscrowFinalType(StrEnum):
     LIBERACAO_AUTOMATICA = "LIBERACAO_AUTOMATICA"
+    LIBERACAO_ANTECIPADA = "LIBERACAO_ANTECIPADA"  # decisão da mesa favorável ao vendedor
+    ESTORNO = "ESTORNO"  # decisão da mesa (ou revelia) favorável ao comprador
 
 
 class MeetupStatus(StrEnum):
@@ -149,6 +167,7 @@ class Offer:
     reserved_amount_cents: int | None = None
     reserved_proposal_id: str | None = None
     reserved_until: datetime | None = None
+    serial_number: str | None = None  # número de série declarado no anúncio (STY031-RN06)
 
 
 @dataclass
@@ -322,6 +341,19 @@ class Meetup:
 
 
 @dataclass
+class OrderView:
+    """Pedido com a custódia e o último encontro, como as rotas respondem."""
+
+    order: Order
+    escrow: Escrow
+    meetup: "Meetup | None" = None
+
+    @property
+    def seq(self) -> int:
+        return self.order.seq
+
+
+@dataclass
 class QrCode:
     jti: str
     order_id: str
@@ -349,3 +381,158 @@ class Notification:
     reference_type: str | None = None
     reference_id: str | None = None
     read_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Garantia, disputa, laudo técnico e arbitragem (ADR-03, ADR-06; EDTS-446)
+# ---------------------------------------------------------------------------
+
+
+class DisputeReason(StrEnum):
+    """Duas portas de entrada para a mesma mesa de arbitragem (ADR-06)."""
+
+    DEVOLUCAO = "DEVOLUCAO"  # pedido de garantia (STY031)
+    RECLAMACAO = "RECLAMACAO"  # reclamação formal (STY033-STY035)
+
+
+class DisputeStatus(StrEnum):
+    ABERTA = "ABERTA"
+    EM_MEDIACAO = "EM_MEDIACAO"
+    EM_ANALISE_TECNICA = "EM_ANALISE_TECNICA"
+    AGUARDANDO_DUPLA_APROVACAO = "AGUARDANDO_DUPLA_APROVACAO"
+    RESOLVIDA_COMPRADOR = "RESOLVIDA_COMPRADOR"
+    RESOLVIDA_VENDEDOR = "RESOLVIDA_VENDEDOR"
+    ENCERRADA = "ENCERRADA"  # indeferida automaticamente (fora do prazo), sem mérito julgado
+
+
+class ArbitrationDecisionType(StrEnum):
+    REVELIA = "REVELIA"  # vendedor sem resposta em PRM-30 (3 dias): defere ao comprador
+    MODERADOR = "MODERADOR"
+
+
+class ArbitrationOutcome(StrEnum):
+    REFUND_BUYER = "REFUND_BUYER"
+    RELEASE_SELLER = "RELEASE_SELLER"
+
+
+class ComplaintReason(StrEnum):
+    ANUNCIO_FALSO = "ANUNCIO_FALSO"
+    GOLPE = "GOLPE"
+    CONDUTA_INADEQUADA = "CONDUTA_INADEQUADA"
+    SPAM = "SPAM"
+    OUTRO = "OUTRO"
+
+
+class ComplaintStatus(StrEnum):
+    ABERTA = "ABERTA"
+    EM_ANALISE = "EM_ANALISE"
+    PROCEDENTE = "PROCEDENTE"
+    IMPROCEDENTE = "IMPROCEDENTE"
+
+
+class SanctionType(StrEnum):
+    """Mesmos valores de `public.sanction_type` (migração 0001)."""
+
+    WARNING = "WARNING"
+    TEMP_SUSPENSION = "TEMP_SUSPENSION"
+    PERMANENT_BAN = "PERMANENT_BAN"
+
+
+@dataclass
+class TechnicalReport:
+    """Laudo técnico anexado à disputa: relato, vídeo e número de série (STY031-RN03)."""
+
+    id: str
+    seq: int
+    dispute_id: str
+    submitted_by: str
+    relato: str
+    video_url: str
+    serial_number_informed: str
+    serial_number_matches: bool | None  # None quando o anúncio não declarou número de série
+    photo_urls: tuple[str, ...]
+    created_at: datetime
+
+
+@dataclass
+class Dispute:
+    """Garantia (devolução) ou reclamação formal sobre um pedido (ADR-03, ADR-06)."""
+
+    id: str
+    seq: int
+    order_id: str
+    buyer_id: str
+    seller_id: str
+    opened_by: str
+    reason: DisputeReason
+    description: str
+    created_at: datetime
+    response_deadline: datetime  # PRM-30: 3 dias para o vendedor responder
+    status: DisputeStatus = DisputeStatus.ABERTA
+    escalation_level: int = 1  # PRM-34: 2 níveis de atendimento
+    updated_at: datetime | None = None
+    resolution_notes: str | None = None
+    resolved_at: datetime | None = None
+    escalation_request_deadline: datetime | None = None  # PRM-33: 10 dias após a decisão
+    timeline: list[TimelineEvent] = field(default_factory=list)
+
+
+@dataclass
+class ArbitrationDecision:
+    """Decisão da mesa de arbitragem; dupla aprovação acima do limiar (ADR-06)."""
+
+    id: str
+    dispute_id: str
+    order_id: str
+    decision_type: ArbitrationDecisionType
+    outcome: ArbitrationOutcome
+    amount_cents: int
+    reason: str
+    rubric_criteria: dict
+    requires_dual_approval: bool
+    moderator_1_id: str | None
+    decided_at: datetime
+    escalation_level: int = 1
+    moderator_2_id: str | None = None
+    finalized: bool = False
+    finalized_at: datetime | None = None
+
+
+@dataclass
+class Complaint:
+    """Denúncia de um usuário contra outro (ADR-06, ADR-09)."""
+
+    id: str
+    seq: int
+    reporter_id: str
+    reported_user_id: str
+    reason: ComplaintReason
+    description: str
+    created_at: datetime
+    evidence_urls: tuple[str, ...] = ()
+    order_id: str | None = None
+    status: ComplaintStatus = ComplaintStatus.ABERTA
+    moderator_id: str | None = None
+    resolution_notes: str | None = None
+    resolved_at: datetime | None = None
+
+
+@dataclass
+class Sanction:
+    """Sanção aplicada a um usuário; banimento definitivo exige dois moderadores distintos
+    (STY050-RN03, mesmo critério de dupla aprovação do ADR-06)."""
+
+    id: str
+    seq: int
+    user_id: str
+    type: SanctionType
+    reason: str
+    moderator_1_id: str
+    applied_at: datetime
+    complaint_id: str | None = None
+    dispute_id: str | None = None
+    expires_at: datetime | None = None  # só em TEMP_SUSPENSION
+    requires_dual_approval: bool = False
+    moderator_2_id: str | None = None
+    finalized: bool = True
+    revoked: bool = False

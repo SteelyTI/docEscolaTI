@@ -41,16 +41,16 @@ async def list_notifications(
     limit: Limit = 20,
 ):
     service = services.notifications
-    page, meta = paginate(service.list_for(user.id, category), cursor, limit)
+    page, meta = paginate(await service.list_for(user.id, category), cursor, limit)
     return NotificationPage(
         data=[NotificationOut.model_validate(n) for n in page], meta=meta,
-        unread_count=service.unread_count(user.id),
+        unread_count=await service.unread_count(user.id),
     )
 
 
 @router.post("/read-all", response_model=ReadAll, summary="Marcar todas como lidas")
 async def read_all(user: User, services: Svc):
-    return ReadAll(updated=services.notifications.mark_all_read(user.id))
+    return ReadAll(updated=await services.notifications.mark_all_read(user.id))
 
 
 @router.post(
@@ -58,5 +58,5 @@ async def read_all(user: User, services: Svc):
 )
 async def read_one(notification_id: str, user: User, services: Svc):
     return NotificationOut.model_validate(
-        services.notifications.mark_read(user.id, notification_id)
+        await services.notifications.mark_read(user.id, notification_id)
     )

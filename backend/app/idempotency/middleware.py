@@ -32,11 +32,21 @@ _NOT_STORED = {401, 403, 429}
 # Ajuste conforme as rotas de cada módulo forem criadas.
 PROTECTED_POST_PATTERNS = [
     re.compile(rf"^{API_PREFIX}/auctions/[^/]+/bids/?$"),
+    re.compile(rf"^{API_PREFIX}/offers/?$"),
     re.compile(rf"^{API_PREFIX}/wallet/(spend|redeem|deposits|withdrawals)/?$"),
     re.compile(rf"^{API_PREFIX}/checkout/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/delivery-confirmation/?$"),
+    re.compile(rf"^{API_PREFIX}/orders/[^/]+/cancel/?$"),
     re.compile(rf"^{API_PREFIX}/offers/[^/]+/boost/?$"),
+    re.compile(rf"^{API_PREFIX}/anuncios/[^/]+/boost/?$"),
     re.compile(rf"^{API_PREFIX}/orders/[^/]+/returns/?$"),
+    # Garantia, disputa, arbitragem e denúncias (ADR-03, ADR-06, EDTS-446)
+    re.compile(rf"^{API_PREFIX}/garantia/solicitacoes/?$"),
+    re.compile(rf"^{API_PREFIX}/disputas/?$"),
+    re.compile(rf"^{API_PREFIX}/disputas/[^/]+/(laudos|escalonar)/?$"),
+    re.compile(rf"^{API_PREFIX}/arbitragem/disputas/[^/]+/decisoes/?$"),
+    re.compile(rf"^{API_PREFIX}/denuncias/?$"),
+    re.compile(rf"^{API_PREFIX}/denuncias/[^/]+/(decisao|sancao)/?$"),
 ]
 
 

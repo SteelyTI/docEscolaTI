@@ -7,6 +7,7 @@ junto com um lançamento imutável no extrato.
 
 from datetime import datetime, timedelta
 
+from app.core.config import Settings
 from app.core.errors import ProblemError
 from app.domain.models import (
     CoinLot,
@@ -33,6 +34,41 @@ _COIN_EARNINGS = {
 }
 
 
+def frozen_wallet() -> ProblemError:
+    return ProblemError(
+        403, "WALLET_FROZEN", "Carteira em análise: o uso está temporariamente restrito."
+    )
+
+
+def ensure_deposit_limit(settings: Settings, amount_cents: int) -> None:
+    limit = settings.deposit_max_cents
+    if amount_cents > limit:
+        raise ProblemError(
+            422, "DEPOSIT_LIMIT_EXCEEDED",
+            f"O depósito simulado é limitado a {limit} centavos por operação.",
+        )
+
+
+def deposit_description(method: DepositMethod) -> str:
+    label = "Pix" if method is DepositMethod.PIX_SANDBOX else "cartão"
+    return f"Depósito por {label} (sandbox)"
+
+
+def ensure_second_factor(settings: Settings, mfa_verified: bool) -> None:
+    if settings.withdrawal_require_mfa and not mfa_verified:
+        raise ProblemError(
+            403, "MFA_REQUIRED",
+            "Confirme a verificação em duas etapas para solicitar o saque.",
+        )
+
+
+def insufficient_money() -> ProblemError:
+    return ProblemError(
+        409, "INSUFFICIENT_BALANCE",
+        "O valor é maior que o saldo disponível. O que está em custódia não pode ser sacado.",
+    )
+
+
 class WalletService:
     def __init__(self, ctx: Context) -> None:
         self.ctx = ctx
@@ -48,9 +84,7 @@ class WalletService:
     def ensure_usable(self, user_id: str) -> Wallet:
         wallet = self.get(user_id)
         if wallet.is_frozen:
-            raise ProblemError(
-                403, "WALLET_FROZEN", "Carteira em análise: o uso está temporariamente restrito."
-            )
+            raise frozen_wallet()
         return wallet
 
     def _record(
@@ -101,30 +135,17 @@ class WalletService:
 
     def deposit(self, user_id: str, amount_cents: int, method: DepositMethod) -> LedgerEntry:
         self.ensure_usable(user_id)
-        limit = self.ctx.settings.deposit_max_cents
-        if amount_cents > limit:
-            raise ProblemError(
-                422, "DEPOSIT_LIMIT_EXCEEDED",
-                f"O depósito simulado é limitado a {limit} centavos por operação.",
-            )
-        label = "Pix" if method is DepositMethod.PIX_SANDBOX else "cartão"
+        ensure_deposit_limit(self.ctx.settings, amount_cents)
         return self._record(
-            user_id, Currency.BRL, EntryType.DEPOSIT, f"Depósito por {label} (sandbox)",
+            user_id, Currency.BRL, EntryType.DEPOSIT, deposit_description(method),
             available=amount_cents,
         )
 
     def withdraw(self, user_id: str, amount_cents: int, *, mfa_verified: bool) -> LedgerEntry:
         wallet = self.ensure_usable(user_id)
-        if self.ctx.settings.withdrawal_require_mfa and not mfa_verified:
-            raise ProblemError(
-                403, "MFA_REQUIRED",
-                "Confirme a verificação em duas etapas para solicitar o saque.",
-            )
+        ensure_second_factor(self.ctx.settings, mfa_verified)
         if amount_cents > wallet.brl_available_cents:
-            raise ProblemError(
-                409, "INSUFFICIENT_BALANCE",
-                "O valor é maior que o saldo disponível. O que está em custódia não pode ser sacado.",
-            )
+            raise insufficient_money()
         return self._record(
             user_id, Currency.BRL, EntryType.WITHDRAWAL, "Saque para conta simulada",
             available=-amount_cents,
@@ -158,6 +179,44 @@ class WalletService:
             order.seller_id, Currency.BRL, EntryType.SALE_RELEASE,
             f"Venda {order.number} liberada",
             available=order.amount_cents, locked=-order.amount_cents, reference=reference,
+        )
+
+    def refund_purchase(
+        self, order: Order, why: str = "estornada por decisão de disputa"
+    ) -> None:
+        """Estorno por disputa (ADR-06) ou cancelamento: o valor retido volta ao saldo
+        disponível do comprador; o vendedor não recebe nada."""
+        reference = ("ORDER", order.id)
+        self._record(
+            order.buyer_id, Currency.BRL, EntryType.PURCHASE_RELEASE,
+            f"Compra {order.number} {why}",
+            available=order.paid_cents, locked=-order.paid_cents, reference=reference,
+        )
+        self._record(
+            order.seller_id, Currency.BRL, EntryType.SALE_RELEASE,
+            f"Venda {order.number} {why}",
+            locked=-order.amount_cents, reference=reference,
+        )
+
+    def return_discount_coins(self, order: Order) -> None:
+        """Pedido cancelado: as moedas usadas voltam num lote novo (como no banco)."""
+        if order.coins_discount_used <= 0:
+            return
+        entry = self._record(
+            order.buyer_id, Currency.COINS, EntryType.ADMIN_ADJUSTMENT,
+            f"Moedas devolvidas: compra {order.number} cancelada",
+            available=order.coins_discount_used, reference=("ORDER", order.id),
+        )
+        self._open_lot(entry, order.coins_discount_used)
+
+    def cancel_cashback(self, order: Order) -> None:
+        """O cashback bloqueado na entrega (STY028-RN04) não é liberado em caso de estorno."""
+        if order.cashback_coins <= 0:
+            return
+        self._record(
+            order.buyer_id, Currency.COINS, EntryType.CASHBACK_CANCEL,
+            f"Cashback da compra {order.number} cancelado por estorno de disputa",
+            pending=-order.cashback_coins, reference=("ORDER", order.id),
         )
 
     # ---------- moedas (ADR-10) ----------
