@@ -2,6 +2,7 @@ import { StyleSheet, Text, View, TextInput, ScrollView, TouchableOpacity, Activi
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
+import * as Crypto from 'expo-crypto'
 import { reais, paraCentavos } from '../../src/RascunhoContext'
 import { chamar, lerResposta } from '../../src/api'
 import { cores, fontes } from '../../src/cores'
@@ -28,6 +29,15 @@ function inicioDe(abertura: string){
   return d
 }
 
+const intencoes = new Map<string, any>()
+
+function definitivo(res: any, resposta: any){
+  if(res.status < 400 || res.status >= 500) return false
+  if(res.status == 401 || res.status == 403 || res.status == 408 || res.status == 429) return false
+  if(res.status == 409 && resposta.code == 'IDEMPOTENCY_IN_PROGRESS') return false
+  return true
+}
+
 function dataCurta(d: Date){
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' · ' + d.getHours() + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '')
 }
@@ -43,7 +53,6 @@ export default function CriarLeilao(){
   const [incremento, setIncremento] = useState('5,00')
   const [abertura, setAbertura] = useState('AGORA')
   const [duracao, setDuracao] = useState(3)
-  const [prorrogar, setProrrogar] = useState(true)
   const [carregando, setCarregando] = useState(true)
   const [enviando, setEnviando] = useState(false)
   const travado = useRef(false)
@@ -90,24 +99,32 @@ export default function CriarLeilao(){
     setErros(novos)
     if(Object.keys(novos).length > 0) return
 
-    const inicio = inicioDe(abertura)
-    const fim = new Date(inicio.getTime() + duracao * 86400000)
     if(travado.current) return
     travado.current = true
-    setEnviando(true)
-    try{
-      const res = await chamar('/auctions', {method: 'POST', body: JSON.stringify({
+    const formulario = JSON.stringify([titulo.trim(), cInicial, cIncremento, abertura, duracao])
+    let intencao = intencoes.get(anuncio.id)
+    if(!intencao || intencao.formulario != formulario){
+      const inicio = inicioDe(abertura)
+      const fim = new Date(inicio.getTime() + duracao * 86400000)
+      const texto = JSON.stringify({
         offerId: anuncio.id,
         title: titulo.trim(),
         startingPriceCents: cInicial,
         minIncrementCents: cIncremento,
         startsAt: inicio.toISOString(),
         endsAt: fim.toISOString(),
-        antiSniping: prorrogar,
-      })})
+        antiSniping: true,
+      })
+      intencao = {formulario: formulario, corpo: texto, chave: Crypto.randomUUID()}
+      intencoes.set(anuncio.id, intencao)
+    }
+    setEnviando(true)
+    try{
+      const res = await chamar('/auctions', {method: 'POST', headers: {'Idempotency-Key': intencao.chave}, body: intencao.corpo})
       const dados = await lerResposta(res)
       travado.current = false
       setEnviando(false)
+      if(res.ok || definitivo(res, dados)) intencoes.delete(anuncio.id)
       if(res.ok){
         router.replace('/leilao/' + dados.id)
         return
@@ -183,10 +200,11 @@ export default function CriarLeilao(){
             style={[styles.input, erros.titulo ? {borderColor:cores.vermelho} : null]}
             value={titulo}
             onChangeText={(t)=>{ setTitulo(t); setErros({...erros, titulo: ''}) }}
-            maxLength={150}
+            maxLength={120}
             accessibilityLabel="Título do leilão"
           />
           {erros.titulo ? <Text style={styles.erro} accessibilityLiveRegion="polite">{erros.titulo}</Text> : null}
+          <Text style={styles.caption}>Por enquanto o leilão aparece com o título do anúncio.</Text>
         </View>
 
         <View style={styles.linha}>
@@ -243,9 +261,9 @@ export default function CriarLeilao(){
         <View style={styles.opt}>
           <View style={{flex:1, gap:2}}>
             <Text style={styles.rotulo}>Prorrogação automática</Text>
-            <Text style={styles.caption}>Lance nos últimos 3 min soma +3 min, até 10 vezes</Text>
+            <Text style={styles.caption}>Lance nos últimos 3 min soma +3 min, até 10 vezes. Por enquanto fica sempre ligada.</Text>
           </View>
-          <Switch value={prorrogar} onValueChange={setProrrogar} trackColor={{false: cores.borda, true: cores.verde}} thumbColor={cores.branco} accessibilityLabel="Prorrogação automática"/>
+          <Switch value={true} disabled trackColor={{false: cores.borda, true: cores.verde}} thumbColor={cores.branco} accessibilityLabel="Prorrogação automática"/>
         </View>
 
         <View style={styles.aviso}>

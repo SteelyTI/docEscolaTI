@@ -35,7 +35,7 @@ function leiloesIniciais(){
     {id: 'lv12', offerId: 'v12', title: 'Placa-mãe para sucata', sellerId: 's1', neighborhood: 'Zona 4', startingPriceCents: 3000, minIncrementCents: 500, startsAt: new Date(agora - 86400000).toISOString(), endsAt: new Date(agora + 45000).toISOString(), status: 'ABERTO', antiSniping: true, extensions: 0, winnerId: null, lances: [
       lance('b5', 'c2', 4500, 2, 'LEADING'),
     ]},
-    {id: 'lv7', offerId: 'v7', title: 'Processador 4 núcleos com defeito no cooler', sellerId: 's5', neighborhood: 'Vila Operária', startingPriceCents: 10000, minIncrementCents: 500, startsAt: new Date(agora - 3 * 86400000).toISOString(), endsAt: new Date(agora - 3600000).toISOString(), status: 'ENCERRADO', antiSniping: true, extensions: 1, winnerId: 'u1', lances: [
+    {id: 'lv7', offerId: 'v7', title: 'Processador 4 núcleos com defeito no cooler', sellerId: 's5', neighborhood: 'Vila Operária', startingPriceCents: 10000, minIncrementCents: 500, startsAt: new Date(agora - 3 * 86400000).toISOString(), endsAt: new Date(agora - 3600000).toISOString(), status: 'ENCERRADO', antiSniping: true, extensions: 1, winnerId: 'u1', retirada: true, lances: [
       lance('b9', 'u1', 13500, 70, 'WON'),
       lance('b8', 's3', 13000, 80, 'OUTBID'),
       lance('b7', 'u1', 11000, 300, 'OUTBID'),
@@ -89,6 +89,7 @@ function fecharSePassou(l: any){
     if(lider){
       lider.status = 'WON'
       l.winnerId = lider.bidderId
+      l.retirada = true
     }
   }
 }
@@ -115,11 +116,12 @@ function publico(l: any){
     participants: Object.keys(pessoas).length,
     startsAt: l.startsAt,
     endsAt: l.endsAt,
-    antiSniping: {enabled: l.antiSniping, windowSeconds: JANELA, extensionSeconds: EXTENSAO, maxExtensions: MAX_PRORROGACOES},
+    antiSniping: {enabled: true, windowSeconds: JANELA, extensionSeconds: EXTENSAO, maxExtensions: MAX_PRORROGACOES},
     extensions: l.extensions,
     isSeller: l.sellerId == 'u1',
     isLeading: !!lider && lider.bidderId == 'u1' && l.status == 'ABERTO',
     winner: l.status == 'ENCERRADO' && l.winnerId ? {displayName: mascarar(l.winnerId), amountCents: valor, isMe: l.winnerId == 'u1'} : null,
+    awaitingPickup: !!l.retirada,
     serverTime: new Date().toISOString(),
   }
 }
@@ -128,15 +130,23 @@ function lancePublico(b: any){
   return {id: b.id, bidderName: mascarar(b.bidderId), mine: b.bidderId == 'u1', amountCents: b.amountCents, status: b.status, createdAt: b.createdAt}
 }
 
-async function darLance(l: any, body: any, cabecalho: any){
+async function comChave(rota: string, body: any, cabecalho: any, fazer: any){
   const chave = cabecalho['Idempotency-Key']
   if(!chave) return erro(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Falta a chave de idempotência')
   const corpo = JSON.stringify(body || {})
-  if(chaves[chave]){
-    if(chaves[chave].corpo != corpo) return erro(422, 'IDEMPOTENCY_KEY_REUSED', 'Chave já usada', 'Essa chave já foi usada em outro lance.')
-    return responder(201, chaves[chave].resposta)
+  const guardada = chaves[rota + ':' + chave]
+  if(guardada){
+    if(guardada.corpo != corpo) return erro(422, 'IDEMPOTENCY_KEY_REUSED', 'Chave já usada', 'Essa chave já foi usada em outro pedido.')
+    return responder(guardada.status, guardada.resposta)
   }
+  const res = await fazer()
+  if(res.status != 403 && res.status < 500){
+    chaves[rota + ':' + chave] = {corpo: corpo, status: res.status, resposta: await res.clone().json()}
+  }
+  return res
+}
 
+async function darLance(l: any, body: any, cabecalho: any){
   const agora = Date.now()
   tentativas = tentativas.filter(t => agora - t < 60000)
   const token = cabecalho['X-Turnstile-Token']
@@ -165,7 +175,7 @@ async function darLance(l: any, body: any, cabecalho: any){
   }
 
   let prorrogou = false
-  if(l.antiSniping && l.extensions < MAX_PRORROGACOES && new Date(l.endsAt).getTime() - agora <= JANELA * 1000){
+  if(new Date(l.endsAt).getTime() - agora <= JANELA * 1000){
     l.endsAt = new Date(new Date(l.endsAt).getTime() + EXTENSAO * 1000).toISOString()
     l.extensions++
     prorrogou = true
@@ -173,11 +183,9 @@ async function darLance(l: any, body: any, cabecalho: any){
 
   if(lider) lider.status = 'OUTBID'
   contador++
-  const novo = {id: 'b' + contador + 'x', bidderId: 'u1', amountCents: valor, status: 'LEADING', idempotencyKey: chave, createdAt: new Date().toISOString()}
+  const novo = {id: 'b' + contador + 'x', bidderId: 'u1', amountCents: valor, status: 'LEADING', idempotencyKey: cabecalho['Idempotency-Key'], createdAt: new Date().toISOString()}
   l.lances.unshift(novo)
-  const resposta = {bid: lancePublico(novo), auction: publico(l), extended: prorrogou}
-  chaves[chave] = {corpo: corpo, resposta: resposta}
-  return responder(201, resposta)
+  return responder(201, {bid: lancePublico(novo), auction: publico(l), extended: prorrogou})
 }
 
 async function criar(body: any){
@@ -192,6 +200,7 @@ async function criar(body: any){
   const errosCampos: any[] = []
   const titulo = (body.title || '').trim()
   if(titulo.length < 5) errosCampos.push({field: 'title', message: 'Título muito curto'})
+  if(titulo.length > 120) errosCampos.push({field: 'title', message: 'Título muito longo'})
   if(temDadoPessoal(titulo)) return erro(422, 'PII_OR_CONTACT_DETECTED', 'Dados pessoais no título', 'Tire telefone ou e-mail do título.')
   if(!Number.isInteger(body.startingPriceCents) || body.startingPriceCents <= 0) errosCampos.push({field: 'startingPriceCents', message: 'Lance inicial inválido'})
   if(!Number.isInteger(body.minIncrementCents) || body.minIncrementCents < 500) errosCampos.push({field: 'minIncrementCents', message: 'Incremento mínimo de R$ 5,00'})
@@ -207,7 +216,7 @@ async function criar(body: any){
   const novo = {
     id: 'l' + a.id,
     offerId: a.id,
-    title: titulo,
+    title: a.title,
     sellerId: 'u1',
     neighborhood: a.neighborhood,
     startingPriceCents: body.startingPriceCents,
@@ -215,9 +224,10 @@ async function criar(body: any){
     startsAt: new Date(inicio).toISOString(),
     endsAt: new Date(fim).toISOString(),
     status: inicio > Date.now() + 60000 ? 'AGENDADO' : 'ABERTO',
-    antiSniping: body.antiSniping != false,
+    antiSniping: true,
     extensions: 0,
     winnerId: null,
+    retirada: false,
     lances: [],
   }
   leiloes.push(novo)
@@ -227,7 +237,7 @@ async function criar(body: any){
 export async function rotasLeilao(caminho: string, metodo: string, body: any, cabecalho: any = {}): Promise<any>{
   if(!caminho.startsWith('/auctions')) return null
 
-  if(metodo == 'POST' && caminho == '/auctions') return criar(body)
+  if(metodo == 'POST' && caminho == '/auctions') return comChave('criar', body, cabecalho, ()=> criar(body))
 
   const m = caminho.match(/^\/auctions\/(\w+)(\/bids)?(\?.*)?$/)
   if(!m) return null
@@ -246,7 +256,7 @@ export async function rotasLeilao(caminho: string, metodo: string, body: any, ca
     return responder(200, {data: lista, meta: {nextCursor: temMais ? String(inicio + limite) : null, limit: limite, hasMore: temMais}})
   }
 
-  if(metodo == 'POST' && m[2]) return darLance(l, body, cabecalho)
+  if(metodo == 'POST' && m[2]) return comChave('lance' + l.id, body, cabecalho, ()=> darLance(l, body, cabecalho))
 
   return null
 }
